@@ -155,3 +155,13 @@ test('a first open left while it was still being set up: the next link opens on 
   assert.equal(await v.site(), 'Example General Hospital'); assert.equal(await v.role(), 'facilities-manager');
   await v.context.close();
 });
+
+test('a phone opened plainly, "Not now" on the department sheet, keeps its site when a public link is followed', async () => {
+  const v = await visit();
+  await v.page.goto(env.appUrl);
+  await v.page.waitForSelector('html[data-ready="true"]', { timeout: 40000 });
+  await v.page.getByRole('button', { name: 'Not now' }).tap();
+  await v.go('#/process/walk');
+  assert.equal(await v.site(), 'Example Polyclinic'); assert.equal(await v.role(), 'clinic-receptionist', 'the job it had');
+  await v.context.close();
+});

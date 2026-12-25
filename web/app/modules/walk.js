@@ -179,7 +179,18 @@ export async function renderWalk(box, ctx, againOf = null) {
   // Except a pause: taking it back counts the time stepped out as part of the step, and that time may be
   // private. So "Undo tap" for a pause is there for PAUSE_UNDO_MS, for a wrong tap, and then goes.
   let pauseTimer = null;
-  const showPauseUndo = () => { showUndo(); clearTimeout(pauseTimer); pauseTimer = setTimeout(() => { if (stopped) return; if (box.querySelector('[data-state="paused"]')) { ui.canUndo = false; draw(); } }, PAUSE_UNDO_MS); };
+  const showPauseUndo = () => {
+    showUndo(); ui.pausedAt = Date.now(); clearTimeout(pauseTimer);
+    pauseTimer = setTimeout(() => {
+      if (stopped || !box.querySelector('[data-state="paused"]')) return;
+      const onIt = document.activeElement?.dataset?.test === 'walk-undo';
+      ui.canUndo = false; draw();
+      // The focus goes to the heading, never on to "I am back", where the next Enter would end the pause.
+      if (onIt) { const top = box.querySelector('#wk-h'); if (top) { top.tabIndex = -1; top.focus({ preventScroll: true }); } }
+    }, PAUSE_UNDO_MS);
+  };
+  // By the clock too: a phone that slept may not have run the timer.
+  const pauseUndoOpen = () => ui.canUndo && Date.now() - (ui.pausedAt || 0) < PAUSE_UNDO_MS;
   const resetSheet = () => { box.querySelectorAll('#wk-name, #wk-role').forEach((i) => { i.value = ''; }); ui.sheet = false; ui.roleOnly = false; ui.more = false; ui.name = ''; ui.role = ''; ui.picked = { name: false, role: false }; ui.from = { name: null, role: null }; ui.typed = false; ui.again = null; ui.askAgain = null; ui.msg = false; ui.next = false; ui.question = null; ui.error = ''; ui.extra = false; ui.xname = ''; ui.xrole = ''; ui.restored = false; };
   // Open the naming sheet for the step that just ended. In a department with a step list the
   // usual next step and its usual role are offered already chosen (an example setting): one tap
@@ -750,7 +761,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
         h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
           navRow(null, null),
           now('Paused', w),
-          side(null, ui.canUndo ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { ui.canUndo = false; say('Undone. Not paused.'); ctx.toast('Undone. Not paused.'); draw(); } }) : null, null),
+          side(null, pauseUndoOpen() ? undoBtn(async () => { if (!pauseUndoOpen()) { ui.canUndo = false; draw(); return; } const out = await tap('ospeli_walks_undo'); if (out) { ui.canUndo = false; say('Undone. Not paused.'); ctx.toast('Undone. Not paused.'); draw(); } }) : null, null),
           h('button', { type: 'button', class: 'btn walk-main', 'data-test': 'walk-main', 'data-cmd': 'ospeli_walks_resume',
             onclick: async () => { const out = await tap('ospeli_walks_resume'); if (!out) return; say(out.walk.state === 'step' ? 'You are back. The step carries on. Hands-on.' : 'You are back. Waiting.'); showUndo(); draw(); } }, 'I am back'))));
       return;

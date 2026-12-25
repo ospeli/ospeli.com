@@ -878,7 +878,9 @@ async function boot() {
   // open it by a link (onlyLooked): no entry, no imported walk, no job picked, no setting changed. Then
   // the example this link needs is loaded in its place, and the page opens for a job that uses it.
   const made = await core.getMeta('generator', null);
+  // A phone opened plainly is not one of these: the person answered, or waved away, where they work.
   const looked = !unfinished && !!made && fromPublicPage(window) && !(await core.getMeta('own-site', null))
+    && (await core.getMeta('link-open', null)) === true && (await core.getMeta(ROLE_GIVEN, null)) !== false
     && onlyLooked(await core.auditLog()) && !(await (await import('./modules/welcome.js')).heldOnPhone({ core }));
   const swap = looked && !!linkWants(window, made.example || 'hospital');
   const jobHere = looked && !swap ? linkOpen(window, made.example || 'hospital') : null;
@@ -890,8 +892,9 @@ async function boot() {
   const marker = adapter.kind === 'indexeddb' && emptyStore && !swap && !unfinished ? await readMarker() : null;
   // #480: a first open by a link to a hospital page (a device with nothing on it) opens on the hospital.
   // So does a link followed while an earlier first open was still being set up and was left: that one is
-  // started again, on the example this link needs. A phone still to be asked where it works is asked.
-  const again = unfinished && !firstAskPending();
+  // started again, on the example this link needs. A phone still to be asked where it works is asked, and
+  // one that already has a job keeps it on a plain reload.
+  const again = unfinished && !firstAskPending() && (fromPublicPage(window) || !(await core.getMeta('role', null)));
   const example = emptyStore || again ? firstExample(window, NOT_AT_EXAMPLE) : firstExample(window);
   // A plain new phone opens on the example's own first page (#324), not under the department sheet.
   // A device whose browser cleared its data gets the same first open, whatever page the reload was on
@@ -961,6 +964,7 @@ async function boot() {
     await core.setMeta('role', opens.role);
     // A link that named a page is not asked where it works, now or on the next open.
     if (!byLink) firstAskSet();
+    await core.setMeta('link-open', byLink ? true : null);
     await core.setMeta(ROLE_GIVEN, true);
     await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
     // A reload after a wipe stays on the page it was on (#433); a plain first open goes to the example's own page.
