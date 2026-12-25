@@ -145,9 +145,11 @@ main.mod > section { margin-top: 36px; }
 .box ul, .more ul { padding-left: 1.15em; }
 .box li, .more li { margin-bottom: 7px; }
 .not { background: var(--mango-soft); border-radius: 16px; padding: 18px 22px; }
-.people { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px 28px; }
+.people { list-style: none; }
+.people.names { display: flex; flex-wrap: wrap; gap: 8px; }
+.people.names li { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 6px 14px; font-weight: 700; }
 .people b { display: block; }
-.people span { color: var(--soft); font-size: 17px; }
+.people span { color: var(--soft); }
 .more { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; margin-bottom: 10px; }
 .more > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; padding: 10px 22px; font-weight: 800; }
 .more > summary::-webkit-details-marker { display: none; }
@@ -225,7 +227,9 @@ main.priv > section { margin-top: clamp(40px, 5vw, 56px); }
   .src-l { display: inline; font-weight: 700; }
 }
 @media (max-width: 560px) {
-  .mods, .links { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .mods { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .links { gap: 8px; }
+  .links a { min-height: 60px; padding: 8px 14px; gap: 6px; }
   .mods a { padding: 13px 16px; }
   .kd dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .kd dd { margin-bottom: 6px; }
@@ -239,5 +243,4 @@ main.priv > section { margin-top: clamp(40px, 5vw, 56px); }
   .steps li { grid-template-columns: minmax(0, 1fr); }
   .steps li::before { grid-row: auto; }
   .visit, .box, .more > .in, .more > summary, .kv, .facts, .promise, .not, .patient { padding-left: 12px; padding-right: 12px; }
-  .people { grid-template-columns: minmax(0, 1fr); }
 }

@@ -214,11 +214,14 @@ def area_page(a, by_id):
     works = f'<section class="box" aria-labelledby="works"><h2 id="works">Works today</h2>{items(a["works"])}</section>' if a.get("works") else ""
     plan = f'<section class="box plan" aria-labelledby="plan"><h2 id="plan">Planned, not built yet</h2>{items(planned)}</section>'
     lists = f'<div class="two">{works}{plan}</div>' if works else plan
-    people = "".join(f'<li><b>{e(p["role"])}</b><span>{e(p["does"])}</span></li>' for p in a["people"])
+    # The page names who it is for; what each would do is part of the whole design, some of it not built
+    # yet (30 reviews, 25 Dec 2026: a page says only what works today, apart from the planned list).
+    people = "".join(f'<li>{e(p["role"])}</li>' for p in a["people"])
+    does = "".join(f'<li><b>{e(p["role"])}</b>: {e(p["does"])}</li>' for p in a["people"])
     rest = '<p class="meta">This is the whole design. What works today is listed above; the rest is planned.</p>' if in_app else '<p class="meta">This is the design. None of it is built yet.</p>'
     screens = "".join(f'<li><b>{e(s["name"])}</b>: {e(s["shows"])}</li>' for s in a["screens"])
     design = (f'{rest}<h3>The problem</h3><ul><li><b>Where there is no system:</b> {e(a["today"])}</li><li><b>Where there is one:</b> {e(a["todaySystem"])} Ospeli works alongside existing systems.</li></ul>'
-              f'<h3>With Ospeli</h3><p>{e(a["withOspeli"])}</p><h3>Screens</h3><ul>{screens}</ul>'
+              f'<h3>Who does what</h3><ul>{does}</ul><h3>With Ospeli</h3><p>{e(a["withOspeli"])}</p><h3>Screens</h3><ul>{screens}</ul>'
               f'<h3>What it records</h3>{items(a["captures"])}<h3>Playbooks</h3>{items(a["playbooks"])}')
     guide = rest + items(a["guide"]) + '<p class="meta">Every suggestion shows its reason. A person decides. The guide has an off switch.</p>'
     rows = "".join(f'<tr><td><b>{e(k["name"])}</b></td><td>{e(k["definition"])}{kpi_detail(k)}</td><td class="src"><span class="src-l">Source: </span>{e(k["source"])}</td></tr>' for k in a["kpis"])
@@ -241,7 +244,7 @@ def area_page(a, by_id):
 </div>
 <section aria-label="What works and what is planned">{lists}</section>
 <section class="not" aria-labelledby="not"><h2 id="not">What it does not do</h2><p>{e(a["notFor"])}</p></section>
-<section aria-labelledby="who"><h2 id="who">Who uses it</h2>{rest}<ul class="people">{people}</ul></section>
+<section aria-labelledby="who"><h2 id="who">Who it is for</h2><ul class="people names">{people}</ul></section>
 <section aria-labelledby="det"><h2 id="det">More detail</h2>
 {more("ds", "The full design", design)}
 {more("gd", "What the guide suggests", guide)}

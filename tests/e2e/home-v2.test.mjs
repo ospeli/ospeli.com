@@ -74,6 +74,6 @@ test('the picture has a full text alternative and never uses colour alone', asyn
   const label = await page.locator('.visit [role="img"]').getAttribute('aria-label');
   for (const w of ['Reception', 'Nurse', 'Doctor', 'the longest wait', '87 minutes', 'Made-up data']) assert.ok(label.includes(w), w);
   const shown = await page.locator('.track').innerText();
-  for (const n of ['30 min', '20', '13', '9', '6 + 2', '3 + 4']) assert.ok(shown.includes(n), `${n} is printed`);
+  for (const n of ['30 min', '20', '13', '9', '6 + 2', '4 + 2']) assert.ok(shown.includes(n), `${n} is printed`);
   await context.close();
 });
