@@ -30,11 +30,12 @@ test('closing "Where do you work?" on a new phone puts the focus on the page, no
   await context.close();
 });
 
-test('the example result: site time, too few walks said first, and every open action has not had its effect', async () => {
+test('the example result: site time, the answer first with its limit in the same card, and every open action has not had its effect', async () => {
   const { context, page, errors } = await open({ path: '#/process/map-002' });
   await page.waitForSelector('[data-test="walk-answer"]');
   assert.match(await page.textContent('[data-test="walk-few"]'), /^Too few walks to compare yet\.$/);
-  assert.equal(await page.evaluate(() => document.querySelector('[data-test="walk-answer"]').firstElementChild.dataset.test), 'walk-few');
+  // 12 fresh checkers: opening on "Too few walks" read as broken. The answer comes first, its before next, its limit right under.
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-test="walk-answer"] > *')].slice(0, 3).map((e) => e.dataset.test)), ['walk-longest', 'walk-before-change', 'walk-few']);
   const top = await page.textContent('#top-time .top-clock');
   assert.equal(await page.evaluate(() => { const d = new Date(Date.now() - 4 * 3600e3); return d.toISOString().slice(11, 13); }), top.slice(0, 2), 'the top bar is on the site clock');
   // The clinic's walks start in its opening hours; on the phone's own zone (UTC) they read four hours later.
@@ -89,3 +90,29 @@ for (const [width, height] of [[844, 390], [320, 256]]) {
     await context.close();
   });
 }
+
+test('Undo of a pause goes after 10 seconds, so time stepped out is never counted as work by a late tap', async () => {
+  const { context, page, errors } = await open({ path: '#/process/walk', clock: '2026-12-01T13:00:00Z' });
+  await page.locator('[data-test="walk-before-ok"]').tap();
+  await page.locator('[data-test="walk-main"]').tap();
+  await page.clock.runFor(5000);
+  await page.locator('[data-test="walk-pause"]').tap();
+  await page.waitForSelector('[data-state="paused"]');
+  assert.equal(await page.locator('[data-test="walk-undo"]').count(), 1, 'a wrong tap can be taken back at once');
+  await page.clock.runFor(11000);
+  assert.equal(await page.locator('[data-test="walk-undo"]').count(), 0, 'not later');
+  assert.equal(await page.locator('[data-test="walk-main"]').count(), 1, 'I am back stays');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Reset also forgets an unsaved step name and the last picks', async () => {
+  const { context, page, errors } = await open({ path: '#/data' });
+  await page.evaluate(() => { localStorage.setItem('ospeli-walk-draft', '{"name":"typed"}'); localStorage.setItem('other-site', 'kept'); });
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Reset device data' }).tap();
+  await page.waitForFunction(() => /Device data cleared/.test(document.body.textContent));
+  assert.deepEqual(await page.evaluate(() => [localStorage.getItem('ospeli-walk-draft'), localStorage.getItem('other-site')]), [null, 'kept']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

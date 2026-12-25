@@ -102,15 +102,24 @@ export function linkOpen(win, example) {
   const any = FIRST_OPEN[example] || LINK_OPEN.reporting; // a page not listed: the clinic's front desk, or the hospital's operations manager
   return { department: any.department, role: any.role };
 }
+// A fresh arrival, not a reload, by a link on a page of this site outside the app that names an app page.
+export function fromPublicPage(win) {
+  if (win?.performance?.getEntriesByType?.('navigation')?.[0]?.type !== 'navigate') return false;
+  let from;
+  try { from = new URL(win.document.referrer); } catch { return false; }
+  return from.origin === win.location.origin && !/\/app(\/|$)/.test(from.pathname) && Object.hasOwn(LINK_OPEN, pageOf(win.location.hash));
+}
+// Nobody has done anything on this phone but open the example by a link: the only rows a person's role
+// wrote in the trail are those opens. A picked job or department, a setting (the AI helpers' off switch,
+// a guide switched off), an entry, an import or an export are all something a person did, and are kept.
+export const onlyLooked = (trail) => (trail || []).every((a) => a.actorType !== 'human' || (a.action === 'department.changed' && a.detail?.why === 'first-open'));
+
 // A visitor going from one public page to another opens the app again on the example the first link
 // loaded, so a hospital page would say "does not use this page". The example this link needs, or null:
 // only on a fresh arrival (not a reload) from a page of this site outside the app. The app loads it
-// only where the phone holds an example and nothing a person entered.
+// only where the phone holds an example and nobody has done anything on it (onlyLooked).
 export function linkWants(win, have) {
-  if (win?.performance?.getEntriesByType?.('navigation')?.[0]?.type !== 'navigate') return null;
-  let from;
-  try { from = new URL(win.document.referrer); } catch { return null; }
-  if (from.origin !== win.location.origin || /\/app(\/|$)/.test(from.pathname)) return null;
+  if (!fromPublicPage(win)) return null;
   const page = pageOf(win.location.hash);
   const want = Object.hasOwn(LINK_OPEN, page) ? LINK_OPEN[page].example : null;
   return want && have && want !== have ? want : null;

@@ -55,8 +55,8 @@ export function offerLine(offers) {
 // Returns { mark, before, after, afterHeld, diff }: before/after are { walks, lo, hi, missing,
 // notSeen } or null; afterHeld is true when the action is not done.
 // Said once beside the action's before and after (#445 point 6): a step picked for its longest wait
-// is usually shorter on the next walk with nothing changed (regression to the mean).
-export const LONGEST_CAUTION = 'The longest wait on one walk is usually shorter on the next with nothing changed.';
+// is often shorter on the next walk with nothing changed (regression to the mean).
+export const LONGEST_CAUTION = 'An unusually long wait is often followed by a shorter one, with nothing changed.';
 export function beforeAfter(model, action, stepId) {
   const mark = Number.isInteger(model.afterWalk) && model.afterWalk > 0 ? model.afterWalk : null;
   if (!mark) return { mark: null, before: null, after: null, afterHeld: false, diff: null };

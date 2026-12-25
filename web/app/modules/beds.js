@@ -9,6 +9,7 @@ import {
 } from '../core/beds.js';
 import { ACTION_COMMANDS, commandByName } from '../core/command-registry.js';
 import { proposalsCard } from './proposals.js';
+import { siteHHMM } from '../core/site-clock.js';
 
 const ACTION_BY_COMMAND = Object.fromEntries(Object.entries(ACTION_COMMANDS).map(([a, c]) => [c, a]));
 
@@ -25,7 +26,7 @@ const FILTERS = [
   ['oos', 'Out of service', (b) => b.state === 'out-of-service', 'No bed on this ward is out of service.'],
 ];
 const BED_EVENT = /^(bed\.|patient\.)/;
-const fmtClock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const fmtClock = (iso) => siteHHMM(iso); // the site's clock, as the top bar (#370)
 const shortWard = (w) => w.name.replace(/\s*\(.*\)$/, '');
 
 export async function render(el, ctx) {

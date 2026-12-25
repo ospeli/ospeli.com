@@ -188,6 +188,7 @@ main.priv > section { margin-top: clamp(40px, 5vw, 56px); }
 @media (max-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1fr); }
   .mods, .links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .links .all { grid-column: auto; }
 }
 @media (max-width: 720px) {
   .steps, .promise ul { grid-template-columns: minmax(0, 1fr); }
@@ -236,6 +237,8 @@ main.priv > section { margin-top: clamp(40px, 5vw, 56px); }
 }
 /* Text at 200% on a phone: one narrow column, nothing side by side */
 @media (max-width: 280px) {
+  .links { grid-template-columns: minmax(0, 1fr); }
+  .page-top h1 { font-size: 24px; hyphens: auto; }
   h1 { font-size: 28px; }
   .wrap { padding-left: 12px; padding-right: 12px; }
   .track li { grid-template-columns: minmax(0, 1fr); gap: 2px; }

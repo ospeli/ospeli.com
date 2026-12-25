@@ -379,9 +379,9 @@ export async function render(el, ctx) {
       const partly = anyPartly(tot.wait) || anyPartly(tot.work) || rg.steps.some((x) => x.wait.maxAtLeast || x.work.maxAtLeast);
       rangeAnswer = h('section', { class: 'card walk-answer', 'data-test': 'walk-answer', 'aria-label': 'What these walks showed' },
         ...(split ? [
-          split.few ? h('p', { class: 'wa-line wa-few', 'data-test': 'walk-few' }, split.few) : null,
           split.none ? h('p', { class: 'wa-head', 'data-test': 'walk-longest', 'data-none': 'true' }, split.text) : headline(split, null, null, split.reason),
           split.before ? h('p', { class: 'wa-line wa-before', 'data-test': 'walk-before-change' }, split.before) : null,
+          split.few ? h('p', { class: 'wa-line wa-few', 'data-test': 'walk-few' }, split.few) : null,
           // The sides name different steps: the after-side step's own wait before the change (review fix 1).
           split.same ? h('p', { class: 'wa-line wa-same', 'data-test': 'walk-before-same' }, split.same) : null,
           sideTot(true).n ? h('p', { class: 'wa-big', 'data-test': 'walk-range', 'data-sec': `${sideTot(true).min}-${sideTot(true).max}` }, h('b', {}, rangeWords(sideTot(true))), ` start to finish after the change${sideCount(sideTot(true))}`) : null,

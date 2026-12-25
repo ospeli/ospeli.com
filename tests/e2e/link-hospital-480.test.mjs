@@ -109,3 +109,49 @@ test('390x844: the link to the finished map on a phone that no longer has it: th
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// The 12 fresh checkers of 25 Dec 2026: what a public link may and may not change on a phone.
+const visit = async () => {
+  const context = await env.browser.newContext({ ospeliExample: null, viewport: { width: 390, height: 844 }, hasTouch: true, locale: 'en-GB', timezoneId: 'UTC' });
+  const page = await context.newPage();
+  const go = async (hash, ready = true) => {
+    await page.goto(new URL('../areas/', env.appUrl).href);
+    await page.evaluate((x) => { const a = document.createElement('a'); a.href = `/app/${x}`; document.body.append(a); a.click(); }, hash);
+    if (!ready) return;
+    await page.waitForSelector('html[data-ready="true"]', { timeout: 40000 });
+    await settle(page, hash);
+  };
+  return { context, page, go, site: async () => (await page.textContent('.hospital-name')).trim(), role: () => page.evaluate(() => document.documentElement.dataset.role) };
+};
+
+test('a second module link opens for a job that uses that page, not the first link\'s job', async () => {
+  const v = await visit();
+  await v.go('#/facilities'); assert.equal(await v.role(), 'facilities-manager');
+  await v.go('#/support'); assert.equal(await v.role(), 'support-supervisor'); assert.equal(await v.site(), 'Example General Hospital');
+  await v.context.close();
+});
+
+test('a phone whose job was picked in the app keeps its site and its job when a public link is followed', async () => {
+  const v = await visit();
+  await v.go('#/beds');
+  await v.page.evaluate(() => { location.hash = '#/me'; });
+  await v.page.waitForFunction(() => document.documentElement.dataset.route === '#/me');
+  const pick = v.page.locator('#main select').first();
+  await pick.selectOption('pharmacist');
+  await v.page.waitForFunction(() => document.documentElement.dataset.role === 'pharmacist');
+  await v.go('#/process/walk');
+  assert.equal(await v.site(), 'Example General Hospital', 'nothing is replaced');
+  assert.equal(await v.role(), 'pharmacist');
+  await v.context.close();
+});
+
+test('a first open left while it was still being set up: the next link opens on its own example', async () => {
+  const v = await visit();
+  await v.go('#/pharmacy', false);
+  await v.page.waitForURL(/\/app\/#\/pharmacy/); await v.page.waitForTimeout(700);
+  await v.go('#/clinics');
+  assert.equal(await v.site(), 'Example Polyclinic'); assert.equal(await v.role(), 'clinic-receptionist');
+  await v.go('#/facilities');
+  assert.equal(await v.site(), 'Example General Hospital'); assert.equal(await v.role(), 'facilities-manager');
+  await v.context.close();
+});

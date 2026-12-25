@@ -318,7 +318,7 @@
   "slug": "beds-and-patient-flow",
   "name": "Beds, admissions and discharge",
   "group": "Patient flow and clinical services",
-  "oneLine": "Shows every bed, who is waiting for one, and today's admissions and discharges.",
+  "oneLine": "Shows every bed: free, to clean, in use or going home, and who is waiting for one.",
   "today": "Bed state often lives on whiteboards and phone calls. Discharges are often decided late, then wait for medicines, transport or family. Beds can sit empty but not yet cleaned while patients wait elsewhere.",
   "todaySystem": "The record system shows who is in each bed, but cleaning status, delay reasons and bed requests are often tracked beside it by phone.",
   "withOspeli": "A live bed board shows each bed as occupied, ready, dirty or blocked. Expected discharge dates and delay reasons are logged, and a discharge triggers cleaning, so delays and their reasons are visible.",

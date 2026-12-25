@@ -23,6 +23,13 @@ import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PA
 // first" says so too, so a person who follows the app's words does not lose their walks.
 export const WALKS_NOT_IN_EXPORT = 'Walks are not in this export; use the walks file or Download CSV.';
 
+// What the pages keep beside the store (an unsaved step name, the ward or vehicle last picked) goes with a
+// reset (30 reviews, 25 Dec 2026: a typed step name was still there after it). Kept: the marker of when this
+// device was last used, which tells a reset from storage the browser cleared (app.js, issue #87).
+export function forgetTyped(store = globalThis.localStorage) {
+  try { for (const k of Object.keys(store)) if (k.startsWith('ospeli-') && k !== 'ospeli-device-marker') store.removeItem(k); } catch { /* blocked: nothing was kept */ }
+}
+
 const roleName = (id) => (id === 'system' ? 'System' : roleById(id)?.name || id);
 // Who acted, in words (issue #17): a person in a role, an agent for a role, or the system.
 export function actorLabel(e) {
@@ -562,6 +569,7 @@ export async function render(el, ctx) {
     const agentsOn = await core.agentAccessInUse();
     if (!confirm(`Delete all Ospeli data on this device?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data. ${WALKS_NOT_IN_EXPORT}`)) return;
     await core.reset(ctx.role);
+    forgetTyped();
     await core.record(ctx.role, 'data.reset');
     genLine?.remove(); // nothing is loaded now (issue #7)
     ctx.toast(agentsOn ? 'Device data cleared. Agents are off.' : 'Device data cleared');
@@ -579,6 +587,7 @@ export async function render(el, ctx) {
       if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data. ${WALKS_NOT_IN_EXPORT}`)) return;
       btn.disabled = true;
       await core.reset(ctx.role);
+      forgetTyped();
       const res = await loadSyntheticHospital(core, { end: currentHour(), example });
       await core.record(ctx.role, 'data.synthetic-loaded', null, { seed: res.meta.seed, end: res.meta.end, ...(res.meta.example ? { example: res.meta.example } : {}) });
       ctx.toast(`${name} loaded`);

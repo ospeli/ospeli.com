@@ -37,6 +37,7 @@ const aimSpan = (aim, upTo) => (upTo && upTo !== aim ? `${aim} to ${upTo}` : `${
 const addWords = (o) => `Add another walk to ${o.title}`;
 // At most this many other departments' maps under "Or add to another map" (#464).
 const OTHER_MAPS_MAX = 3;
+const PAUSE_UNDO_MS = 10e3;
 export const aimShort = 'They show how the time varies.';
 export const aimWhy = (aim, upTo) => `Why ${aimSpan(aim, upTo)}: walks on different days or at different hours show how the time varies. ${aimSpan(aim, upTo)} is a suggestion, not a rule.`;
 
@@ -175,6 +176,10 @@ export async function renderWalk(box, ctx, againOf = null) {
   // Undo stays until the next tap on the walk, however long that is (30 reviews, 25 Dec 2026; it left after
   // 10 seconds). It always takes back the last tap, so each new tap is what it now offers to undo.
   const showUndo = () => { ui.canUndo = true; };
+  // Except a pause: taking it back counts the time stepped out as part of the step, and that time may be
+  // private. So "Undo tap" for a pause is there for PAUSE_UNDO_MS, for a wrong tap, and then goes.
+  let pauseTimer = null;
+  const showPauseUndo = () => { showUndo(); clearTimeout(pauseTimer); pauseTimer = setTimeout(() => { if (stopped) return; if (box.querySelector('[data-state="paused"]')) { ui.canUndo = false; draw(); } }, PAUSE_UNDO_MS); };
   const resetSheet = () => { box.querySelectorAll('#wk-name, #wk-role').forEach((i) => { i.value = ''; }); ui.sheet = false; ui.roleOnly = false; ui.more = false; ui.name = ''; ui.role = ''; ui.picked = { name: false, role: false }; ui.from = { name: null, role: null }; ui.typed = false; ui.again = null; ui.askAgain = null; ui.msg = false; ui.next = false; ui.question = null; ui.error = ''; ui.extra = false; ui.xname = ''; ui.xrole = ''; ui.restored = false; };
   // Open the naming sheet for the step that just ended. In a department with a step list the
   // usual next step and its usual role are offered already chosen (an example setting): one tap
@@ -619,6 +624,8 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     // The pinned bar covers the bottom of the page: the page keeps that much room under the walk.
     const bar = box.querySelector('.walk-bar');
     box.style.setProperty('--walk-bar', bar ? `${Math.ceil(bar.getBoundingClientRect().height)}px` : '0px');
+    // A control reached with Tab scrolls clear of the bar too (WCAG 2.4.11).
+    root.style.scrollPaddingBottom = bar && getComputedStyle(bar).position === 'fixed' ? `${Math.ceil(bar.getBoundingClientRect().height) + 8}px` : '';
     if (ui.follow) { ui.follow = false; followList(); }
     refocus(key);
   }
@@ -651,7 +658,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
       again ? [h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim} to ${again.aimUpTo}` : ''} · same step list`, again.times?.missing.length && again.walkNo <= again.aimUpTo ? h('span', { class: 'walk-times', 'data-test': 'walk-before-times' }, `. ${timesWords(again.times)}`) : null),
         again.walkNo <= again.aim ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-why' }, aimWhy(again.aim, again.aimUpTo)) : null]
         : [h('div', { class: 'field walk-title', 'data-test': 'walk-title' },
-          h('div', { class: 'walk-title-head' }, h('label', { for: 'wk-title' }, 'What are you walking?'),
+          h('div', { class: 'walk-title-head' }, h('label', { for: 'wk-title' }, 'What are you following?'),
             h('span', { class: 'field-note', id: 'wk-title-hint', 'data-test': 'walk-title-hint' }, 'No names or record numbers.')),
           h('input', { id: 'wk-title', 'aria-describedby': 'wk-title-hint', maxlength: '80', autocomplete: 'off', enterkeyhint: 'done', placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, value: ui.title, oninput: (e) => { ui.title = e.target.value; ui.startError = null; } }),
           h('div', { class: 'walk-chips is-row', role: 'group', 'aria-label': 'Examples', 'data-test': 'walk-row-title' },
@@ -832,7 +839,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
       : rp && rp.next && !lastOnList ? h('button', { type: 'button', class: 'btn btn-ghost walk-skip', 'data-test': 'walk-skip', 'data-cmd': 'ospeli_walks_step_skip', 'aria-label': `Step ${rp.next.n} did not happen: ${rp.next.name}`,
         onclick: async () => { const out = await tap('ospeli_walks_step_skip'); if (out) { if (ui.sheet !== true) ui.sheet = false; say(`Marked as did not happen: ${rp.next.name}.`); showUndo(); draw(); } } }, `Step ${rp.next.n} did not happen`) : null;
     const pauseBtn = h('button', { type: 'button', class: 'btn btn-ghost walk-pause', 'data-test': 'walk-pause', 'data-cmd': 'ospeli_walks_pause', 'aria-label': 'Pause walk: I have stepped out',
-      onclick: async () => { const out = await tap('ospeli_walks_pause'); if (out) { say('Paused. Nothing is counted until you are back.'); showUndo(); draw(); box.querySelector('[data-test="walk-main"]')?.focus({ preventScroll: true }); } } }, 'Pause walk');
+      onclick: async () => { const out = await tap('ospeli_walks_pause'); if (out) { say('Paused. Nothing is counted until you are back.'); showPauseUndo(); draw(); box.querySelector('[data-test="walk-main"]')?.focus({ preventScroll: true }); } } }, 'Pause walk');
     const undo = canUndo ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { resetSheet(); ui.flash = null; ui.canUndo = false; const msg = out.undone === 'note' ? 'Undone. The moment is taken back.' : out.undone === 'skip' ? 'Undone. The step is back on the list.' : out.undone === 'resume' ? 'Undone. Paused again.' : out.undone === 'step-resume' ? 'Undone. The step is held up again.' : out.undone === 'step-done' ? 'Undone. The step is running again.' : out.walk.state === 'step' ? 'Undone. The step is running.' : 'Undone. Waiting again.'; say(msg); ctx.toast(msg); draw(); } }) : null;
     // Finishing keeps what was chosen in the sheet, like the main button does.
     const listed0 = !rp && !!w.list;
@@ -927,7 +934,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
           // answers clear above it (Adoption lead, 25 Nov: they were under the bar at 360 px).
           if (!out) liftAboveBar(box.querySelector('[data-test="walk-rename-form"] [data-test="name-question"]'));
         } },
-          h('label', { for: 'wk-rename' }, 'What are you walking?'),
+          h('label', { for: 'wk-rename' }, 'What are you following?'),
           h('input', { id: 'wk-rename', maxlength: '80', autocomplete: 'off', value: ui.renameText ?? (/^Walk \d+$/.test(w.title) ? '' : w.title), placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, oninput: (e) => { ui.renameText = e.target.value; } }),
           ui.question && !ui.sheet ? h('div', { class: 'name-question', role: 'alert', 'data-test': 'name-question' },
             h('p', {}, h('b', {}, `Is “${ui.question.looks}” a person's name?`)),
@@ -1025,7 +1032,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
   timer = setInterval(tick, 500);
   return () => {
     stopped = true; clearInterval(timer); status.remove();
-    delete root.dataset.walkFull; box.style.removeProperty('--walk-bar');
+    delete root.dataset.walkFull; box.style.removeProperty('--walk-bar'); root.style.scrollPaddingBottom = '';
     document.removeEventListener('visibilitychange', onVisible);
     box.removeEventListener('input', onDraftEvent); box.removeEventListener('change', onDraftEvent);
     try { lock?.release?.(); } catch { /* nothing to release */ }

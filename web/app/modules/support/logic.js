@@ -288,7 +288,9 @@ export function ruleTeamBusy(teams) {
     const helper = teams.find((x) => x.id !== t.id && quiet(x));
     return {
       rule: 'team-busy', id: `team-busy:${t.id}`,
-      text: `${t.name} is busier than usual: ${plural(t.waiting, 'job')} waiting, the longest for ${t.longestWaitMinutes ?? 0} min.`,
+      // Said by what is over the level: with few jobs but one long wait, "busier" would not be true.
+      text: t.waiting > level(t).waiting ? `${t.name} is busier than usual: ${plural(t.waiting, 'job')} waiting, the longest for ${t.longestWaitMinutes ?? 0} min.`
+        : `${t.name}: one job has waited ${t.longestWaitMinutes ?? 0} min, longer than usual. ${plural(t.waiting, 'job')} waiting in all.`,
       why: `The usual level set here is up to ${level(t).waiting} waiting and ${level(t).longestMinutes} min (example setting, not a standard).${helper ? ` ${helper.name} has ${plural(helper.waiting, 'job')} waiting: look at whether someone there can help.` : ''}`,
       basis: BASIS['team-busy'], action: null,
     };

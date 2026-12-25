@@ -23,6 +23,8 @@ test('a month that ended more than 7 days ago fails; the current one and the fir
 test('a sentence about a pilot with a month or a year fails', () => {
   assert.match(problems('index.html', 'First pilots: planned for March 2027.', '2026-12-25')[0], /gives a pilot a date/);
   assert.equal(problems('index.html', 'Pilots 2027.', '2026-12-25').length, 1);
+  assert.equal(problems('index.html', 'The pilot starts in March.', '2026-12-25').length, 1, 'a month with no year');
+  assert.equal(problems('index.html', 'Playbooks are planned for Q1 2027.', '2026-12-25').length, 1, 'a quarter, anywhere');
   assert.deepEqual(problems('index.html', 'Each preview is built in the order pilots ask for.', '2026-12-25'), []);
 });
 

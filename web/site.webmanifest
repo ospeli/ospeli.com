@@ -1,8 +1,8 @@
 {
-  "name": "Ospeli bed board demo",
+  "name": "Ospeli",
   "short_name": "Ospeli",
   "description": "Healthcare operations. Map processes. Optimise flow. Improve care.",
-  "start_url": "/demo/bed-board/",
+  "start_url": "/app/",
   "icons": [
     {
       "src": "/brand/icons/ospeli_app_192.png",

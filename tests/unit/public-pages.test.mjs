@@ -49,7 +49,7 @@ test('the home page\'s visit is walk 1 of the example that its button opens, min
     assert.match(label, new RegExp(`Reception: waited ${min(reception.wait)} minutes, ${min(reception.work)} with staff`), f);
     assert.match(label, new RegExp(`Nurse: waited ${min(nurse.wait)} minutes, ${min(nurse.work)} with staff`), f);
     assert.match(label, new RegExp(`Doctor: waited ${min(doctor.wait)} minutes, the longest wait, ${min(doctor.work)} with staff`), f);
-    assert.match(label, new RegExp(`leaving: waited ${min(booking.wait)} minutes, then ${min(booking.work + left.wait + left.work)}\\.`), f);
+    assert.match(label, new RegExp(`leaving: waited ${min(booking.wait + left.wait)} minutes, ${min(booking.work + left.work)} with staff\\.`), f);
     const total = min(steps.reduce((n, s) => n + s.wait + s.work, 0));
     const staff = min(steps.reduce((n, s) => n + s.work, 0));
     assert.match(home, new RegExp(`<figcaption>${total} minutes in the clinic, about ${staff} of them with staff\\.`), f);

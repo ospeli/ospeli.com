@@ -2,7 +2,7 @@
 // Example General Hospital; every other first open keeps the new phone's example (#324). Synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstExample, linkOpen, linkWants, FIRST_EXAMPLE } from '../../web/app/modules/first-open.js';
+import { firstExample, linkOpen, linkWants, onlyLooked, FIRST_EXAMPLE } from '../../web/app/modules/first-open.js';
 import { NOT_AT_EXAMPLE } from '../../web/app/modules/registry.js';
 
 const at = (hash, extra = {}) => ({ location: { hostname: 'ospeli.com', hash }, ...extra });
@@ -51,4 +51,11 @@ test('a second link from a public page asks for the other example; a reload, an 
   assert.equal(linkWants(win('#/beds', 'https://ospeli.com/app/'), 'polyclinic'), null);
   assert.equal(linkWants(win('#/beds', 'https://example.org/'), 'polyclinic'), null);
   assert.equal(linkWants(win('#/beds', ''), 'polyclinic'), null);
+});
+
+test('the other example is loaded only where nobody did anything but open one by a link', () => {
+  const opened = { actorType: 'human', action: 'department.changed', detail: { why: 'first-open' } };
+  assert.equal(onlyLooked([{ actorType: 'system', action: 'setup.finished' }, opened, opened]), true);
+  for (const action of ['walks.imported', 'setup.finished', 'role.changed', 'map.guide-off', 'data.exported', 'walk.started']) assert.equal(onlyLooked([opened, { actorType: 'human', action }]), false, action);
+  assert.equal(onlyLooked([opened, { actorType: 'human', action: 'department.changed', detail: { from: 'outpatients', to: 'wards' } }]), false, 'a department a person picked');
 });

@@ -11,7 +11,7 @@ import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES, ROLE_GROUPS } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
-import { firstExample, linkOpen, linkWants, FIRST_OPEN, FIRST_FILES, firstWalksFile, plainOpen } from './modules/first-open.js';
+import { firstExample, linkOpen, linkWants, fromPublicPage, onlyLooked, FIRST_OPEN, FIRST_FILES, firstWalksFile, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 import { practiceList, addPracticePatients } from './modules/practice.js';
 import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
@@ -873,22 +873,30 @@ async function boot() {
   // If an earlier setup was interrupted, start it again so the site is never half loaded.
   const unfinished = await setupUnfinished(core);
   const firstRunDone = await core.getMeta('firstRunDone');
-  // 25 Dec 2026, 30 reviews: arrived from a public page whose link needs the other example, on a phone
-  // that holds an example and nothing a person entered: that example is loaded in its place, as new.
+  // 25 Dec 2026, 30 reviews: a visitor who opened the example by one public link and now follows another.
+  // Only where the phone holds an example, and its trail shows that nobody has done anything on it but
+  // open it by a link (onlyLooked): no entry, no imported walk, no job picked, no setting changed. Then
+  // the example this link needs is loaded in its place, and the page opens for a job that uses it.
   const made = await core.getMeta('generator', null);
-  const swap = !unfinished && !!linkWants(window, made ? made.example || 'hospital' : null)
-    && !(await core.getMeta('own-site', null)) && !(await (await import('./modules/welcome.js')).heldOnPhone({ core }));
+  const looked = !unfinished && !!made && fromPublicPage(window) && !(await core.getMeta('own-site', null))
+    && onlyLooked(await core.auditLog()) && !(await (await import('./modules/welcome.js')).heldOnPhone({ core }));
+  const swap = looked && !!linkWants(window, made.example || 'hospital');
+  const jobHere = looked && !swap ? linkOpen(window, made.example || 'hospital') : null;
+  const jobFor = jobHere && ((await core.getMeta('role')) !== jobHere.role || (await core.getMeta('department')) !== jobHere.department) ? jobHere : null;
   if (swap) await core.reset();
   const emptyStore = swap || (!firstRunDone && (await core.listEntities('site')).length === 0);
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && emptyStore && !swap && !unfinished ? await readMarker() : null;
   // #480: a first open by a link to a hospital page (a device with nothing on it) opens on the hospital.
-  const example = emptyStore && !unfinished ? firstExample(window, NOT_AT_EXAMPLE) : firstExample(window);
+  // So does a link followed while an earlier first open was still being set up and was left: that one is
+  // started again, on the example this link needs. A phone still to be asked where it works is asked.
+  const again = unfinished && !firstAskPending();
+  const example = emptyStore || again ? firstExample(window, NOT_AT_EXAMPLE) : firstExample(window);
   // A plain new phone opens on the example's own first page (#324), not under the department sheet.
   // A device whose browser cleared its data gets the same first open, whatever page the reload was on
   // (#433): the example's own department and job, never an app-wide default the site does not have.
-  const byLink = emptyStore && !unfinished && !marker ? linkOpen(window, example) : null;
+  const byLink = (emptyStore || again) && !marker ? linkOpen(window, example) : jobFor;
   const opens = byLink || (emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null);
   // A new phone's first screen: its files asked for together (cold-start gate).
   const firstFiles = opens && !byLink && FIRST_FILES[example] ? [...FIRST_FILES[example]] : [];

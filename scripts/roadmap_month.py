@@ -14,6 +14,9 @@ MONTHS = ["january", "february", "march", "april", "may", "june", "july", "augus
           "september", "october", "november", "december"]
 _NAMES = "|".join(f"{m}|{m[:3]}" for m in MONTHS)
 MONTH_YEAR = re.compile(r"\b(" + _NAMES + r")\.?\s+(20\d\d)\b", re.I)
+QUARTER = re.compile(r"\bQ[1-4]\s+(?:of\s+)?20\d\d\b", re.I)
+# A month with no year, only where a word before it makes it a date ("may" alone is also a verb).
+BARE_MONTH = re.compile(r"\b(?:in|by|from|until|this|next)\s+(" + "|".join(MONTHS) + r")\b", re.I)
 
 
 def month_problems(where, text, today=None):
@@ -27,7 +30,9 @@ def month_problems(where, text, today=None):
             out.append(f"{where}: says {m.group(0)}; that month has ended (#481, #500)")
         if where.startswith("areas/"):
             out.append(f"{where}: says {m.group(0)}; a module that is not built has no month")
+    for m in QUARTER.finditer(text):
+        out.append(f"{where}: says {m.group(0)}; nothing that is not built has a date")
     for sentence in re.split(r"(?<=[.!?])\s+", text):
-        if re.search(r"\bpilots?\b", sentence, re.I) and (MONTH_YEAR.search(sentence) or re.search(r"\b20\d\d\b", sentence)):
+        if re.search(r"\bpilots?\b", sentence, re.I) and (MONTH_YEAR.search(sentence) or BARE_MONTH.search(sentence) or re.search(r"\b20\d\d\b", sentence)):
             out.append(f"{where}: gives a pilot a date; none is set: \"{sentence.strip()[:100]}\"")
     return out
