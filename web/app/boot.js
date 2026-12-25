@@ -79,7 +79,7 @@
     if (p.hasAttribute('data-setup')) {
       if (!slow) return;
       p.setAttribute('role', 'status'); p.setAttribute('data-test', 'setup-slow');
-      p.textContent = 'Still setting up Example General Hospital (synthetic data) on this device. This needs no connection. Keep this page open.';
+      p.textContent = 'Still setting up Example General Hospital (made-up data) on this device. This needs no connection. Keep this page open.';
       return;
     }
     p.className = 'card load-failed'; p.setAttribute('role', 'alert'); p.setAttribute('data-test', 'load-failed');

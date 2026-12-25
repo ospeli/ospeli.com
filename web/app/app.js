@@ -88,7 +88,7 @@ export function toast(said, ms = 3200) {
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
-// Issue #229: the data badge ("Synthetic data") is the one sign that the figures are example data, so
+// Issue #229: the data badge ("Made-up data") is the one sign that the figures are example data, so
 // a message never covers it. A message that fits on one line beside the badge (over the hospital's
 // name) sits there, in the row; on a wide screen one that fits in two lines beside the badge without
 // leaving the top bar sits there too; a longer one sits just under the badge, across the whole row,
@@ -354,6 +354,9 @@ function buildShell(ctx) {
     Promise.resolve(ctx.core.setMeta(NOT_NOW, true)).then(() => { document.documentElement.dataset.deptNotNow = 'kept'; }, () => { /* asked again next time */ });
  
   }
+  // A dialog that closes with nothing to go back to (it opened by itself, or the page was redrawn under it)
+  // hands the focus to the page's heading, never to the top of the document (30 reviews, 25 Dec 2026).
+  document.addEventListener('close', (e) => { if (e.target?.tagName === 'DIALOG') setTimeout(focusPage, 0); }, true);
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
     // The site's own clock, not the phone's time zone (#370; core/site-clock.js).
@@ -631,7 +634,7 @@ async function showSynthetic(core) {
   const empty = sites.length === 0;
   badge.classList.toggle('badge-synthetic', synthetic);
   badge.classList.toggle('badge-warn', !synthetic && !empty);
-  badge.textContent = synthetic ? 'Synthetic data' : empty ? 'No data loaded' : 'Not marked synthetic';
+  badge.textContent = synthetic ? 'Made-up data' : empty ? 'No data loaded' : 'Not marked made-up';
   // Never a hospital's name beside "No data loaded" (issue #62).
   const name = $('.hospital-name');
   if (name) name.hidden = empty;
@@ -643,7 +646,7 @@ async function showSynthetic(core) {
   if (name && site) name.textContent = site;
   const poly = gen ? gen.example === 'polyclinic' : site === EXAMPLES.polyclinic.name;
   badge.title = synthetic ? `This is a fictional ${poly ? 'polyclinic' : 'hospital'}. Every name and number is generated.`
-    : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
+    : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked as made up. This build is for made-up data only.';
 }
 
 // Tests that pin the clock read the example as the generator makes it at that hour: a test runner may
@@ -807,6 +810,14 @@ async function writeMarker(lastSeen) {
   try { localStorage.setItem(MARKER_KEY, body); } catch { /* blocked */ }
   try { await (await caches.open(MARKER_KEY)).put(MARKER_URL, new Response(body, { headers: { 'Content-Type': 'application/json' } })); } catch { /* no Cache Storage here */ }
 }
+function focusPage() {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  if (document.querySelector('dialog[open]')) return;
+  const main = document.getElementById('main');
+  const to = [...main.querySelectorAll('h1')].find((x) => x.getClientRects().length) || main;
+  if (!to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
+  to.focus({ preventScroll: true });
+}
 const dayAndTime = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 // The notice sits in the top bar, in the page (not a toast), until a person closes it. It is read
 // first (#166 item 8): it takes the focus, and what would open over it (the department sheet on a
@@ -911,7 +922,7 @@ async function boot() {
       ? import('./core/example-premade.js').then((m) => { const started = m.startPremade({ end: currentHour(), example }); return started.file.then(() => ({ m, started })); }).catch(() => null) : null;
     premadeNow = !!premade;
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
-    main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
+    main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (made-up data)…</p>`;
     if (unfinished) await core.reset();
     await startSyntheticHospital(core, { example });
     // Said on the first screen, so set before it is drawn; the trail entry comes with the events.

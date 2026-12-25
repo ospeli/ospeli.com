@@ -1,5 +1,5 @@
 // Issue #13: on a phone, every piece of text on the main pages is at least 15 px. Since #145 that
-// includes the top bar's "Synthetic data" label (no exception left).
+// includes the top bar's "Made-up data" label (no exception left).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage } from './helpers.mjs';

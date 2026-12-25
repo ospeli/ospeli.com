@@ -90,7 +90,7 @@ test('a new phone at Example Polyclinic asks for its first screen\'s files toget
   assert.equal(new Set(files).size, files.length, 'each once');
   assert.equal(files[0], PREMADE_URL, 'the example file is asked for first');
   const app2 = readFileSync(resolve(APP, 'app.js'), 'utf8');
-  assert.match(app2, /const firstFiles = opens && FIRST_FILES\[example\][\s\S]*firstWalksFile\(example, currentHour\(\)\)[\s\S]*rel: 'preload', as: 'fetch', crossOrigin: 'anonymous'/, 'app.js asks for them once the first screen is known, the walks file with the example file');
+  assert.match(app2, /const firstFiles = opens && !byLink && FIRST_FILES\[example\][\s\S]*firstWalksFile\(example, currentHour\(\)\)[\s\S]*rel: 'preload', as: 'fetch', crossOrigin: 'anonymous'/, 'app.js asks for them once the first screen is known, the walks file with the example file');
 });
 
 test('the packed example file unpacks to the very events packed, key order kept', async () => {

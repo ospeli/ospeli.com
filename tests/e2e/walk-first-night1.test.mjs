@@ -161,8 +161,9 @@ test('360 px: Pause never moves, Undo has its own place, More options and a type
   assert.equal(await page.locator('[data-test="walk-undo"]').count(), 1);
   await note('step, undo offered');
   await page.clock.runFor(11000);
-  await page.waitForFunction(() => !document.querySelector('[data-test="walk-undo"]'));
-  await note('step, undo gone');
+  // 25 Dec 2026, 30 reviews: Undo stays until the next tap.
+  assert.equal(await page.locator('[data-test="walk-undo"]').count(), 1);
+  await note('step, undo still offered');
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk-sheet"]');
   await note('naming, undo offered');

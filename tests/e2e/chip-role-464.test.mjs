@@ -77,7 +77,7 @@ test('360x740: the sheet asks again after a reload with no choice; the chip sets
   await other.locator('summary').tap();
   const links = other.locator('a');
   assert.ok(await links.count() >= 1);
-  assert.match(flat(await links.first().textContent()), /^Add to Clinic visit/);
+  assert.match(flat(await links.first().textContent()), /^Add another walk to Clinic visit/);
   for (const b of await other.locator('summary, a').evaluateAll((xs) => xs.map((x) => x.getBoundingClientRect().height))) assert.ok(b >= 44, `a ${b} px target`);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'no sideways scroll');
   assert.deepEqual(errors, []);

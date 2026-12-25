@@ -824,7 +824,7 @@ export async function render(el, ctx) {
           ctx.toast('Example General Hospital loaded');
           location.reload();
         } }, 'Load Example General Hospital'))),
-    synthetic ? h('p', { class: 'meta now-foot', 'data-test': 'now-foot' }, 'Synthetic demo data · no real patients or sites') : null,
+    synthetic ? h('p', { class: 'meta now-foot', 'data-test': 'now-foot' }, 'Made-up data · no real patients or sites') : null,
   ].filter(Boolean));
   showAge();
   // The event log came in after this page was drawn: draw what needed it, from the whole log.

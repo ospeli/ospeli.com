@@ -8532,14 +8532,14 @@
             "items": {
               "type": "string"
             },
-            "description": "The points a person confirms before the first tap of a walk, the stop rule first. Fixed text: one set for a walk that follows a patient, and the same six points in other words for a walk that follows a prescription or a sample (thing)."
+            "description": "The points a person confirms before the first tap of a walk, the stop rule first. Fixed text: one set for a walk that follows a patient, and the same points in other words for a walk that follows a prescription or a sample (thing)."
           },
           "stepChips": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Step names to offer. In a department with a step list: this walk's own words first, then the department's list from the step offered as next. Otherwise up to 6: ones used on this device first, then example ones."
+            "description": "Step names to offer. In a department with a step list: this walk's own words first, then the department's list from the step offered as next. Otherwise up to 6 in the order of a visit: this walk's own words, then steps of earlier walks on this device this walk has not had, then example ones."
           },
           "roleChips": {
             "type": "array",

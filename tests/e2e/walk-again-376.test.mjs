@@ -52,12 +52,14 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
       await page.clock.fastForward(3 * 3600 * 1000);
       await dockWalk(page);
       const add = page.locator('[data-test="walk-add"]');
-      assert.equal(flat(await add.textContent()), `Add to Morning clinic visit (walk ${no} of 8 to 10)`);
+      assert.equal(flat(await add.textContent()), 'Add another walk to Morning clinic visit');
       const r = await add.boundingBox();
       assert.ok(r.height >= 44 && r.x >= 0 && r.x + r.width <= width, `the offer is a 44 px target on the screen (${JSON.stringify(r)})`);
       assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('[data-test="walk-add"]')).fontSize)) >= 15);
-      // A new map is still one field away: the title field stays under the offer.
-      assert.equal(await page.locator('#wk-title').count(), 1);
+      // 25 Dec 2026, 30 reviews: the person's own walk comes first; the offer is the quieter button under "Start the walk".
+      assert.ok((await page.locator('#wk-title').boundingBox()).y < (await page.locator('[data-test="walk-before-ok"]').boundingBox()).y);
+      assert.ok((await page.locator('[data-test="walk-before-ok"]').boundingBox()).y < r.y);
+      assert.ok(await add.evaluate((x) => x.classList.contains('btn-ghost')));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'no sideways scroll');
       if (no === 2) await shot(page, `walk-again-offer-${width}`);
       await add.tap();
@@ -75,7 +77,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await page.evaluate((id) => { location.hash = `#/process/${id}`; }, first.mapId);
     await page.waitForSelector('[data-test="change-open"]');
     await page.locator('[data-test="change-open"]').tap();
-    assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1, Tue 1 Dec, 08:00', 'walk 2, Tue 1 Dec, 11:26', 'walk 3, Tue 1 Dec, 14:52'], 'each walk with its date, and its time when walks share a day (#444)');
+    assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1, Tue 1 Dec, 04:00', 'walk 2, Tue 1 Dec, 07:26', 'walk 3, Tue 1 Dec, 10:52'], 'each walk with its date, and its time (the site clock) when walks share a day (#444)');
     assert.equal(await page.inputValue('[data-test="change-after"]'), '3', 'the latest walk is offered first');
     await page.locator('[data-test="change-save"]').tap();
     await page.waitForSelector('[data-test="change-line"]');
@@ -101,7 +103,7 @@ test('390x844: no walked map yet, so no offer; a first walk with no name gives a
   assert.equal(m.title, 'Patient visit');
   // The map list and the next bottom-bar Walk say the same name.
   await dockWalk(page);
-  assert.equal(flat(await page.textContent('[data-test="walk-add"]')), 'Add to Patient visit (walk 2 of 8 to 10)');
+  assert.equal(flat(await page.textContent('[data-test="walk-add"]')), 'Add another walk to Patient visit');
   assert.deepEqual(errors, []);
   await context.close();
 });

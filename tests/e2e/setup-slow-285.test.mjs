@@ -41,7 +41,7 @@ for (const width of [360, 1280]) {
     const seen = await page.evaluate(() => window.__seen);
     assert.ok(seen, 'the 15-second line was called while setting up');
     assert.doesNotMatch(seen.text, /connection\. Check|check the connection|did not open/i, `said: "${seen.text}"`);
-    assert.match(seen.text, /^Still setting up Example General Hospital \(synthetic data\) on this device\. This needs no connection\. Keep this page open\.$/);
+    assert.match(seen.text, /^Still setting up Example General Hospital \(made-up data\) on this device\. This needs no connection\. Keep this page open\.$/);
     assert.equal(seen.buttons, 0, 'no Try again: a reload would start the setup again');
     assert.equal(seen.role, 'status');
     assert.equal(await page.locator('[data-test="load-failed"], [data-test="setup-slow"]').count(), 0, 'the app opened in its place');

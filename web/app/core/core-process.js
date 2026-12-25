@@ -18,6 +18,7 @@ import { inStartOrder, markInStartOrder } from './walk-order.js';
 import { setHandsOn, HANDS_ON_KINDS } from './walk-hands-on.js';
 import { CommandError, ALL_ROLES, TIME, LIMIT, TOTAL, TRUNCATED, page } from './kit.js';
 import { roleById } from './model.js';
+import { siteMinutes } from './site-clock.js';
 
 // #445 point 5: what changed, one pick (stable keys; the words are the screen's). Kept in step with
 // modules/result-data.js CHANGE_WHAT (a unit test checks both).
@@ -216,12 +217,12 @@ const agreedOf = (map, withSteps) => {
 };
 // The walks of a map and their ranges (issue #124 item 1). sameHour: every walk began within the same hour of the day.
 const rangesOf = (map) => walkRanges(map.today, walkRecords(map));
-// The times of day are minutes since local midnight, on a 24-hour circle (23:40 and 00:20 are 40
+// The times of day are minutes since the site's midnight, on a 24-hour circle (23:40 and 00:20 are 40
 // minutes apart): every walk began within 60 minutes of the others when the largest gap between
 // neighbouring start times leaves 60 minutes or less for all of them (#158 point 3).
 const sameHourOf = (records) => {
   if (records.length < 2) return false;
-  const mins = records.map((r) => { const d = new Date(r.startedAt); return d.getHours() * 60 + d.getMinutes(); }).sort((a, b) => a - b);
+  const mins = records.map((r) => siteMinutes(r.startedAt)).sort((a, b) => a - b);
   let gap = mins[0] + 1440 - mins[mins.length - 1];
   for (let i = 1; i < mins.length; i++) gap = Math.max(gap, mins[i] - mins[i - 1]);
   return 1440 - gap <= 60;
@@ -598,7 +599,7 @@ const MAP_COMMANDS = [
   }),
   // Our way now (ospeli/ospeli#389): after a change is kept, a person agrees a version of the map
   // as the way the team works now. Its steps are copied (a later edit does not move it), with the
-  // ROLE that owns it (from the role list, never a name) and the date (this device's clock). Agreeing
+  // ROLE that owns it (from the role list, never a name) and the date (the site's clock). Agreeing
   // again replaces it. People only: Ospeli never agrees a way itself. Needs no guide and no agent.
   mapWrite({
     name: 'ospeli_maps_agree', audit: 'map.agreed', agents: false,
@@ -791,6 +792,17 @@ function walkWrite({ name, summary, props = {}, required = [], audit, mutate, ex
   };
 }
 
+// Where there is no department list: up to 6 step words, in the order of a visit (30 reviews, 25 Dec 2026: they ran
+// backwards, "Left" first). A word of the person's own from this walk first, then the steps earlier walks on this
+// device went through that this walk has not had yet, then the example words, then what this walk already had.
+function generalChips(w, walks) {
+  const names = (x) => x.steps.map((s) => s.name).filter((n) => n && !/^Step \d+$/.test(n));
+  const now = w ? names(w) : [];
+  const before = [...walks].filter((x) => x !== w).reverse().flatMap(names);
+  const offered = [...before, ...WALK_STEP_CHIPS];
+  return [...new Set([...[...now].reverse().filter((n) => !offered.includes(n)), ...offered.filter((n) => !now.includes(n)), ...now])].slice(0, 6);
+}
+
 const WALK_COMMANDS = [
   {
     name: 'ospeli_walks_get',
@@ -807,8 +819,8 @@ const WALK_COMMANDS = [
       usualRoles: { type: 'object', description: 'Department step list only: the role that usually does each step, by step name. An example setting: it is offered already chosen and changed with one tap.' },
       walk: { type: ['object', 'null'] }, now: TIME,
       waitReasons: { type: 'array', description: `The reasons a person can give for a wait or an interruption with one tap (ospeli_walks_reason). ${WAIT_REASONS_BASIS} They say what was missing, never who.`, items: { type: 'object', required: ['id', 'text'], properties: { id: { type: 'string' }, text: { type: 'string' } } } },
-      before: { type: 'array', items: { type: 'string' }, description: 'The points a person confirms before the first tap of a walk, the stop rule first. Fixed text: one set for a walk that follows a patient, and the same six points in other words for a walk that follows a prescription or a sample (thing).' },
-      stepChips: { type: 'array', items: { type: 'string' }, description: 'Step names to offer. In a department with a step list: this walk\'s own words first, then the department\'s list from the step offered as next. Otherwise up to 6: ones used on this device first, then example ones.' },
+      before: { type: 'array', items: { type: 'string' }, description: 'The points a person confirms before the first tap of a walk, the stop rule first. Fixed text: one set for a walk that follows a patient, and the same points in other words for a walk that follows a prescription or a sample (thing).' },
+      stepChips: { type: 'array', items: { type: 'string' }, description: 'Step names to offer. In a department with a step list: this walk\'s own words first, then the department\'s list from the step offered as next. Otherwise up to 6 in the order of a visit: this walk\'s own words, then steps of earlier walks on this device this walk has not had, then example ones.' },
       roleChips: { type: 'array', items: { type: 'string' }, description: 'Roles to offer: the ones used in this walk first. Up to 6 where the department has no list of its own.' } } },
     async run(core, input) {
       const store = walkStore(await core.getMeta(WALKS_KEY, null));
@@ -820,7 +832,7 @@ const WALK_COMMANDS = [
       const dept = walkChips(w && w.status === 'walking' ? w : null, w?.department || input.department);
       if (dept) return { walk: w ? walkView(w, core.now()) : null, now: core.now(), before: walkBefore(dept.thing), waitReasons: WAIT_REASONS, ...dept };
       return { walk: w ? walkView(w, core.now()) : null, now: core.now(), before: WALK_BEFORE, waitReasons: WAIT_REASONS, titles: WALK_TITLES_GENERAL, follows: 'one patient visit or one item',
-        stepChips: uniq([...used.map((s) => s.name), ...WALK_STEP_CHIPS]).slice(0, 6),
+        stepChips: generalChips(w, store.walks),
         roleChips: uniq([...mine.map((s) => s.role), ...used.map((s) => s.role), ...WALK_ROLE_CHIPS]).slice(0, 6) };
     },
     example: { input: {} },

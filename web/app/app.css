@@ -982,9 +982,13 @@ html[data-site="connect"] .layout { display: block; }
 .walk-before-foot { margin: 0; font-size: .9375rem; color: var(--ink); }
 .walk-before-foot a { display: inline-block; padding: 12px 6px; font-weight: 700; }
 /* The map walked last, offered first on a first walk from the bottom bar (ospeli/ospeli#376): the next visit goes onto it. */
-.walk-add-box { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.walk-add-box { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.walk-practice { margin: 0; line-height: 1.35; }
+@media (max-width: 379px), (max-height: 700px) { .walk-before { gap: 6px; padding: 12px; } .walk-before .walk-before-list, .walk-before .walk-practice { font-size: .9375rem; line-height: 1.3; gap: 2px; } }
+.walk-title-head { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
+.walk-before .field-note { margin: 0; font-size: .9375rem; color: var(--ink); }
 .walk-add-box .meta { margin: 0; font-size: .9375rem; color: var(--ink); }
-.walk-add-other { display: grid; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.walk-add-other { display: grid; gap: 8px; }
 .walk-add-other > summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--sea-ink); }
 .walk-add-other .meta { margin: 0; font-size: .9375rem; color: var(--ink); }
 .walk-add-other .walk-add { margin-top: 8px; }
@@ -1677,3 +1681,18 @@ div.walk-rowbtn.is-own { cursor: default; }
 
 /* Journey: the one line for a department not used at this site (#463). Its link is a full 44 px target. */
 .j-dept-note a { display: inline-block; min-height: 44px; line-height: 44px; padding: 0 4px; font-weight: 700; }
+/* A short, wide screen: a phone held sideways, or a page zoomed to 400% (30 reviews, 25 Dec 2026; WCAG 1.4.10). The
+   pinned bar was taller than the room, and its main button was off the screen. Here the bar is part of the page, first
+   in the walk, and only the main button is pinned, so it is always there and everything else can be scrolled to. */
+@media (max-height: 480px) and (min-aspect-ratio: 6/5) {
+  html[data-walk-full] .topbar { position: static; }
+  .walk { margin-bottom: 72px; }
+  .walk-bar, .walk-bar:has(> .walk-extra) { position: static; order: -1; max-height: none; overflow: visible; padding: 6px 0; border: 0; box-shadow: none; }
+  .walk.is-waiting .walk-bar, .walk.is-step .walk-bar, .walk.is-paused .walk-bar { background: none; }
+  .walk-nav .btn { white-space: normal; line-height: 1.15; padding-inline: 4px; }
+  .walk-bar > .walk-sheet { overflow: visible; }
+  .walk-bar > .walk-sheet .walk-sheet-foot { position: static; }
+  .walk-bar .btn.walk-main, .walk.has-list .btn.walk-main, .walk.is-repeat .btn.walk-main { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; width: auto; min-height: 56px; max-height: 40vh; margin: 0 max(8px, calc((100vw - 640px) / 2)) max(6px, env(safe-area-inset-bottom)); font-size: 1.15rem; box-shadow: 0 0 0 6px var(--sand); }
+}
+.walk-answer .wa-few { font-weight: 800; color: var(--navy); }
+@media print { .walk-answer .wa-few { display: none; } } /* the paper's own table and chart say it, with the numbers */

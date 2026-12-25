@@ -149,7 +149,7 @@ for (const width of [360, 390, 1280]) {
     await page.selectOption('#role-select', 'coo');
     await page.waitForFunction(() => document.querySelector('#toast.show')?.textContent === 'Role: COO');
     let seen = await badgeClear(page);
-    assert.equal(seen.text, 'Synthetic data');
+    assert.equal(seen.text, 'Made-up data');
     assert.deepEqual([seen.meet, seen.onTop], [false, true], `the role message: ${seen.where}`);
     if (process.env.OSPELI_SHOTS && width !== 390) await page.screenshot({ path: `${process.env.OSPELI_SHOTS}/toast-${width}.png` });
     // The longest messages the app shows, through the same component.

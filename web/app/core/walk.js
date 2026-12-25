@@ -46,6 +46,7 @@
 
 import { stepTime, tiedWords } from './durations.js';
 import { inStartOrder } from './walk-order.js';
+import { siteMinutes } from './site-clock.js';
 
 export const MAX_WALK_STEPS = 60;
 export const ROLE_NOT_SET = 'Not set';
@@ -85,18 +86,19 @@ function latestTap(walk) {
 // The stop rule comes first. Nothing about anyone is stored: only the time the points were confirmed.
 export const WALK_BEFORE = [
   'If care is affected or the patient looks unwell, stop and tell the person in charge.',
-  'The patient was asked, and can stop the walk at any time.',
-  'Staff here know you are timing steps, not people.',
+  'The patient was asked and agreed, or the person who speaks for them did. They can stop the walk at any time.',
   'Step out for private moments: tap Pause walk.',
-  'In a small team, a role can point to one person.',
-  'Not for appraisal or staffing.',
+  'Staff know you are timing steps, not people. Not for appraisal or staffing: in a small team a role can point to one person.',
 ];
-// A walk that follows a prescription or a sample, not a patient (ospeli/ospeli#220): the same six points in
+// Said once under the points (30 reviews, 25 Dec 2026).
+export const walkPractice = (thing) => (thing && thing !== 'patient' ? `Practise with a made-up ${thing}. Timing real work needs your organisation's approval first.`
+  : 'Practise with a made-up visit. A real patient needs your organisation\'s approval first.');
+// A walk that follows a prescription or a sample, not a patient (ospeli/ospeli#220): the same points in
 // the same order, in that walk's words. The stop rule stays first, and the people whose work is timed are
 // asked and can stop the walk. A patient walk reads exactly as above.
 export const WALK_BEFORE_ITEM = [
   'If care is affected, stop and tell the person in charge.',
-  'The team here was asked, and can stop the walk at any time.',
+  'The team here was asked and agreed, and can stop the walk at any time.',
   ...WALK_BEFORE.slice(2),
 ];
 export const walkBefore = (thing) => (thing && thing !== 'patient' ? WALK_BEFORE_ITEM : WALK_BEFORE);
@@ -126,7 +128,7 @@ export function newWalk({ id, title, at, role, guidanceSeen = false, plan = null
 // the times of day, pooled from several phones if need be (ospeli/ospeli#327; example setting, not a standard).
 export const WALKS_AIM = 8;
 export const WALKS_AIM_UP_TO = 10;
-// The times of day a walk can start in, on the phone's own clock: before 11:00, 11:00 to 13:59,
+// The times of day a walk can start in, on the site's clock (core/site-clock.js), as the top bar shows it: before 11:00, 11:00 to 13:59,
 // 14:00 to 16:59, and 17:00 on (a night walk counts as evening). Example setting.
 export const TIMES_OF_DAY = ['morning', 'midday', 'afternoon', 'evening'];
 const timeOfDay = (h) => (h < 11 ? 'morning' : h < 14 ? 'midday' : h < 17 ? 'afternoon' : 'evening');
@@ -134,7 +136,7 @@ const timeOfDay = (h) => (h < 11 ? 'morning' : h < 14 ? 'midday' : h < 17 ? 'aft
 // walk aim and the dated walk chart both read it (ospeli/ospeli#390).
 export function timeOfDayAt(at) {
   const t = typeof at === 'number' ? at : Date.parse(at);
-  return Number.isNaN(t) ? null : timeOfDay(new Date(t).getHours());
+  return Number.isNaN(t) ? null : timeOfDay(Math.floor(siteMinutes(t) / 60));
 }
 // "in the morning", "at midday": a time of day said inside a sentence.
 export const timeOfDayPhrase = (x) => (x === 'midday' ? 'at midday' : `in the ${x}`);

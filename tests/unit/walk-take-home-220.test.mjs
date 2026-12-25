@@ -9,7 +9,7 @@ import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { runCommand, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
-import { WALK_BEFORE, WALK_VOCAB, walkBefore, walkStateLine, sameButtonTwice, listKeyFor, ROLE_NOT_SET } from '../../web/app/core/walk.js';
+import { WALK_BEFORE, WALK_VOCAB, walkBefore, walkPractice, walkStateLine, sameButtonTwice, listKeyFor, ROLE_NOT_SET } from '../../web/app/core/walk.js';
 
 const human = { type: 'human', role: 'ops-manager' };
 async function setup() {
@@ -117,14 +117,16 @@ test('#220: a prescription walk is told in its own word; a patient walk reads ex
   const x = await setup();
   const ph = await x.tap('ospeli_walks_get', { department: 'pharmacy' });
   assert.equal(ph.thing, 'prescription');
-  assert.equal(ph.before.length, 6); assert.doesNotMatch(ph.before.join(' '), /patient/i, 'no "patient" before a prescription walk');
+  assert.equal(ph.before.length, 4); /* 25 Dec 2026, 30 reviews: was 6 lines */ assert.doesNotMatch(ph.before.join(' '), /patient/i, 'no "patient" before a prescription walk');
   assert.match(ph.before[0], /^If care is affected, stop and tell the person in charge\.$/, 'the stop rule is still first');
-  assert.match(ph.before[1], /was asked, and can stop the walk at any time/, 'the people whose work is timed are asked and can stop it');
+  assert.match(ph.before[1], /was asked and agreed, and can stop the walk at any time/, 'the people whose work is timed are asked and can stop it');
   assert.deepEqual(ph.before.slice(2), WALK_BEFORE.slice(2));
   assert.doesNotMatch((await x.tap('ospeli_walks_get', { department: 'laboratory' })).before.join(' '), /patient/i);
   for (const d of ['outpatients', 'emergency', 'imaging', 'wards']) assert.deepEqual((await x.tap('ospeli_walks_get', { department: d })).before, WALK_BEFORE, d);
   assert.deepEqual((await x.tap('ospeli_walks_get', {})).before, WALK_BEFORE);
   assert.equal(walkBefore('patient'), WALK_BEFORE); assert.equal(walkBefore(undefined), WALK_BEFORE);
+  assert.doesNotMatch(walkPractice('prescription'), /patient/i);
+  assert.equal(walkPractice(undefined), 'Practise with a made-up visit. A real patient needs your organisation\'s approval first.');
   assert.equal(walkStateLine('step', 'prescription'), 'Hands-on: someone is working on this prescription.');
   assert.equal(walkStateLine('waiting', 'sample'), 'Waiting: no one is working on this sample right now.');
   assert.equal(walkStateLine('step', 'patient'), 'Hands-on: someone is working on this patient or item.');

@@ -19,7 +19,7 @@ for (const width of [360, 390, 1280]) {
     const { context, page, errors } = await openPage(env, { width, height: 800, path: '#/data', touch: width < 600 });
     page.on('dialog', (d) => d.accept());
     // Before: the site's name beside "Synthetic data".
-    await page.waitForFunction(() => document.querySelector('#synthetic-badge').textContent === 'Synthetic data');
+    await page.waitForFunction(() => document.querySelector('#synthetic-badge').textContent === 'Made-up data');
     assert.equal(await page.locator('.hospital-name').isVisible(), true);
     assert.equal(await page.textContent('.hospital-name'), 'Example General Hospital');
     await page.getByRole('button', { name: 'Reset device data' }).click();
@@ -32,7 +32,7 @@ for (const width of [360, 390, 1280]) {
     await page.getByRole('button', { name: 'Load a fresh copy' }).click();
     await page.waitForLoadState('load');
     await page.waitForSelector('html[data-ready="true"]');
-    await page.waitForFunction(() => document.querySelector('#synthetic-badge').textContent === 'Synthetic data');
+    await page.waitForFunction(() => document.querySelector('#synthetic-badge').textContent === 'Made-up data');
     assert.equal(await page.locator('.hospital-name').isVisible(), true, 'back with the fresh copy');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.deepEqual(errors, []);

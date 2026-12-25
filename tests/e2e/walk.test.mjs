@@ -37,9 +37,10 @@ test('first-time user at 360 px: walk three steps and see the timed map in 16 ta
       smallest: Math.min(...[...box.querySelectorAll('h1, li, p, a, button')].map(px)), inputs: [...box.querySelectorAll('input, select, textarea')].map((e) => [e.id, e.type, e.required, e.value]),
       targets: [...box.querySelectorAll('button, a')].map((e) => Math.round(e.getBoundingClientRect().height)), words: box.innerText.split(/\s+/).length, titleWords: box.querySelector('[data-test="walk-title"]').innerText.split(/\s+/).length, scrollY: window.scrollY };
   });
-  assert.equal(before.lines.length, 6);
+  // 25 Dec 2026, 30 reviews: the six rules in four lines, agreement said in full, and one line on practising first.
+  assert.equal(before.lines.length, 4);
   assert.match(before.lines[0], /^If care is affected or the patient looks unwell, stop and tell the person in charge\.$/);
-  assert.match(before.lines.join(' '), /The patient was asked, and can stop the walk at any time\..*Staff here know.*private moments.*a role can point to one person.*Not for appraisal or staffing\./);
+  assert.match(before.lines.join(' '), /The patient was asked and agreed, or the person who speaks for them did\. They can stop the walk at any time\..*private moments.*Staff know.*Not for appraisal or staffing.*a role can point to one person/);
   // Too tight for 30 px to spare (ospeli/ospeli#231, reported on #155): kept at its old margin, listed in tests/unit/first-screen-spare-231.test.mjs.
   assert.ok(before.okBottom <= 640 && before.scrollY === 0, `the button is on the first 360 by 640 screen (${before.okBottom})`);
   assert.ok(before.okH >= 44 && before.targets.every((x) => x >= 44), `tap targets ${before.targets}`);
@@ -47,8 +48,8 @@ test('first-time user at 360 px: walk three steps and see the timed map in 16 ta
   // Walk-first week (founder, 22 Nov): one box asks what is being walked. It can be left empty, as it
   // is here; there is still nothing to tick, no consent form and no names.
   assert.deepEqual(before.inputs, [['wk-title', 'text', false, '']], 'one optional box for what is being walked; nothing to tick');
-  assert.ok(before.titleWords <= 12, `${before.titleWords} words in the title box and its examples`);
-  assert.ok(before.words - before.titleWords <= 80, `${before.words - before.titleWords} words before the walk`);
+  assert.ok(before.titleWords <= 17, `${before.titleWords} words in the title box and its examples`);
+  assert.ok(before.words - before.titleWords <= 105, `${before.words - before.titleWords} words before the walk`);
   assert.equal((await stored(page)).length, 0, 'no walk and no clock until the button is tapped');
   await page.setViewportSize({ width: 360, height: 780 });
   await tap('[data-test="walk-before-ok"]');
