@@ -9,7 +9,7 @@ before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
 for (const width of [360, 390, 1280]) {
-  for (const path of ['/', '/overview.html', '/areas/', '/areas/process-mapping/']) {
+  for (const path of ['/', '/privacy/', '/areas/', '/areas/process-mapping/']) {
     test(`#36: ${path} at ${width}px shows the privacy note and loads nothing from other sites`, async () => {
       const mobile = width < 641;
       const context = await env.browser.newContext({ viewport: { width, height: 800 }, isMobile: mobile, hasTouch: mobile });

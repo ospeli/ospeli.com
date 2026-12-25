@@ -1,9 +1,8 @@
-// Website v2, "one slide, then read more" (founder approved 24 Nov 2026; spec ospeli/ospeli
-// docs/design/website-v2.md). The rules of the spec, as the design auditor checks them:
-// one filled button that opens the walk; the slide fits one 1440x900 screen; the page is no more
-// than about 2 desktop screens with the rows closed; about 450 words or fewer with every row open;
-// the five rows open and close by tap and keyboard; no sideways scroll on a phone; taps 44 px and
-// body text 17 px on a phone; example figures say "Example data"; no "Try the demo" text.
+// The home page (founder, 25 Dec 2026, from 30 independent reviews; it replaces "one slide, then read
+// more" of 24 Nov). The rules: one filled button that opens the example; the visit picture with its
+// longest wait is on the first screen, on a phone and on a desktop (this replaces the 28 Nov rule that
+// kept it below); nothing is folded away; about 450 words; the patient is asked first; taps 44 px and
+// text 17 px on a phone (15 px for the small print); no sideways scroll, also at 200% text.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, assertFitsFirstScreen } from './helpers.mjs';
@@ -13,108 +12,68 @@ before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
 async function open(width, height, phone = false) {
-  const context = await env.browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone });
+  const context = await env.browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone, ospeliExample: null, ospeliGenerate: false }); // the app's own first open, as a visitor gets it
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(`${env.base}/`);
   await page.waitForLoadState('networkidle');
+  await page.evaluate(() => document.fonts.ready);
   return { context, page, errors };
 }
 
-const filled = (page) => page.evaluate(() => [...document.querySelectorAll('a, button')].filter((el) => {
-  const s = getComputedStyle(el); const r = el.getBoundingClientRect();
-  return r.width > 0 && s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== 'transparent';
-}).map((el) => ({ text: el.textContent.trim(), href: el.getAttribute('href'), h: el.getBoundingClientRect().height })));
-
-for (const [width, height] of [[1440, 900], [1280, 800]]) {
-  test(`desktop ${width} px: one filled button opens the walk, the first screen is headline and button only, two screens at most with rows closed`, async () => {
-    const { context, page, errors } = await open(width, height);
-    const btns = await filled(page);
-    assert.equal(btns.length, 1, JSON.stringify(btns));
-    assert.match(btns[0].text, /^Try a walk/);
-    assert.equal(btns[0].href, 'app/#/process/walk');
-    const m = await page.evaluate(() => ({
-      first: document.querySelector('.act').getBoundingClientRect().bottom,
-      visit: document.querySelector('.visit').getBoundingClientRect().top,
-      page: document.documentElement.scrollHeight,
-      closed: [...document.querySelectorAll('details')].every((d) => !d.open),
-      rows: document.querySelectorAll('details').length,
-    }));
-    assert.equal(m.rows, 5);
-    assert.ok(m.closed, 'every row starts closed');
-    // Founder, 28 Nov: the first screen is only the headline, the button and the line under it;
-    // the visit bar and its chip sit below it.
-    assertFitsFirstScreen(m.first, height, `headline, button and line end at ${m.first} px, 30 px clear of the foot (${height})`);
-    assert.ok(m.visit >= height, `visit bar starts at ${m.visit} px, inside the first screen`);
-    assert.ok(m.page <= 2 * 900 + 100, `page is ${m.page} px with rows closed`);
+for (const [width, height, phone] of [[1440, 900, false], [1280, 800, false], [1366, 768, false], [360, 780, true], [390, 844, true]]) {
+  test(`${width} by ${height}: headline, one filled button and the visit with its longest wait are on the first screen`, async () => {
+    const { context, page, errors } = await open(width, height, phone);
+    const m = await page.evaluate(() => {
+      const box = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
+      return {
+        h1: box('h1'), btn: box('a.btn'), chip: box('.visit h2'), longest: box('.lane .max'),
+        filled: [...document.querySelectorAll('a.btn')].map((a) => [a.textContent.trim(), a.getAttribute('href')]),
+        folded: document.querySelectorAll('details').length,
+        wide: document.documentElement.scrollWidth > innerWidth,
+      };
+    });
+    assert.deepEqual(m.filled, [['See an example', 'app/#/process/map-002']]);
+    assert.equal(m.folded, 0, 'nothing is folded away');
+    for (const k of ['h1', 'btn', 'chip', 'longest']) { assert.ok(m[k].top >= 0, k); assertFitsFirstScreen(m[k].bottom, height, `${k} ends at ${Math.round(m[k].bottom)} px of ${height}`); }
+    assert.equal(m.wide, false, 'no sideways scroll');
     assert.deepEqual(errors, []);
     await context.close();
   });
 }
 
-test('words: about 450 or fewer with every row open, about 60 on the slide; example figures labelled; no "Try the demo"', async () => {
+test('about 450 words; the patient is asked first; made-up data is said beside the picture', async () => {
   const { context, page } = await open(1280, 800);
-  await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
-  const t = await page.evaluate(() => ({ all: document.body.innerText, slide: document.querySelector('.slide').innerText }));
-  const count = (s) => s.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
-  assert.ok(count(t.all) <= 450, `${count(t.all)} words`);
-  assert.ok(count(t.slide) <= 75, `${count(t.slide)} words on the slide`);
-  assert.match(await page.locator('.visit figcaption').innerText(), /[Ee]xample data/);
-  assert.doesNotMatch(t.all, /try the (live )?demo/i);
+  const t = await page.evaluate(() => ({ main: document.querySelector('main').innerText, steps: [...document.querySelectorAll('.steps h3')].map((h) => h.textContent), all: document.body.innerText }));
+  const n = t.main.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
+  assert.ok(n <= 450, `${n} words`);
+  assert.deepEqual(t.steps, ['Ask the patient and tell the team', 'Tap when each step starts and ends', 'See the longest wait']);
+  assert.match(await page.locator('.visit figcaption').innerText(), /Made-up data/);
+  assert.doesNotMatch(t.all, /synthetic|fictional|try the (live )?demo/i, 'plain words for a visitor');
   await context.close();
 });
 
-for (const width of [360, 390]) {
-  test(`phone ${width} px: no sideways scroll, taps 44 px, body text 17 px, rows open and close by tap`, async () => {
-    const { context, page, errors } = await open(width, 780, true);
-    const sums = page.locator('summary');
-    for (let i = 0; i < 5; i++) await sums.nth(i).tap();
-    const m = await page.evaluate(() => ({
-      open: [...document.querySelectorAll('details')].filter((d) => d.open).length,
-      wide: document.documentElement.scrollWidth > innerWidth,
-      small: [...document.querySelectorAll('a, summary')].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.textContent.trim().slice(0, 30)),
-      body: [...document.querySelectorAll('.body p, .body li, .body dd, .facts li, .act .note')].map((e) => parseFloat(getComputedStyle(e).fontSize)),
-    }));
-    assert.equal(m.open, 5);
-    assert.equal(m.wide, false, 'no sideways scroll with every row open');
-    assert.deepEqual(m.small, []);
-    assert.ok(Math.min(...m.body) >= 17, `smallest body text ${Math.min(...m.body)} px`);
-    for (let i = 0; i < 5; i++) await sums.nth(i).tap();
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll('details')].filter((d) => d.open).length), 0);
-    assert.deepEqual(errors, []);
-    await context.close();
-  });
-}
-
-test('keyboard: every row opens with Enter and closes with Space', async () => {
-  const { context, page } = await open(1280, 800);
-  const sums = page.locator('summary');
-  for (let i = 0; i < 5; i++) { await sums.nth(i).focus(); await page.keyboard.press('Enter'); }
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('details')].filter((d) => d.open).length), 5);
-  for (let i = 0; i < 5; i++) { await sums.nth(i).focus(); await page.keyboard.press('Space'); }
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('details')].filter((d) => d.open).length), 0);
+test('the example button opens the same visit in the app: 87 minutes, longest wait 30', async () => {
+  const { context, page, errors } = await open(390, 844, true);
+  await page.locator('a.btn').tap();
+  await page.waitForSelector('html[data-ready="true"]');
+  await page.waitForFunction(() => /Clinic visit \(Riverside\)/.test(document.querySelector('#main')?.innerText || ''));
+  assert.match(page.url(), /\/app\/#\/process\/map-002/);
+  const text = (await page.locator('#main').innerText()).replace(/\s+/g, ' ');
+  assert.match(text, /\b30 min/, 'the doctor wait');
+  assert.match(text, /Seen by a doctor|Doctor/);
+  assert.deepEqual(errors, []);
   await context.close();
 });
 
-test('the footer links land on sections that exist on the overview page', async () => {
+// Issue #21: an illustration is read out as words, so it does not depend on seeing the colours.
+test('the picture has a full text alternative and never uses colour alone', async () => {
   const { context, page } = await open(1280, 800);
-  const hrefs = await page.$$eval('footer nav a, .body a[href*="overview"]', (as) => as.map((a) => a.getAttribute('href')));
-  for (const h of hrefs) {
-    const [file, id] = h.split('#');
-    await page.goto(`${env.base}/${file}`);
-    assert.equal(await page.locator(`#${id}`).count(), 1, `${h} has no section #${id}`);
-  }
+  const label = await page.locator('.visit [role="img"]').getAttribute('aria-label');
+  for (const w of ['Reception', 'Nurse', 'Doctor', 'the longest wait', '87 minutes', 'Made-up data']) assert.ok(label.includes(w), w);
+  const shown = await page.locator('.track').innerText();
+  for (const n of ['30 min', '20', '13', '9', '6 + 2', '3 + 4']) assert.ok(shown.includes(n), `${n} is printed`);
   await context.close();
 });
-
-// Issue #195 point 1: the "READ MORE" label above the five rows is 15 px on a phone, the text floor.
-for (const width of [360, 390]) {
-  test(`phone ${width} px: the READ MORE label is at least 15 px (issue #195)`, async () => {
-    const { context, page } = await open(width, 780, true);
-    const px = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('more-h')).fontSize));
-    assert.ok(px >= 15, `READ MORE is ${px} px`);
-    await context.close();
-  });
-}

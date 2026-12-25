@@ -21,6 +21,10 @@ for (const width of [360, 390, 1280]) {
     const page = await context.newPage();
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(`${env.base}/areas/${ed.slug}/`);
+    // The measures sit in a closed section at the foot of the page: one tap opens it.
+    const open = page.locator('summary#kp');
+    assert.ok((await open.boundingBox()).height >= 44);
+    if (phone) await open.tap(); else await open.click();
     const rows = page.locator('#kp ~ .tw tbody tr, section[aria-labelledby="kp"] tbody tr');
     assert.equal(await rows.count(), ed.kpis.length);
     assert.equal(await page.locator('section[aria-labelledby="kp"]').getByText(/local definition/i).count(), 0);

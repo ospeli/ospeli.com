@@ -23,11 +23,11 @@ for (const width of [360, 390, 1280]) {
       const context = await env.browser.newContext({ viewport: { width, height: 844 }, isMobile: mobile, hasTouch: mobile });
       const page = await context.newPage();
       await page.goto(`${env.base}${path}`);
-      await page.waitForSelector('a.go');
+      await page.waitForSelector('a.btn');
       await page.evaluate(axeSource);
       const out = await page.evaluate(async () => {
-        const res = await window.axe.run({ include: [['a.go']] }, { runOnly: { type: 'rule', values: ['color-contrast'] }, resultTypes: ['violations'] });
-        const go = document.querySelector('a.go');
+        const res = await window.axe.run({ include: [['a.btn']] }, { runOnly: { type: 'rule', values: ['color-contrast'] }, resultTypes: ['violations'] });
+        const go = document.querySelector('a.btn');
         const r = go.getBoundingClientRect();
         return { faults: res.violations.flatMap((v) => v.nodes.map((n) => n.failureSummary)), height: r.height, size: parseFloat(getComputedStyle(go).fontSize) };
       });
@@ -39,18 +39,20 @@ for (const width of [360, 390, 1280]) {
   }
 }
 
-test('#248: no generated area page draws the app button as white text on coral', () => {
+test('#248: the shared stylesheet never draws the button as white text on coral, and no page has a style of its own', () => {
   const pages = readdirSync(AREAS, { withFileTypes: true }).filter((d) => d.isDirectory())
     .map((d) => new URL(`${d.name}/index.html`, AREAS)).filter((u) => existsSync(u));
   let withButton = 0;
-  for (const u of pages) {
-    const html = readFileSync(u, 'utf8');
-    if (!html.includes('class="go"')) continue;
-    withButton += 1;
-    const rule = html.match(/\.go\s*\{[^}]*\}/)?.[0] || '';
+  for (const rule of readFileSync(new URL('../../web/site.css', import.meta.url), 'utf8').match(/\.btn[^{,]*\{[^}]*\}/g)) {
     const coral = /background:\s*(var\(--coral\)|#E0583E)/i.test(rule);
     const white = /(^|[;{\s])color:\s*(#fff\b|#ffffff\b|white\b)/i.test(rule);
-    assert.ok(!(coral && white), `${u.pathname}: .go is white on coral (${rule})`);
+    assert.ok(!(coral && white), `white on coral (${rule})`);
+  }
+  for (const u of pages) {
+    const html = readFileSync(u, 'utf8');
+    if (!html.includes('class="btn"')) continue;
+    withButton += 1;
+    assert.doesNotMatch(html, /<style|style="/, `${u.pathname}: styles come from site.css only`);
   }
   assert.ok(withButton >= 10, `area pages with the app button were read (${withButton})`);
 });
