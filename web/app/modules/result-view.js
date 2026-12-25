@@ -10,6 +10,7 @@ import { runChartCard } from './result-chart.js';
 import { inStartOrder } from '../core/walk-order.js';
 import { handsOnLine } from './result-hands-on.js';
 import { tiedWords } from '../core/durations.js';
+import { siteYmd } from '../core/site-clock.js';
 
 export const PHONE_COLUMNS = 3;
 export const PRINT_COLUMNS = 6;
@@ -457,7 +458,7 @@ export function extrasCard(model) {
     h('p', { class: 'meta' }, 'A step not on the list stays on its own walk; the saved list is not changed.'));
 }
 
-const localDate = (iso) => { const d = new Date(iso); const two = (n) => String(n).padStart(2, '0'); return Number.isNaN(+d) ? '' : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+const localDate = siteYmd;
 
 // A step after the visit, a moment and the tap that started the clock: result-data.js rowCellWords,
 // the same words in the table, Copy as text and on paper.

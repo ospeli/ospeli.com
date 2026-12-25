@@ -139,7 +139,8 @@ test('Copy as text, Download CSV (with the formula attack) and Share; Share is a
   await page.tap('[data-test="result-copy"]');
   const copied = await page.waitForFunction(() => window.__copied).then((h) => h.jsonValue());
   assert.match(copied, /^Outpatient CT\n2 walks · Imaging · 17\s?[–-]\s?18 Nov 2026\n\nLongest wait: 10 to 13 min before “Scan”, on both walks\n/);
-  assert.match(copied, /Walk 1, Tue,? 17 Nov, 09:00: \d+ min start to finish · waiting \d+ min · hands-on \d+ min\. Longest wait: 10 min before “Scan”/);
+  // 09:00 in UTC is 05:00 on the example site, the clock the top bar shows (25 Dec 2026, 30 reviews).
+  assert.match(copied, /Walk 1, Tue,? 17 Nov, 05:00: \d+ min start to finish · waiting \d+ min · hands-on \d+ min\. Longest wait: 10 min before “Scan”/);
   assert.match(copied, /\n5\. Scan \(Imaging staff\): wait 10 min · 15 min \| 1st: wait 13 min · 14 min; 2nd: wait 5 min · 6 min 40 s\n/);
   assert.match(copied, /\n {2}\+ =1\+2 check \(-Porter, not on the list\): – \| wait 2 min · 3 min\n/);
   assert.match(copied, /How to read this: .+\nMeasured on 2 walks: examples, not a sample\.$/);

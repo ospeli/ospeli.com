@@ -7,6 +7,7 @@ import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWait
 import { endCount, SIDE_MIN, END_COUNT, NEITHER_APART } from './result-run.js';
 import { listNumber, listNumberWord } from '../core/walk-order.js';
 import { stepTime } from '../core/durations.js';
+import { siteDateRange } from '../core/site-clock.js';
 
 // A time on one walk's result (#218): under a minute in seconds ("21 s"), the unit the walk screen
 // uses, otherwise whole minutes ("27 min", "1 h 49 min"). The same rule as the time a step stood
@@ -276,6 +277,8 @@ export function changeHeadline({ list, records, rg, afterWalk }) {
   const ak = records.map((_, k) => k + 1).filter((n) => usable[n - 1] && n > afterWalk);
   const bk = records.map((_, k) => k + 1).filter((n) => usable[n - 1] && n <= afterWalk);
   if (!ak.length || !bk.length) return null;
+  // The same rule as the dated chart (result-run.js), said first, so the figures under it are not read as a result (30 reviews).
+  const few = ak.length < SIDE_MIN || bk.length < SIDE_MIN ? 'Too few walks to compare yet.' : null;
   const lo = walksLongest(list, records, rg, ak);
   const lw = longestWalks(lo);
   const sides = countWalks(bk.length);
@@ -287,7 +290,7 @@ export function changeHeadline({ list, records, rg, afterWalk }) {
     const l = loB.longest[0];
     before = `Before the change, the longest wait was ${longestTimeOf(loB, l)} ${l.after ? `after “${l.after}”` : `before “${l.name}”`} (${l.walks.length < bk.length ? `on ${l.walks.length} of ${sides}` : sides}).`;
   } else before = lwB.lead.startsWith('Longest wait moved') ? `Before the change, the longest wait moved: ${lwB.text}.` : `Before the change, the longest wait was ${lwB.text}.`;
-  if (!lw) return { lead: '', text: `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on the ${ak.length === 1 ? 'walk' : 'walks'} after the change.`, none: true, before, same: null, reason: null };
+  if (!lw) return { lead: '', text: `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on the ${ak.length === 1 ? 'walk' : 'walks'} after the change.`, none: true, few, before, same: null, reason: null };
   const top = lo.longest[0];
   const keyOf = (l) => l.stepId || `off:${l.name}`;
   let same = null;
@@ -300,7 +303,7 @@ export function changeHeadline({ list, records, rg, afterWalk }) {
     same = vals.length ? `“${top.name}” before the change: ${sideWords(spanOf(vals))} (${vals.length < bk.length ? `on ${vals.length} of ${sides}` : sides}).`
       : `“${top.name}” was not on the ${sides} before the change.`;
   }
-  return { lead: 'Longest wait after the change: ', text: lw.text, before, same, reason: lo.reason };
+  return { lead: 'Longest wait after the change: ', text: lw.text, few, before, same, reason: lo.reason };
 }
 
 // ---- before and after a change (#189 item 6) ----
@@ -792,13 +795,11 @@ export function confirmedLine(list, records) {
 const deptIdOf = (d) => (walkVocab(d) ? d : walkVocab(String(d || '').toLowerCase()) ? String(d).toLowerCase() : null);
 
 // The Result header's dates for two or more walks (#242): first to last start, as a range in the
-// device's own format. A walk with no start time (an imported or older record) is left out; with
+// device's own format, on the site's clock. A walk with no start time (an imported or older record) is left out; with
 // none left, nothing is said, never "Invalid Date" or a throw.
-export function walksDatesText(walks, f = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) {
+export function walksDatesText(walks, f) {
   const ts = (walks || []).map((w) => Date.parse(w?.startedAt)).filter((t) => Number.isFinite(t));
-  if (!ts.length) return '';
-  const a = new Date(Math.min(...ts)); const b = new Date(Math.max(...ts));
-  try { return f.formatRange(a, b); } catch { return f.format(a) === f.format(b) ? f.format(a) : `${f.format(a)} to ${f.format(b)}`; }
+  return ts.length ? siteDateRange(Math.min(...ts), Math.max(...ts), { day: 'numeric', month: 'short', year: 'numeric' }, f) : '';
 }
 
 // Which walks show as table columns: the newest `max`, oldest first. Returns walk indexes (from 0).

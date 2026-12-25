@@ -32,3 +32,14 @@ function fmt(at, opts, how, offset) {
 export const siteHHMM = (at, offset) => fmt(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, 'toLocaleTimeString', offset);
 // A date in the site's calendar, in the device's words (opts as toLocaleDateString's).
 export const siteDate = (at, opts, offset) => fmt(at, opts, 'toLocaleDateString', offset);
+// Minutes since the site's midnight, and its day as "2026-12-25", for an instant.
+const parts = (at) => { const ms = typeof at === 'number' ? at : Date.parse(at); return new Date(ms + (current ?? -new Date(ms).getTimezoneOffset()) * MIN); };
+export const siteMinutes = (at) => parts(at).getUTCHours() * 60 + parts(at).getUTCMinutes();
+export const siteYmd = (at) => { const d = parts(at); return Number.isNaN(+d) ? '' : d.toISOString().slice(0, 10); };
+// First to last day, as a range in the device's words ("Nov 30 – Dec 25, 2026").
+export function siteDateRange(a, b, opts, given) {
+  const at = (x) => (current == null ? new Date(x) : new Date(+new Date(x) + current * MIN));
+  const f = given || new Intl.DateTimeFormat(undefined, { ...opts, ...(current == null ? {} : { timeZone: 'UTC' }) });
+  const [from, to] = [at(a), at(b)];
+  try { return f.formatRange(from, to); } catch { return f.format(from) === f.format(to) ? f.format(from) : `${f.format(from)} to ${f.format(to)}`; }
+}

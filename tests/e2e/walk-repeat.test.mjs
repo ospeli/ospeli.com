@@ -36,7 +36,8 @@ async function firstWalk(page) {
 }
 
 test('first-time user at 360 px: walk the same three steps again in 10 taps, nothing named or typed, and the map reads as a range', async () => {
-  const { context, page, errors } = await openPage(env, { width: 360, height: 780, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z' });
+  // 13:00 UTC is 09:00 on the site's clock, the one a walk's times are shown on since 25 Dec 2026.
+  const { context, page, errors } = await openPage(env, { width: 360, height: 780, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T13:00:00Z' });
   await firstWalk(page);
   // One walk: the share stays, beside "this walk", and the map offers the second walk.
   assert.match(await text(page, '[data-test="walk-answer"]'), /37 min waiting \(70% of this walk\)/);
@@ -44,7 +45,7 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
   assert.match(await text(page, '[data-test="walk-again-note"]'), /^Walk 2 of 8 to 10 on the same steps\./);
 
   // Another day, another hour.
-  await page.clock.setSystemTime(new Date('2026-11-19T14:30:00Z'));
+  await page.clock.setSystemTime(new Date('2026-11-19T18:30:00Z'));
   let taps = 0;
   const tap = async (sel) => { await page.locator(sel).first().tap(); taps += 1; };
   await tap('[data-test="walk-again"]');
@@ -144,9 +145,9 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
 });
 
 test('a visit that differs from the list: "Did not happen" with Undo, "Change" to a list step or to a step not on the list, and steps left at Finish are asked about', async () => {
-  const { context, page, errors } = await openPage(env, { width: 390, height: 844, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z' });
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T13:00:00Z' });
   await firstWalk(page);
-  await page.clock.setSystemTime(new Date('2026-11-18T11:00:00Z'));
+  await page.clock.setSystemTime(new Date('2026-11-18T15:00:00Z'));
   await page.tap('[data-test="walk-again"]'); await page.tap('[data-test="walk-before-ok"]'); await state(page, 'waiting');
   // Reception happens. Then the nurse step did not happen: one tap, and it can be undone.
   await page.clock.fastForward(60000); await page.tap('[data-test="walk-main"]'); await state(page, 'step');
@@ -212,9 +213,9 @@ test('a visit that differs from the list: "Did not happen" with Undo, "Change" t
 });
 
 test('a reload in the middle of a repeat walk keeps the list and the place on it; the Proposed version stays a what-if from walk 1', async () => {
-  const { context, page, errors } = await openPage(env, { width: 1280, height: 860, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z' });
+  const { context, page, errors } = await openPage(env, { width: 1280, height: 860, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T13:00:00Z' });
   await firstWalk(page);
-  await page.clock.setSystemTime(new Date('2026-11-18T09:20:00Z'));
+  await page.clock.setSystemTime(new Date('2026-11-18T13:20:00Z'));
   await page.tap('[data-test="walk-again"]'); await page.tap('[data-test="walk-before-ok"]'); await state(page, 'waiting');
   await page.clock.fastForward(60000); await page.tap('[data-test="walk-main"]'); await state(page, 'step');
   await page.clock.fastForward(60000); await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');

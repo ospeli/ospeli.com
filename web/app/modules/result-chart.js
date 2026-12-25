@@ -7,6 +7,7 @@
 // Each walk also says its time of day (morning, midday, afternoon, evening: core/walk.js, the walk
 // aim's rule, ospeli/ospeli#390): under its date on the chart, on the point's own label, in the list.
 import { h } from './ui.js';
+import { siteDate } from '../core/site-clock.js';
 import { runChart, runWords } from './result-run.js';
 import { minWords } from './result-words.js';
 import { scaleTicks } from './result-data.js';
@@ -24,7 +25,7 @@ const svg = (tag, attrs = {}, ...kids) => {
 const FONT = 15;
 const H = 252;
 const PAD = { top: 34, right: 26, bottom: 56, left: 64 };
-const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const shortDate = (iso) => siteDate(iso, { day: 'numeric', month: 'short' });
 // A rough width for a label at 15 px Nunito, to space the date labels (never to place a number).
 const textW = (s) => Math.ceil(String(s).length * FONT * 0.56);
 

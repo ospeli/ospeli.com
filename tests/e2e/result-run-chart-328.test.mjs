@@ -35,7 +35,7 @@ const mark = async (page, n) => {
 
 for (const [width, height] of [[360, 800], [1280, 800]]) {
   test(`${width} by ${height}: 12 dated walks, a change marked after walk 6: the chart, the labelled mark, the end count in words (#446)`, async () => {
-    const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width, height, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-02T09:00:00Z', department: 'imaging' });
+    const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width, height, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-02T13:00:00Z' /* 09:00 on the site's clock */, department: 'imaging' });
     await tenWalks(page);
     await page.goto(`${env.appUrl}#/process/map-001`);
     await page.waitForSelector('[data-test="run-chart"] svg');
