@@ -54,10 +54,58 @@ test('390x844, fresh profile, a plain first open still loads Example Polyclinic 
   await context.close();
 });
 
-test('390x844, fresh profile, a link to a page the polyclinic uses (app/#/engineering) keeps Example Polyclinic', async () => {
-  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, path: '#/engineering', example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
-  await settle(page, '#/engineering');
-  assert.equal((await page.textContent('.hospital-name')).trim(), 'Example Polyclinic');
+// 25 Dec 2026, 30 reviews: a link that names a page opens that page, in an example with something on it and
+// a role that can use it, and never under the "Where do you work?" sheet, now or on the next open.
+const asked = (page) => page.locator('#dept-sheet[open]').count();
+for (const [hash, name, role, own] of [
+  ['#/engineering', 'Example General Hospital', 'estates-tech', 'Start job'],
+  ['#/support', 'Example General Hospital', 'support-supervisor', 'Task board'],
+  ['#/pharmacy', 'Example General Hospital', 'pharmacist', 'Dispensing queue'],
+  ['#/process/map-002', 'Example Polyclinic', 'outpatient-manager', 'Clinic visit (Riverside)'],
+]) {
+  test(`390x844, fresh profile, app/${hash}: its page at ${name}, not asked where they work, not on a reload either`, async () => {
+    const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, path: hash, example: null, department: null, ask: true, locale: 'en-GB', timezoneId: 'UTC' });
+    await settle(page, hash);
+    for (const when of ['first open', 'reload']) {
+      assert.equal(await asked(page), 0, `${when}: no sheet`);
+      assert.equal((await page.textContent('.hospital-name')).trim(), name, when);
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.role), role, when);
+      assert.ok((await mainText(page)).includes(own), `${when}: ${own}`);
+      if (when === 'first open') { await page.reload(); await page.waitForSelector('html[data-ready="true"]'); await settle(page, hash); }
+    }
+    await page.locator('#dept-btn').tap();
+    await page.waitForSelector('#dept-sheet[open]');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('390x844: from a public page to the clinic map, then to the bed board, then to the map again: each opens on its own example', async () => {
+  const context = await env.browser.newContext({ ospeliExample: null, viewport: { width: 390, height: 844 }, hasTouch: true, locale: 'en-GB', timezoneId: 'UTC' });
+  const page = await context.newPage();
+  const go = async (hash) => {
+    await page.goto(new URL('../areas/', env.appUrl).href);
+    await page.evaluate((x) => { const a = document.createElement('a'); a.href = `/app/${x}`; document.body.append(a); a.click(); }, hash);
+    await page.waitForSelector('html[data-ready="true"]', { timeout: 40000 });
+    await settle(page, hash);
+  };
+  await go('#/process/map-002');
+  assert.match(await mainText(page), /Clinic visit \(Riverside\)/);
+  await go('#/beds');
+  assert.equal((await page.textContent('.hospital-name')).trim(), 'Example General Hospital');
+  assert.doesNotMatch(await mainText(page), /does not use this page/);
+  assert.equal(await asked(page), 0);
+  await go('#/process/map-002');
+  assert.match(await mainText(page), /Clinic visit \(Riverside\)/);
+  await context.close();
+});
+
+test('390x844: the link to the finished map on a phone that no longer has it: the maps page, with a way on, never an error', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, path: '#/process/map-002', example: 'hospital' });
+  await page.waitForTimeout(500);
+  const text = await mainText(page);
+  assert.doesNotMatch(text, /Something went wrong/);
+  assert.ok(await page.locator('#main a, #main button').count(), text);
   assert.deepEqual(errors, []);
   await context.close();
 });

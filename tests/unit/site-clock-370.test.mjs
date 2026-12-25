@@ -2,7 +2,9 @@
 // (its utcOffsetMinutes), whatever zone the device is in. Synthetic sites only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { siteOffsetMinutes, setSiteClock, siteClock, siteHHMM, siteDate, loadSiteClock } from '../../web/app/core/site-clock.js';
+import { siteOffsetMinutes, setSiteClock, siteClock, siteHHMM, siteDate, siteMinutes, siteYmd, loadSiteClock } from '../../web/app/core/site-clock.js';
+import { timeOfDayAt } from '../../web/app/core/walk.js';
+import { walksDatesText } from '../../web/app/modules/result-data.js';
 
 test('the site offset is the first site that names one; none gives null', () => {
   assert.equal(siteOffsetMinutes([{ type: 'building', utcOffsetMinutes: 60 }, { type: 'site' }, { type: 'site', utcOffsetMinutes: -240 }]), -240);
@@ -28,4 +30,18 @@ test('loadSiteClock reads the stored sites, and keeps the last clock if the read
   assert.equal(await loadSiteClock({ listEntities: async () => [{ type: 'site', utcOffsetMinutes: -300 }] }), -300);
   assert.equal(await loadSiteClock({ listEntities: async () => { throw new Error('closed'); } }), -300);
   setSiteClock(null);
+});
+
+// 25 Dec 2026, 30 reviews: "started 20:18" beside a top bar saying 16:18. A walk's times, dates and time of day use the site's clock.
+test('a walk is read on the site clock: its time of day, minutes and dates', () => {
+  try {
+    setSiteClock(-240);
+    assert.equal(siteHHMM('2026-12-25T20:18:00Z'), '16:18');
+    assert.equal(siteMinutes('2026-12-25T20:18:00Z'), 16 * 60 + 18);
+    assert.equal(timeOfDayAt('2026-12-25T20:18:00Z'), 'afternoon');
+    assert.equal(siteYmd('2026-12-26T02:00:00Z'), '2026-12-25');
+    assert.equal(siteYmd('not a time'), '');
+    const range = walksDatesText([{ startedAt: '2026-12-02T02:00:00Z' }, { startedAt: '2026-12-26T02:00:00Z' }]);
+    assert.match(range, /\b1\b/); assert.match(range, /\b25\b/); assert.doesNotMatch(range, /26,|26 /);
+  } finally { setSiteClock(null); }
 });

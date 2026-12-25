@@ -28,7 +28,7 @@ for (const month of ['2026-11', '2026-12']) {
       const maps = meta.maps.map((m) => {
         if (!(Number.isInteger(m?.changeAfterWalk) && m.changeAfterWalk > 0)) return m;
         n += 1;
-        return { ...m, walks: m.walks.map((r, i) => { const d = new Date(r.startedAt); d.setUTCHours(i < m.changeAfterWalk ? 9 : 15, 5, 0, 0); return { ...r, startedAt: d.toISOString() }; }) };
+        return { ...m, walks: m.walks.map((r, i) => { const d = new Date(r.startedAt); /* 09:05 and 15:05 on the site's clock, the one a walk's time of day is read on since 25 Dec 2026 */ d.setUTCHours(i < m.changeAfterWalk ? 13 : 19, 5, 0, 0); return { ...r, startedAt: d.toISOString() }; }) };
       });
       await core.setMeta('process-maps', { ...meta, maps });
       return n;

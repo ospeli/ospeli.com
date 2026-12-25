@@ -158,8 +158,8 @@ test('the map from a walk opens with the answer: how long, how much was waiting,
   await context.close();
 });
 
-// The Undo button leaves after 10 seconds and the screen is redrawn: words being typed must stay.
-test('a step name being typed is still there after the Undo button goes (390px)', async () => {
+// 25 Dec 2026, 30 reviews: Undo stays until the next tap (it left after 10 seconds, with a redraw). Words being typed stay.
+test('a step name being typed is still there a while later, and so is Undo (390px)', async () => {
   const { context, page } = await openPage(env, { width: 390, height: 844, path: '#/process', clock: '2026-11-16T09:00:00Z' });
   await openWalk(page);
   await page.clock.runFor(60000);
@@ -169,7 +169,7 @@ test('a step name being typed is still there after the Undo button goes (390px)'
   await openMore(page);
   await page.fill('#wk-name', 'Weight and height taken');
   await page.clock.runFor(11000);
-  await page.waitForFunction(() => !document.querySelector('[data-test="walk-undo"]'));
+  assert.equal(await page.locator('[data-test="walk-undo"]').count(), 1);
   assert.equal(await page.inputValue('#wk-name'), 'Weight and height taken');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'wk-name', 'focus is still in the field');
   // The next step's sheet starts empty.

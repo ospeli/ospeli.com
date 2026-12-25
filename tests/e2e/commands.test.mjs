@@ -125,7 +125,7 @@ test('issue #9: a second tab refreshes, and a stale dialog cannot take an occupi
 test('issue #5: import refuses non-synthetic files and personal-detail fields; the badge follows the data', async () => {
   const { context, page, errors } = await openPage(env, { path: '#/data', clock: '2026-11-10T10:00:00Z' });
   await page.waitForSelector('[data-test="audit-status"]');
-  assert.equal(await page.textContent('[data-test="synthetic-badge"]'), 'Synthetic data');
+  assert.equal(await page.textContent('[data-test="synthetic-badge"]'), 'Made-up data');
   const dump = await page.evaluate(() => window.ospeli.core.exportData());
   const dir = os.tmpdir();
   const tryFile = async (name, data, pattern) => {
@@ -144,7 +144,7 @@ test('issue #5: import refuses non-synthetic files and personal-detail fields; t
   inValue.events[wo].data.title = 'Nurse Jane Placeholder to call 07700 900000';
   await tryFile('in-value', inValue, `Import refused.*text that looks like personal details.*events\\[${wo}\\]\\.data\\.title`);
   assert.doesNotMatch(await page.textContent('[data-test="import-status"]'), /Placeholder|07700/, 'the refusal does not repeat the value');
-  assert.equal(await page.textContent('[data-test="synthetic-badge"]'), 'Synthetic data');
+  assert.equal(await page.textContent('[data-test="synthetic-badge"]'), 'Made-up data');
   assert.equal(await page.evaluate(() => window.ospeli.core.eventCount()), dump.events.length, 'nothing changed');
 
   page.once('dialog', (d) => d.accept());

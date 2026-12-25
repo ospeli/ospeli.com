@@ -200,3 +200,19 @@ test('times read plainly: seconds under a minute, minutes and seconds after, a c
   assert.equal(fmtClock(7), '0:07'); assert.equal(fmtClock(760), '12:40'); assert.equal(fmtClock(3725), '1:02:05');
   assert.deepEqual(suggestWalk([]).map((s) => s.id), ['walk-limits']);
 });
+
+// 30 reviews: suggestions for a step's name ran backwards ("Left" first, "Arrived" last and off the screen).
+test('with no department list the step words come in the order of a visit, what this walk has had last', async () => {
+  const { tick, tap } = await setup();
+  await tap('ospeli_walks_start');
+  for (const [name, role] of [['Arrived', 'Patient'], ['Registered', 'Reception'], ['Seen by a doctor', 'Doctor'], ['Left', 'Patient']]) {
+    tick(60); await tap('ospeli_walks_step_start'); tick(60); await tap('ospeli_walks_step_done'); await tap('ospeli_walks_step_name', { name, role });
+  }
+  await tap('ospeli_walks_finish');
+  const names = async () => (await tap('ospeli_walks_get')).stepChips;
+  assert.deepEqual((await names()).slice(0, 4), ['Arrived', 'Registered', 'Seen by a doctor', 'Left']);
+  tick(60); await tap('ospeli_walks_start'); tick(60); await tap('ospeli_walks_step_start'); tick(60); await tap('ospeli_walks_step_done');
+  assert.equal((await names())[0], 'Arrived');
+  await tap('ospeli_walks_step_name', { name: 'Arrived', role: 'Patient' });
+  assert.deepEqual((await names()).slice(0, 3), ['Registered', 'Seen by a doctor', 'Left']);
+});

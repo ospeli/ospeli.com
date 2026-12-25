@@ -19,7 +19,7 @@ const steps = (min) => [{ wait: 60, work: 120 }, { wait: min * 60 - 900, work: 2
   .map((s, i) => ({ ...s, name: LIST[i][0], role: LIST[i][1] }));
 // Six morning walks (09:00) at about 30 min, then six afternoon walks (15:00) at about 21 min, a day apart.
 const TOTALS = [30, 31, 30, 31, 29, 32, 22, 21, 23, 20, 22, 21];
-const DAY0 = Date.parse('2026-11-02T00:00:00Z');
+const DAY0 = Date.parse('2026-11-02T04:00:00Z'); // midnight on the site's clock, the one a walk's time of day is read on (25 Dec 2026)
 const SPLIT = (i) => (i < 6 ? 9 : 15);
 async function twelveWalks(page, hour = SPLIT) {
   for (const [i, min] of TOTALS.entries()) {
@@ -39,7 +39,7 @@ const LINE = 'Before and after were walked at different times of day';
 
 for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
   test(`${width} by ${height}: mornings before the mark, afternoons after: time of day on every point and in words, and the verdict says so`, async () => {
-    const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width, height, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-02T08:00:00Z', department: 'imaging' });
+    const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width, height, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-02T12:00:00Z', department: 'imaging' });
     await twelveWalks(page);
     await page.goto(`${env.appUrl}#/process/map-001`);
     await page.waitForSelector('[data-test="run-chart"] svg');
@@ -93,7 +93,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
 // A mixed spread (morning, midday and afternoon on both sides of the mark): no line, and the
 // time-of-day words under the chart still never overlap at 360 px.
 test('360 by 800: a mixed spread before and after the mark: no time-of-day line; labels do not overlap', async () => {
-  const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width: 360, height: 800, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-02T08:00:00Z', department: 'imaging' });
+  const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width: 360, height: 800, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-02T12:00:00Z', department: 'imaging' });
   const HOURS = [9, 12, 15, 9, 15, 12, 15, 9, 12, 9, 15, 12];
   await twelveWalks(page, (i) => HOURS[i]);
   await page.goto(`${env.appUrl}#/process/map-001`);

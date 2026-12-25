@@ -17,6 +17,7 @@ import { minWords, waitWords as stepTime, waitAmount, longestAmount, rangeWords,
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
 import { ROUNDING_WORDS } from '../core/durations.js';
+import { siteDate, siteHHMM } from '../core/site-clock.js';
 import { visitWordsBlock, visitTimes, WAIT_TO_BE_SEEN, DOOR_TO_DOOR } from '../core/visit-words.js';
 import { recordsOf, resultModel, barsCard, placeBars, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
 import { paceCard } from './result-pace.js';
@@ -150,7 +151,13 @@ export async function render(el, ctx) {
     list = await ctx.run('ospeli_maps_list', { limit: 200 });
     guideBtn.setAttribute('aria-pressed', String(list.guideOn));
     guideBtn.textContent = `Guide: ${list.guideOn ? 'On' : 'Off'}`;
-    if (ui.mapId && !list.maps.some((m) => m.id === ui.mapId)) ui.mapId = null;
+    const have = () => list.maps.some((m) => m.id === ui.mapId);
+    if (ui.mapId && !have() && ctx.historyDone) {
+      // A first open by a link to a map: the example's maps come in with its walks, so wait for them once.
+      await ctx.core.historyReady(); await ctx.historyDone;
+      list = await ctx.run('ospeli_maps_list', { limit: 200 });
+    }
+    if (ui.mapId && !have()) ui.mapId = null;
     headFor();
     if (!ui.mapId) {
       // A walked map is walked again from its own row: the next patient goes onto the same map
@@ -193,10 +200,10 @@ export async function render(el, ctx) {
     // no time was changed by hand and no step was added by hand.
     const byHand = walked && m.today.steps.some((x) => x.edited || (x.waitSec == null && x.workSec == null));
     const measuredView = walked && ui.version === 'today';
-    // The device's own date and time format (issue #41), like the rest of the app.
-    const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    // The device's own date format (issue #41) on the site's clock, the one the top bar shows (#370).
+    const day = (iso) => siteDate(iso, { weekday: 'short', day: 'numeric', month: 'short' });
     // 24-hour, as the top bar writes the time (ospeli/ospeli#465 item 4): one form on the walk's pages.
-    const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const clock = (iso) => siteHHMM(iso);
     // A walk's day and start time, or nothing when the record has no start time (an imported or older one, #242).
     const whenOf = (iso) => (Number.isFinite(Date.parse(iso)) ? `${day(iso)}, ${clock(iso)}` : '');
     const statsOf = (part) => (walked ? part.statsSec : part.stats);
@@ -372,6 +379,7 @@ export async function render(el, ctx) {
       const partly = anyPartly(tot.wait) || anyPartly(tot.work) || rg.steps.some((x) => x.wait.maxAtLeast || x.work.maxAtLeast);
       rangeAnswer = h('section', { class: 'card walk-answer', 'data-test': 'walk-answer', 'aria-label': 'What these walks showed' },
         ...(split ? [
+          split.few ? h('p', { class: 'wa-line wa-few', 'data-test': 'walk-few' }, split.few) : null,
           split.none ? h('p', { class: 'wa-head', 'data-test': 'walk-longest', 'data-none': 'true' }, split.text) : headline(split, null, null, split.reason),
           split.before ? h('p', { class: 'wa-line wa-before', 'data-test': 'walk-before-change' }, split.before) : null,
           // The sides name different steps: the after-side step's own wait before the change (review fix 1).
@@ -608,7 +616,7 @@ export async function render(el, ctx) {
         actionsRow({ ctx, model, list: m.today.steps, records: records || [], department: dept, again: multi ? againBtn : null, text: summary }),
         !records ? h('p', { class: 'card meta', 'data-test': 'result-table' }, 'The walks\' step times could not be read on this device.')
           : model.compare?.both ? compareCard(model, extrasCard(model)) : tableCard(model, extrasCard(model)),
-        h('p', { class: 'print-only print-foot', 'data-test': 'print-foot' }, `${synthetic ? 'Synthetic demo data · no real patients or sites · ' : ''}Printed `, h('span', { class: 'print-date' }, new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })))].filter(Boolean));
+        h('p', { class: 'print-only print-foot', 'data-test': 'print-foot' }, `${synthetic ? 'Made-up data · no real patients or sites · ' : ''}Printed `, h('span', { class: 'print-date' }, new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })))].filter(Boolean));
       body.replaceChildren(head, panel);
       // The bars' step numbers are placed now, on the finished layout, before any frame (#354).
       placeBars(panel);

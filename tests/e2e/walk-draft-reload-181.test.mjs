@@ -3,7 +3,7 @@
 //   - Words typed or a role chosen in an open naming sheet, not yet saved, are back in the same sheet after
 //     a reload (a phone that locked), marked "not saved yet". Nothing is written to the walk until the person
 //     saves, and no time on the walk changes.
-//   - "Undo tap" is offered after a reload for a minute (was 10 seconds), and goes with the next tap.
+//   - "Undo tap" is offered after a reload and stays until the next tap (25 Dec 2026, 30 reviews; it left after a minute).
 //   - A step that is not on the list starts in one tap from the bar, with no scroll (Domain lead, 8 Dec).
 //   - "Finish walk" while a step runs finishes nothing and says why (Adoption lead and marketer, 8 Dec).
 import { test, before, after } from 'node:test';
@@ -73,13 +73,13 @@ test('360x640: an extra step starts in one tap with no scroll; its typed name an
   let [w] = await stored(page);
   assert.ok(!w.current.name, 'nothing is written to the walk before the person saves');
   assert.equal(w.current.startedAt, startedAt, 'the step still starts at its tap');
-  // Undo: offered after the reload, still there 30 seconds on, gone after a minute.
+  // Undo: offered after the reload, and still there until the next tap.
   assert.equal(await page.locator('[data-test="walk-undo"]').count(), 1, 'Undo is offered after a reload');
   await page.clock.runFor(30000);
   assert.equal(await page.locator('[data-test="walk-undo"]').count(), 1, 'Undo is still offered 30 seconds after the reload');
   assert.equal(await page.inputValue('#wk-xname'), 'Phoned the ward', 'the words stay when Undo is redrawn');
-  await page.clock.runFor(31000);
-  await page.waitForFunction(() => !document.querySelector('[data-test="walk-undo"]'));
+  await page.clock.runFor(60000);
+  assert.equal(await page.locator('[data-test="walk-undo"]').count(), 1, 'and after a minute and a half');
   // Saved by the person: now it is on the walk, and the draft is gone.
   await page.tap('[data-test="walk-extra-save"]');
   await page.waitForFunction(() => !document.querySelector('[data-test="walk-extra"]'));

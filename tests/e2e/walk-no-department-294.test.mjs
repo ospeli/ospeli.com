@@ -44,7 +44,7 @@ test('390x844 touch: no department, sheet closed by a tap outside, dock Walk: Be
   await page.waitForSelector('[data-test="walk-before"]');
   await page.locator('[data-chip="title"]', { hasText: 'Clinic visit' }).tap();
   const foot = await text(page, '[data-test="walk-before-clock"]');
-  assert.match(foot, /starts when you tap Done/);
+  assert.match(foot, /starts when you tap Start the walk/);
   assert.doesNotMatch(foot, /first tap on the next screen/);
   // The line is in sight with Done, without scrolling, at 390 by 844.
   const r = await page.locator('[data-test="walk-before-clock"]').boundingBox();
@@ -72,7 +72,7 @@ test('390x844 touch: "Whole hospital" says the clock starts at Done; Outpatients
   const { context, page, errors } = await coldOpen();
   await page.locator('#dept-sheet [data-dept-walk="whole-hospital"]').tap();
   await page.waitForSelector('[data-test="walk-before"]');
-  assert.match(await text(page, '[data-test="walk-before-clock"]'), /^The clock starts when you tap Done/);
+  assert.match(await text(page, '[data-test="walk-before-clock"]'), /^The clock starts when you tap Start the walk/);
   const { context: c2, page: p2, errors: e2 } = await coldOpen();
   await p2.locator('#dept-sheet [data-dept-walk="outpatients"]').tap();
   await p2.waitForSelector('[data-test="walk-before"]');

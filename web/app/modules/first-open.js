@@ -11,6 +11,31 @@ export const FIRST_OPEN = {
   polyclinic: { department: 'outpatients', role: 'clinic-receptionist', page: 'clinics' },
 };
 
+// 25 Dec 2026, 30 reviews: a first open by a link that names a page (the public pages link straight to
+// them) opens that page, with something in it, for a job that uses it, and asks nothing first. Per page:
+// which example, the department and the role. The person changes both at any time (the department chip,
+// Me). An example setting, plain data; the plain first open above still asks where the person works.
+export const LINK_OPEN = {
+  process: { example: 'polyclinic', department: 'outpatients', role: 'outpatient-manager' },
+  clinics: { example: 'polyclinic', department: 'outpatients', role: 'clinic-receptionist' },
+  feedback: { example: 'polyclinic', department: 'outpatients', role: 'patient-liaison' },
+  'month-report': { example: 'polyclinic', department: 'outpatients', role: 'outpatient-manager' },
+  beds: { example: 'hospital', department: 'wards', role: 'bed-manager' },
+  ae: { example: 'hospital', department: 'emergency', role: 'ae-nic' },
+  maternity: { example: 'hospital', department: 'wards', role: 'midwife-in-charge' },
+  pharmacy: { example: 'hospital', department: 'pharmacy', role: 'pharmacist' },
+  diagnostics: { example: 'hospital', department: 'laboratory', role: 'diagnostics-manager' },
+  support: { example: 'hospital', department: 'whole-hospital', role: 'support-supervisor' },
+  engineering: { example: 'hospital', department: 'whole-hospital', role: 'estates-tech' },
+  facilities: { example: 'hospital', department: 'whole-hospital', role: 'facilities-manager' },
+  stores: { example: 'hospital', department: 'whole-hospital', role: 'supply-manager' },
+  transfers: { example: 'hospital', department: 'whole-hospital', role: 'transport-coordinator' },
+  'critical-care': { example: 'hospital', department: 'whole-hospital', role: 'cc-nic' },
+  community: { example: 'hospital', department: 'whole-hospital', role: 'community-nurse' },
+  'public-health': { example: 'hospital', department: 'whole-hospital', role: 'immunisation-manager' },
+  reporting: { example: 'hospital', department: 'whole-hospital', role: 'ops-manager' },
+};
+
 // What each example's first screen reads before "ready", beyond app.js's own files: the command layer's
 // start (not the walk commands: the example's walks come pre-made), the pre-made example and the clinic queue (cold-start gate:
 // asked for together once the storage says this is a new phone, not one import level at a time;
@@ -59,10 +84,37 @@ const LOCAL = ['127.0.0.1', 'localhost', '[::1]'];
 export function firstExample(win = globalThis, notUsed = null) {
   const asked = win?.__OSPELI_FIRST_EXAMPLE__;
   if (typeof asked === 'string' && EXAMPLES[asked] && LOCAL.includes(win.location?.hostname)) return asked;
-  const page = /^#\/([^/?#]+)/.exec(win?.location?.hash || '')?.[1];
+  const page = pageOf(win?.location?.hash);
+  if (notUsed && Object.hasOwn(LINK_OPEN, page)) return LINK_OPEN[page].example;
   return page && notUsed?.[FIRST_EXAMPLE]?.[page] ? 'hospital' : FIRST_EXAMPLE;
 }
+const pageOf = (hash) => /^#\/([^/?#]+)/.exec(hash || '')?.[1] || '';
 
-// A plain first open: no page asked for in the address (a link to the walk or to Welcome keeps its
-// own first open, with the department sheet).
+// The department and role a first open by a link starts with, or null: a plain open, the Welcome page
+// (it asks the same thing itself), or an example chosen by an end-to-end test's flag, which keeps the
+// department sheet those tests were written with. A page not in LINK_OPEN gets the example's own.
+export function linkOpen(win, example) {
+  const hash = win?.location?.hash; const page = pageOf(hash);
+  if (plainOpen(hash) || page === 'welcome') return null;
+  if (win?.__OSPELI_FIRST_EXAMPLE__ && LOCAL.includes(win.location?.hostname)) return null;
+  const x = Object.hasOwn(LINK_OPEN, page) ? LINK_OPEN[page] : null;
+  if (x && x.example === example) return { department: x.department, role: x.role };
+  const any = FIRST_OPEN[example] || LINK_OPEN.reporting; // a page not listed: the clinic's front desk, or the hospital's operations manager
+  return { department: any.department, role: any.role };
+}
+// A visitor going from one public page to another opens the app again on the example the first link
+// loaded, so a hospital page would say "does not use this page". The example this link needs, or null:
+// only on a fresh arrival (not a reload) from a page of this site outside the app. The app loads it
+// only where the phone holds an example and nothing a person entered.
+export function linkWants(win, have) {
+  if (win?.performance?.getEntriesByType?.('navigation')?.[0]?.type !== 'navigate') return null;
+  let from;
+  try { from = new URL(win.document.referrer); } catch { return null; }
+  if (from.origin !== win.location.origin || /\/app(\/|$)/.test(from.pathname)) return null;
+  const page = pageOf(win.location.hash);
+  const want = Object.hasOwn(LINK_OPEN, page) ? LINK_OPEN[page].example : null;
+  return want && have && want !== have ? want : null;
+}
+
+// A plain first open: no page asked for in the address.
 export const plainOpen = (hash) => !hash || hash === '#' || hash === '#/' || hash === '#/home';

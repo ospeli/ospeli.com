@@ -57,7 +57,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const beforeWords = await page.locator('[data-test="walk-before"]').innerText();
     assert.doesNotMatch(beforeWords, /\bpatients?\b/i, 'Before you walk speaks of the prescription\'s team, not of a patient');
     assert.match(beforeWords, /If care is affected, stop and tell the person in charge\./, 'the stop rule is there');
-    assert.match(beforeWords, /The team here was asked, and can stop the walk at any time\./);
+    assert.match(beforeWords, /The team here was asked and agreed, and can stop the walk at any time\./);
     // 2. What is walked: one tap on the example, nothing typed.
     await tap(page.locator('[data-test="walk-row-title"] button', { hasText: 'Medicines to take home' }));
     await shot(page, `220-before-${width}`);

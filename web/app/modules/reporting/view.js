@@ -102,7 +102,7 @@ export async function render(el, ctx) {
       h('p', { class: 'rp-period-line' }, rep.period.label, h('span', { class: 'meta' }, ` · compared with ${rep.period.before.label}`)),
       glance(rep),
       h('p', { class: 'meta' }, rep.scope),
-      rep.synthetic ? h('p', { class: 'meta' }, 'Synthetic example data: Example General Hospital is fictional.') : null,
+      rep.synthetic ? h('p', { class: 'meta' }, 'Made-up data: Example General Hospital is fictional.') : null,
       status, changed, note, historyOf(rep), msg ? h('p', { class: 'notice rp-msg', role: 'alert' }, msg) : null, actions, undoBox, checkBox);
   }
 
@@ -215,7 +215,7 @@ function printReport(rep) {
   }
   doc.body.append(h1, p(`${rep.period.label}; compared with ${rep.period.before.label}.`), p(rep.scope),
     p(rep.checked ? `Checked by ${rep.checked.byRoleName}, ${when(rep, rep.checked.at)}.` : `Status: ${STATUS_WORDS[rep.status]}.`),
-    rep.synthetic ? p('Synthetic example data: Example General Hospital is fictional.') : p(''), table,
+    rep.synthetic ? p('Made-up data: Example General Hospital is fictional.') : p(''), table,
     p('How this was counted: each value is its module\'s own calculation on the event log on this device (the same as its KPI tile). Targets are example settings, not standards.'), p(rep.notFor));
   frame.contentWindow.focus();
   frame.contentWindow.print();

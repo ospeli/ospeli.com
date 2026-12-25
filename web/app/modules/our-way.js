@@ -6,6 +6,7 @@
 // dated chart reads "A signal worth a closer look" (result-run.js, #446), as "Make Proposed our agreed way". The agreed
 // way prints on one A4 page of its own. Needs no guide and no agent: it works with AI off.
 import { h } from './ui.js';
+import { siteDate } from '../core/site-clock.js';
 import { siteRoles, PILOT_ROLES } from '../core/model.js';
 
 const STYLE = `
@@ -35,7 +36,7 @@ function ensureStyle() {
   document.head.append(h('style', { id: 'our-way-style' }, STYLE));
 }
 
-const dayWords = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const dayWords = (iso) => siteDate(iso, { day: 'numeric', month: 'short', year: 'numeric' });
 const stepsN = (n) => `${n} ${n === 1 ? 'step' : 'steps'}`;
 
 // The one-page sheet, built when Print is tapped and removed after the print.
@@ -48,7 +49,7 @@ function printSheet({ m, agreed, label, synthetic }) {
     h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, '#'), h('th', {}, 'What happens'), h('th', {}, 'Who (role)'))),
       h('tbody', {}, (agreed.steps || []).map((s, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, s.name), h('td', {}, s.role))))),
-    h('p', { class: 'ows-foot' }, `${synthetic ? 'Synthetic demo data · no real patients or sites · ' : ''}The team agreed this way; Ospeli keeps it. Times are on the map. Printed ${dayWords(new Date().toISOString())}`));
+    h('p', { class: 'ows-foot' }, `${synthetic ? 'Made-up data · no real patients or sites · ' : ''}The team agreed this way; Ospeli keeps it. Times are on the map. Printed ${dayWords(new Date().toISOString())}`));
   document.body.append(sheet);
   document.documentElement.dataset.print = 'our-way';
   const done = () => { delete document.documentElement.dataset.print; window.removeEventListener('afterprint', done); };

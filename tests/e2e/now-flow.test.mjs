@@ -40,7 +40,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // Imaging does not lead with ward and emergency numbers (#166 item 1); its pages and the footer stay.
     assert.equal(await page.locator('#kpi-h').count(), 0);
     assert.ok(await page.locator('[data-test="role-shortcuts"] a').count() >= 3);
-    assert.equal(await page.textContent('[data-test="now-foot"]'), 'Synthetic demo data · no real patients or sites');
+    assert.equal(await page.textContent('[data-test="now-foot"]'), 'Made-up data · no real patients or sites');
     // A stage served by two pages lists them; a stage served by one opens it.
     await page.locator('.flow-tile[data-stage="scan"]').tap();
     assert.deepEqual(await page.locator('[data-test="flow-pick"] a').evaluateAll((as) => as.map((a) => [a.getAttribute('href'), a.textContent])), [['#/engineering', 'Engineering'], ['#/diagnostics', 'Diagnostics']]);

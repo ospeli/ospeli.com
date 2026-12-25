@@ -11,7 +11,7 @@ import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES, ROLE_GROUPS } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
-import { firstExample, FIRST_OPEN, FIRST_FILES, firstWalksFile, plainOpen } from './modules/first-open.js';
+import { firstExample, linkOpen, linkWants, FIRST_OPEN, FIRST_FILES, firstWalksFile, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 import { practiceList, addPracticePatients } from './modules/practice.js';
 import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
@@ -88,7 +88,7 @@ export function toast(said, ms = 3200) {
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
-// Issue #229: the data badge ("Synthetic data") is the one sign that the figures are example data, so
+// Issue #229: the data badge ("Made-up data") is the one sign that the figures are example data, so
 // a message never covers it. A message that fits on one line beside the badge (over the hospital's
 // name) sits there, in the row; on a wide screen one that fits in two lines beside the badge without
 // leaving the top bar sits there too; a longer one sits just under the badge, across the whole row,
@@ -354,6 +354,9 @@ function buildShell(ctx) {
     Promise.resolve(ctx.core.setMeta(NOT_NOW, true)).then(() => { document.documentElement.dataset.deptNotNow = 'kept'; }, () => { /* asked again next time */ });
  
   }
+  // A dialog that closes with nothing to go back to (it opened by itself, or the page was redrawn under it)
+  // hands the focus to the page's heading, never to the top of the document (30 reviews, 25 Dec 2026).
+  document.addEventListener('close', (e) => { if (e.target?.tagName === 'DIALOG') setTimeout(focusPage, 0); }, true);
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
     // The site's own clock, not the phone's time zone (#370; core/site-clock.js).
@@ -631,7 +634,7 @@ async function showSynthetic(core) {
   const empty = sites.length === 0;
   badge.classList.toggle('badge-synthetic', synthetic);
   badge.classList.toggle('badge-warn', !synthetic && !empty);
-  badge.textContent = synthetic ? 'Synthetic data' : empty ? 'No data loaded' : 'Not marked synthetic';
+  badge.textContent = synthetic ? 'Made-up data' : empty ? 'No data loaded' : 'Not marked made-up';
   // Never a hospital's name beside "No data loaded" (issue #62).
   const name = $('.hospital-name');
   if (name) name.hidden = empty;
@@ -643,7 +646,7 @@ async function showSynthetic(core) {
   if (name && site) name.textContent = site;
   const poly = gen ? gen.example === 'polyclinic' : site === EXAMPLES.polyclinic.name;
   badge.title = synthetic ? `This is a fictional ${poly ? 'polyclinic' : 'hospital'}. Every name and number is generated.`
-    : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
+    : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked as made up. This build is for made-up data only.';
 }
 
 // Tests that pin the clock read the example as the generator makes it at that hour: a test runner may
@@ -807,6 +810,14 @@ async function writeMarker(lastSeen) {
   try { localStorage.setItem(MARKER_KEY, body); } catch { /* blocked */ }
   try { await (await caches.open(MARKER_KEY)).put(MARKER_URL, new Response(body, { headers: { 'Content-Type': 'application/json' } })); } catch { /* no Cache Storage here */ }
 }
+function focusPage() {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  if (document.querySelector('dialog[open]')) return;
+  const main = document.getElementById('main');
+  const to = [...main.querySelectorAll('h1')].find((x) => x.getClientRects().length) || main;
+  if (!to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
+  to.focus({ preventScroll: true });
+}
 const dayAndTime = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 // The notice sits in the top bar, in the page (not a toast), until a person closes it. It is read
 // first (#166 item 8): it takes the focus, and what would open over it (the department sheet on a
@@ -862,18 +873,25 @@ async function boot() {
   // If an earlier setup was interrupted, start it again so the site is never half loaded.
   const unfinished = await setupUnfinished(core);
   const firstRunDone = await core.getMeta('firstRunDone');
-  const emptyStore = !firstRunDone && (await core.listEntities('site')).length === 0;
+  // 25 Dec 2026, 30 reviews: arrived from a public page whose link needs the other example, on a phone
+  // that holds an example and nothing a person entered: that example is loaded in its place, as new.
+  const made = await core.getMeta('generator', null);
+  const swap = !unfinished && !!linkWants(window, made ? made.example || 'hospital' : null)
+    && !(await core.getMeta('own-site', null)) && !(await (await import('./modules/welcome.js')).heldOnPhone({ core }));
+  if (swap) await core.reset();
+  const emptyStore = swap || (!firstRunDone && (await core.listEntities('site')).length === 0);
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
-  const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
+  const marker = adapter.kind === 'indexeddb' && emptyStore && !swap && !unfinished ? await readMarker() : null;
   // #480: a first open by a link to a hospital page (a device with nothing on it) opens on the hospital.
   const example = emptyStore && !unfinished ? firstExample(window, NOT_AT_EXAMPLE) : firstExample(window);
   // A plain new phone opens on the example's own first page (#324), not under the department sheet.
   // A device whose browser cleared its data gets the same first open, whatever page the reload was on
   // (#433): the example's own department and job, never an app-wide default the site does not have.
-  const opens = emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null;
+  const byLink = emptyStore && !unfinished && !marker ? linkOpen(window, example) : null;
+  const opens = byLink || (emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null);
   // A new phone's first screen: its files asked for together (cold-start gate).
-  const firstFiles = opens && FIRST_FILES[example] ? [...FIRST_FILES[example]] : [];
+  const firstFiles = opens && !byLink && FIRST_FILES[example] ? [...FIRST_FILES[example]] : [];
   // The pre-made walks for this hour, right after the example's file (core/example-premade.js premadeWalks).
   if (firstFiles.length) firstFiles.splice(1, 0, firstWalksFile(example, currentHour()));
   // boot.js asks a likely new phone for the same files before the app's own have arrived.
@@ -904,7 +922,7 @@ async function boot() {
       ? import('./core/example-premade.js').then((m) => { const started = m.startPremade({ end: currentHour(), example }); return started.file.then(() => ({ m, started })); }).catch(() => null) : null;
     premadeNow = !!premade;
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
-    main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
+    main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (made-up data)…</p>`;
     if (unfinished) await core.reset();
     await startSyntheticHospital(core, { example });
     // Said on the first screen, so set before it is drawn; the trail entry comes with the events.
@@ -933,7 +951,8 @@ async function boot() {
   if (opens) {
     await core.setMeta('department', opens.department);
     await core.setMeta('role', opens.role);
-    firstAskSet();
+    // A link that named a page is not asked where it works, now or on the next open.
+    if (!byLink) firstAskSet();
     await core.setMeta(ROLE_GIVEN, true);
     await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
     // A reload after a wipe stays on the page it was on (#433); a plain first open goes to the example's own page.
@@ -957,7 +976,7 @@ async function boot() {
     await core.setMeta(ROLE_GIVEN, given);
   }
   // #464: opened again before the first-open sheet was answered: it asks again, as on the first open.
-  const firstAsk = opens ? true : firstAskPending() && departmentById(savedDept) ? 'again' : false;
+  const firstAsk = opens ? !byLink : firstAskPending() && departmentById(savedDept) ? 'again' : false;
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
     roleChosen: !!roleById(saved) && !firstAsk, roleGiven: given === true, firstAsk, department: departmentById(savedDept) ? savedDept : null };
   // Pilot pack P15: opened again with no page in the address, a job with its own first screen at this

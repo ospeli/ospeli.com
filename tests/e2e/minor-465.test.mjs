@@ -60,10 +60,10 @@ test('390x844: a measure tile with a target says "Target" before the target\'s w
 test('390x844, en-US device: waiting has no coral frame; spoken names start with the words in sight; no "did not happen" for the last step; the Result writes the start time as the top bar does', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, path: '#/process', touch: true, locale: 'en-US', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z' });
   await firstWalk(page);
-  // 4. One time format: the walk started at 09:00 at the site; never "09:00 AM".
+  // 4. One time format: the walk started at 05:00 at the site (09:00 UTC; site clock since 25 Dec 2026); never "09:00 AM".
   const page1 = flat(await page.locator('#main').innerText());
   assert.doesNotMatch(page1, /\d\s?(AM|PM)\b/, 'no AM or PM on the Result');
-  assert.match(page1, /\b09:00\b/, 'the walk\'s start time in 24-hour form');
+  assert.match(page1, /\b05:00\b/, 'the walk\'s start time in 24-hour form');
   assert.match(flat(await page.locator('.top-clock').textContent()), /^\d\d:\d\d$/);
 
   await page.clock.setSystemTime(new Date('2026-11-19T14:30:00Z'));

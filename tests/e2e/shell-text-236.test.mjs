@@ -13,7 +13,7 @@ for (const [width, height] of [[360, 740], [390, 844], [1280, 860]]) {
   test(`${width}px: the site name and the synthetic-data label are at least 15 px (#236)`, async () => {
     const phone = width < 641;
     const { context, page, errors } = await openPage(env, { width, height, touch: phone, path: '#/beds', clock: '2026-11-10T14:00:00Z' });
-    await page.waitForFunction(() => document.documentElement.dataset.route && /Synthetic/i.test(document.querySelector('[data-test="synthetic-badge"]')?.textContent || ''));
+    await page.waitForFunction(() => document.documentElement.dataset.route && /Made-up data/.test(document.querySelector('[data-test="synthetic-badge"]')?.textContent || ''));
     const sizes = await page.evaluate(() => Object.fromEntries(['.hospital-name', '[data-test="synthetic-badge"]'].map((s) => {
       const el = document.querySelector(s);
       return [s, el && getComputedStyle(el).display !== 'none' ? parseFloat(getComputedStyle(el).fontSize) : null];

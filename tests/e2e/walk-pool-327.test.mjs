@@ -39,10 +39,11 @@ async function phone() {
 
 // Phone A: two walks in the morning. Phone B: A's file, then a midday walk. Phone C: A's file, then an afternoon walk.
 async function threeFiles(dir) {
-  const A = await phone(); const m = await A.walk('2026-12-01T09:00:00.000Z'); await A.walk('2026-12-01T10:15:00.000Z', m);
+  // UTC; the site's clock, which a walk's time of day is read on since 25 Dec 2026, is four hours behind.
+  const A = await phone(); const m = await A.walk('2026-12-01T13:00:00.000Z'); await A.walk('2026-12-01T14:15:00.000Z', m);
   const fileA = await A.save();
-  const B = await phone(); await B.add(fileA); await B.walk('2026-12-02T12:30:00.000Z', await B.visitId());
-  const C = await phone(); await C.add(fileA); await C.walk('2026-12-03T15:00:00.000Z', await C.visitId());
+  const B = await phone(); await B.add(fileA); await B.walk('2026-12-02T16:30:00.000Z', await B.visitId());
+  const C = await phone(); await C.add(fileA); await C.walk('2026-12-03T19:00:00.000Z', await C.visitId());
   const out = {};
   for (const [k, text] of [['a', fileA], ['b', await B.save()], ['c', await C.save()]]) { out[k] = path.join(dir, `phone-${k}.json`); await writeFile(out[k], text); }
   out.bad = path.join(dir, 'bad.json'); await writeFile(out.bad, JSON.stringify({ ...JSON.parse(fileA), version: 99 }));

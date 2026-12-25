@@ -126,7 +126,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(l.finishDisabled, true, 'no Finish while a step runs');
     await page.clock.fastForward(30 * 1000); await page.tap(main); await state(page, 'waiting');
     await page.clock.runFor(11000);
-    checkBar(await layout(page), 'waiting, Undo gone');
+    checkBar(await layout(page), 'waiting, a while later');
     // Out of the walk from the bottom: Journey, with the walk still timing; then a module.
     let taps = 0;
     await page.tap('[data-test="walk-leave"]'); taps += 1;

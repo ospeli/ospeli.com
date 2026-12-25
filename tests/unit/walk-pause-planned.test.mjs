@@ -27,7 +27,10 @@ test('before you walk: the points come from the command layer, the stop rule fir
   const got = await tap('ospeli_walks_get');
   assert.deepEqual(got.before, WALK_BEFORE);
   assert.match(got.before[0], /^If care is affected or the patient looks unwell, stop/);
-  assert.equal(got.before.length, 6);
+  // 25 Dec 2026, 30 reviews: six points in four lines, none lost, and agreement said in full.
+  assert.equal(got.before.length, 4);
+  assert.equal(got.before[1], 'The patient was asked and agreed, or the person who speaks for them did. They can stop the walk at any time.');
+  for (const rule of [/tap Pause walk/, /Staff know you are timing steps, not people/, /Not for appraisal or staffing/, /in a small team a role can point to one person/]) assert.match(got.before.join(' '), rule);
   const out = await tap('ospeli_walks_start', { guidanceSeen: true });
   assert.equal(out.walk.guidanceSeenAt, START);
   const w = (await stored(core))[0];

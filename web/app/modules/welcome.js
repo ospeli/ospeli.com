@@ -133,7 +133,7 @@ const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.
 // On a phone holding the example, its own walks and maps (Example Polyclinic's month, pilot pack P21,
 // #358: made with the example, never tapped on this phone) are example data like its events, so
 // only those a person walked or changed here count: the ones this phone's trail names.
-async function heldOnPhone(ctx) {
+export async function heldOnPhone(ctx) {
   const [rawWalks, rawMaps, trail, example] = await Promise.all([ctx.core.getMeta('process-walks', null), ctx.core.getMeta('process-maps', null),
     ctx.core.auditLog(), ctx.core.getMeta('synthetic', null)]);
   const human = trail.filter((a) => a.actorType === 'human');
