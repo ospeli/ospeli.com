@@ -4,12 +4,12 @@
 
 Ospeli is an open-core, offline-first healthcare operations platform for hospitals and clinics. It is not a bed-management tool: the bed board is one module alongside engineering and maintenance, emergency department and patient flow, process mapping, playbooks for redesign, and guides for administrators. It is built for health systems everywhere, from small clinics to large hospitals, including sites with unreliable power and networks.
 
-Website: https://ospeli.com · Demos (fictional hospital, synthetic data): https://ospeli.com/demo/
+Website: https://ospeli.com · All modules, with what is built and what is only a preview: https://ospeli.com/areas/ · Data and privacy: https://ospeli.com/privacy/
 
 ## What is in this repository
 | Folder | Holds |
 |---|---|
-| `web/` | ospeli.com: product site at `/`, demo hub at `/demo/`, bed board at `/demo/bed-board/` |
+| `web/` | ospeli.com: home at `/`, modules at `/areas/` (made by `scripts/build_areas.py`), data and privacy at `/privacy/`, the app at `/app/`, previews under `/demo/`; one stylesheet for the public pages, `site.css` |
 | `web/app/` | The Ospeli app at `/app/`: offline-first PWA, shared core in `core/`, modules in `modules/` |
 | `tests/` | Node unit tests (`npm test`) and Playwright end-to-end tests (`npm run test:e2e`) |
 | `brand/` | Logo masters (brand kit v3.1) |
