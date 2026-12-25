@@ -1,46 +1,34 @@
-"""Build the public "areas" pages from web/areas/areas.json.
+"""Build the public Modules pages from web/areas/areas.json.
 
-One page per operational area (web/areas/<slug>/index.html) and an index (web/areas/index.html).
-The JSON is the single source of truth for what each module does, who uses it, what it records,
-its KPIs and the month its first version is planned. Edit the JSON, then run:  python scripts/build_areas.py
-The generated pages are committed (the site has no build step at serve time).
+One page per module (web/areas/<slug>/index.html) and the one public list (web/areas/index.html).
+The JSON is the single source of truth: what works today (`works`), what is planned (`planned`), who
+uses it, what it records, its measures. Edit the JSON, then run:  python3 scripts/build_areas.py
+To bring in checked facts first (one <ID>.json per module, {"id","works":[...],"planned":[...]}):
+    python3 scripts/build_areas.py --facts <folder>
+The generated pages are committed (the site has no build step at serve time). Header and footer come
+from web/index.html and the style from web/site.css, so every public page is the same.
 """
-import html, json, pathlib, re
+import html, json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent / "web"
 DATA = ROOT / "areas" / "areas.json"
 OUT = ROOT / "areas"
 
-GROUP_ORDER = [
-    "Patient flow and clinical services",
-    "Infrastructure and support",
-    "People, quality and governance",
-    "Finance and digital",
-    "System, community and resilience",
-    "Across every area",
-]
-MONTHS = ["Nov 2026", "Dec 2026", "Jan 2027", "Feb 2027", "Mar 2027"]
-# Status in words on every card and page (issue #43):
-#   Built   = runs on the shared core in the app today (beds, engineering work orders, process maps;
-#             first versions of cleaning and transport, stores and supplies, patient feedback, facilities,
-#             transfers and vehicles, outpatient clinics, diagnostics, pharmacy operations).
-#   Preview = a clickable demo on fictional data; not yet built on the core.
-#   Planned = designed, nothing to click yet.
-BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "A7", "A8", "E2", "E3", "D4"]
-# Founder, 2 Dec 2026: a first version in the app that has not yet passed its Critic and Expert panel
-# verdicts (docs/MODULE-STATUS.md "awaiting review") is labelled "In review" in public, not "Built".
-# Move an id out of IN_REVIEW when MODULE-STATUS records its "built" verdict.
-# B4 left IN_REVIEW on 4 Dec (Critic verdict: built, first version; MODULE-STATUS). A8 joined BUILT and
-# IN_REVIEW the same day: its first slice is merged (a80af84) and has no verdict (ospeli/ospeli#315).
+# One status per module, in the same three words on every public page (issues #43, #315; the words
+# are from the 30 reviews of 25 Dec 2026, which replaced Built / In review / Preview / Planned):
+#   In the app    = runs on the shared core in the app today and has its "built" verdict.
+#   Early version = runs in the app today; its Critic and Expert panel verdict is still to come
+#                   (docs/MODULE-STATUS.md "awaiting review"). Founder, 2 Dec 2026: never called built.
+#   Preview       = a clickable picture with made-up data; not built.
+# BUILT is everything that opens in the app, in the order the list shows it: process mapping first
+# (founder, 15 Nov), beds never first. IN_REVIEW is the part of it without a verdict.
 # scripts/public_status.py (run by check.py) checks every public page, and MODULE-STATUS, against these.
-# E3 joined BUILT and IN_REVIEW on 5 Dec: its first version is merged with no verdict yet (ospeli/ospeli#270).
-# D4 joined BUILT and IN_REVIEW on 5 Dec: its first slice is merged with no verdict yet (ospeli/ospeli#262).
+BUILT = ["X1", "A1", "A5", "A6", "B1", "B4", "B2", "E4", "A3", "B3", "B5", "A7", "A8", "E2", "E3", "D4"]
 IN_REVIEW = ["B3", "B5", "A7", "A8", "E2", "E3", "D4"]
-# B2 and E4 left IN_REVIEW on 6 Dec: the Expert panel recorded their "built" verdicts (MODULE-STATUS, ospeli/ospeli#315).
-# Areas with something to click today.
-# Issue #45: an area page lists assistant commands only when the area is Built, and the list is
-# read from the app's own registry (web/app/api/commands.json), so the page and the app cannot
-# drift apart. Each Built area names the command prefixes that belong to it.
+STATUS = {"In the app": "st", "Early version": "st early", "Preview": "st preview"}
+# Every command in the app's registry (web/app/api/commands.json) belongs to one of these modules or to
+# the shared core (check.py, #118). The pages do not print the commands: people who build assistants
+# find them in agents.md and commands.json, which are read from the registry and cannot drift (#45).
 COMMAND_PREFIXES = {
     "A3": ["ospeli_beds_"],
     "B1": ["ospeli_workorders_", "ospeli_assets_"],
@@ -62,9 +50,7 @@ COMMAND_PREFIXES = {
     "E3": ["ospeli_publichealth_"],
     "D4": ["ospeli_reporting_"],
 }
-COMMANDS = ROOT / "app" / "api" / "commands.json"
-# Each area in the app and its route (app/#/<route>); scripts/public_status.py checks every public page
-# against BUILT and IN_REVIEW through these (ospeli/ospeli#315).
+# Each module in the app and its route (app/#/<route>).
 APP_ROUTE = {
     "A3": "beds", "B1": "engineering", "X1": "process", "B3": "support", "B4": "stores", "E4": "feedback",
     "B2": "facilities", "B5": "transfers", "A1": "clinics", "A5": "diagnostics", "A6": "pharmacy",
@@ -72,169 +58,69 @@ APP_ROUTE = {
 }
 
 
-def area_commands(a):
-    prefixes = COMMAND_PREFIXES.get(a["id"]) if a["id"] in BUILT else None
-    if not prefixes:
-        return []
-    spec = json.loads(COMMANDS.read_text(encoding="utf-8"))["commands"]
-    return [c for c in spec if c["name"].startswith(tuple(prefixes))]
-
-
-# Short words for the registry's agentBehaviour values; an unknown value fails the build.
-BEHAVIOUR = {
-    "runs and is audited as an agent read": "Read",
-    "recorded as a proposal for a person to accept or decline; nothing changes until they do": "Waits for a person",
-    "refused: people only": "People only",
-    "refused: people only: a person who was there records this": "People only",
-}
-
-
-def first_sentence(text):
-    m = re.match(r"(.+?[.!?])(\s|$)", text)
-    return m.group(1) if m else text
-
-
-def agent_section(a):
-    cmds = area_commands(a)
-    head = '<section class="block card" aria-labelledby="ag"><h2 id="ag">For AI assistants</h2>'
-    if not cmds:
-        return (head + '<p>Agent commands are defined and tested when this area is built. Read-only first; anything '
-                'that records or changes data needs a person. The commands that exist today are in '
-                '<a href="../../app/api/commands.json">the app\'s command list</a>.</p></section>')
-    rows = "".join(f'<tr><td><code>{e(c["name"])}</code></td><td>{e(first_sentence(c["summary"]))}</td><td>{e(BEHAVIOUR[c["agentBehaviour"]])}</td></tr>' for c in cmds)
-    return (head + '<p class="legend">These are the app\'s own commands for this area, copied from '
-            '<a href="../../app/api/commands.json">the command list</a>, which gives the inputs and an example for each. '
-            'Agents are off unless a site switches them on. "Read" only reads. "Waits for a person": the change is '
-            'a proposal until a person accepts it. "People only": refused for an assistant.</p>'
-            f'<div class="tw"><table><thead><tr><th>Command</th><th>What it does</th><th>An assistant</th></tr></thead><tbody>{rows}</tbody></table></div></section>')
-
-
+# The one button on each page: the app where the module is in it, otherwise the preview.
 LIVE = {
-    "A3": ("Open the bed board demo", "../../demo/bed-board/"),
-    "X1": ("Open the process mapping demo", "../../demo/process-map/"),
-    "B1": ("Open the app (engineering)", "../../app/#/engineering"),
-    "B3": ("Open the app (cleaning and transport)", "../../app/#/support"),
+    "A3": ("Open it in the app", "../../app/#/beds"),
+    "X1": ("Open it in the app", "../../app/#/process"),
+    "B1": ("Open it in the app", "../../app/#/engineering"),
+    "B3": ("Open it in the app", "../../app/#/support"),
     "C2": ("Open the incidents and actions preview", "../../demo/actions/"),
-    "B4": ("Open the app (stores and supplies)", "../../app/#/stores"),
+    "B4": ("Open it in the app", "../../app/#/stores"),
     "X2": ("Open the daily operations report preview", "../../demo/daily-report/"),
-    "D4": ("Open the app (performance reporting)", "../../app/#/reporting"),
+    "D4": ("Open it in the app", "../../app/#/reporting"),
     "A4": ("Open the operating rooms preview", "../../demo/theatres/"),
-    "A1": ("Open the app (outpatient clinics)", "../../app/#/clinics"),
-    "B2": ("Open the app (facilities and utilities)", "../../app/#/facilities"),
+    "A1": ("Open it in the app", "../../app/#/clinics"),
+    "B2": ("Open it in the app", "../../app/#/facilities"),
     "C1": ("Open the staffing preview", "../../demo/staffing/"),
-    "B5": ("Open the app (transfers and vehicles)", "../../app/#/transfers"),
-    "A5": ("Open the app (diagnostics)", "../../app/#/diagnostics"),
+    "B5": ("Open it in the app", "../../app/#/transfers"),
+    "A5": ("Open it in the app", "../../app/#/diagnostics"),
     "E1": ("Open the continuity preview", "../../demo/continuity/"),
-    "A6": ("Open the app (pharmacy operations)", "../../app/#/pharmacy"),
-    "E4": ("Open the app (patient feedback)", "../../app/#/feedback"),
+    "A6": ("Open it in the app", "../../app/#/pharmacy"),
+    "E4": ("Open it in the app", "../../app/#/feedback"),
     "D3": ("Open the IT and digital preview", "../../demo/it-digital/"),
     "D1": ("Open the finance preview", "../../demo/finance/"),
     "C3": ("Open the infection prevention preview", "../../demo/infection-prevention/"),
     "C4": ("Open the governance preview", "../../demo/governance/"),
-    "A8": ("Open the app (critical care capacity)", "../../app/#/critical-care"),
-    "E2": ("Open the app (community care)", "../../app/#/community"),
+    "A8": ("Open it in the app", "../../app/#/critical-care"),
+    "E2": ("Open it in the app", "../../app/#/community"),
     "C6": ("Open the projects preview", "../../demo/projects/"),
-    "A7": ("Open the app (maternity and children's flow)", "../../app/#/maternity"),
+    "A7": ("Open it in the app", "../../app/#/maternity"),
     "A9": ("Open the long-stay beds preview", "../../demo/long-stay/"),
     "C5": ("Open the health records preview", "../../demo/records/"),
     "D2": ("Open the revenue cycle preview", "../../demo/revenue/"),
-    "E3": ("Open the app (public health operations)", "../../app/#/public-health"),
+    "E3": ("Open it in the app", "../../app/#/public-health"),
     "A2": ("Open the emergency department preview", "../../demo/ed-flow/"),
+}
+# A preview that shows more than the app does today. The page links it as "not built yet", under the button.
+FULLER_PREVIEW = {
+    "A1": "clinics", "A5": "diagnostics", "A6": "pharmacy", "A7": "maternity", "A8": "critical-care",
+    "B2": "facilities", "B3": "support-tasks", "B4": "stores-stock", "B5": "transport",
+    "E2": "community", "E3": "public-health", "E4": "feedback",
 }
 
 e = lambda s: html.escape(str(s), quote=True)
 
 
-def logo():
-    src = (ROOT / "demo" / "index.html").read_text(encoding="utf-8")
-    return re.search(r'<svg class="logo".*?</svg>', src, re.S).group(0)
-
-
 def status_word(a):
     if a["id"] in IN_REVIEW:
-        return "In review"
-    if a["id"] in BUILT:
-        return "Built"
-    return "Preview" if a["id"] in LIVE else "Planned"
+        return "Early version"
+    return "In the app" if a["id"] in BUILT else "Preview"
 
 
-def status(a):
-    word = status_word(a)
-    cls = {"Built": "st built", "In review": "st built", "Preview": "st live", "Planned": "st"}[word]
-    return f'<span class="{cls}">{word}</span>'
+def shared(up, current):
+    """The home page's own header and footer, with their links made right for a page `up` from home.
+    `current` is the header link this page belongs to ("areas/"), marked aria-current."""
+    src = (ROOT / "index.html").read_text(encoding="utf-8")
+    head = re.search(r'<header class="site-head">.*?</header>', src, re.S).group(0)
+    foot = re.search(r'<footer class="site-foot">.*?</footer>', src, re.S).group(0)
+    fix = lambda h: re.sub(r'href="(?!mailto:|https?:|#)(?:\./)?([^"]*)"', lambda m: f'href="{up}{m.group(1)}"', h)
+    mark = "page" if up == "../" else "true"
+    head = fix(head).replace(f'href="{up}{current}"', f'href="{up}{current}" aria-current="{mark}"', 1)
+    return head, fix(foot)
 
 
-CSS = """
-:root { color-scheme: only light; --navy:#0B2F4E; --sea:#0A9396; --mango:#EE9B00; --coral:#E0583E; --foam:#94D2BD; --sand:#F6F1E7; --ink:#0B2F4E; --soft:#44607A; --line:#E2DACB; --wash:#E6F3EF; }
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--sand); color: var(--ink); font: 17px/1.55 'Nunito', 'Segoe UI', system-ui, sans-serif; }
-.wrap { max-width: 1100px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left, 0px)); }
-header { background: #fff; border-bottom: 1px solid var(--line); }
-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 8px; }
-.logo { height: 44px; width: auto; display: block; }
-header nav { display: flex; gap: 16px; flex-wrap: wrap; justify-content: flex-end; }
-header nav a { color: var(--ink); font-weight: 700; text-decoration: none; border-bottom: 2px solid var(--coral); }
-a { color: var(--ink); }
-a:focus-visible, summary:focus-visible { outline: 3px solid var(--sea); outline-offset: 3px; }
-.crumb { font-size: 0.85rem; color: var(--soft); margin: 22px 0 0; }
-.crumb a { color: var(--soft); }
-h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 800; line-height: 1.12; margin: 10px 0 10px; letter-spacing: -0.02em; }
-h2 { font-size: 1.2rem; margin: 0 0 10px; }
-h3 { font-size: 1rem; margin: 0 0 4px; }
-.lead { color: var(--soft); max-width: 44em; margin: 0 0 14px; font-size: 1.08rem; }
-.st { display: inline-block; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; border: 1px dashed #CFC5B2; color: var(--soft); background: #fff; }
-.st.live { border: 0; background: var(--wash); color: var(--ink); }
-.st.built { border: 0; background: var(--navy); color: #fff; }
-.go { display: inline-block; background: var(--navy); color: #fff; text-decoration: none; font-weight: 800; padding: 11px 18px; border-radius: 999px; min-height: 44px; }
-.ba { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0 8px; }
-.ba div { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
-.ba .lbl { display: block; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--soft); margin-bottom: 4px; }
-.ba .then { border-left: 4px solid var(--sea); }
-.ba .now { border-left: 4px solid #E7A08D; }
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px; min-width: 0; }
-.card ul { margin: 0; padding-left: 18px; }
-.card li { margin: 0 0 6px; }
-.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.person { background: var(--sand); border-radius: 12px; padding: 10px 12px; }
-.person b { display: block; }
-.person span { color: var(--soft); font-size: 0.92rem; }
-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
-.tw { overflow-x: auto; }
-.kd { margin-top: 6px; }
-.kt td { overflow-wrap: anywhere; }
-.kt .src-l { display: none; }
-.kd summary { cursor: pointer; color: var(--sea-ink, #076467); font-weight: 700; min-height: 44px; display: flex; align-items: center; }
-.kd dl { margin: 4px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; }
-.kd dt { font-weight: 700; }
-.kd dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 640px) { table, .kd { font-size: 0.9375rem; } .kt thead { display: none; } .kt, .kt tbody, .kt tr, .kt td { display: block; width: 100%; } .kt tr { border-bottom: 1px solid var(--line); padding: 8px 0; } .kt td { border: 0; padding: 2px 0; } .kt .src-l { display: inline; font-weight: 700; } .kd dl { grid-template-columns: minmax(0, 1fr); } .kd dd { margin-bottom: 6px; } }
-code { font-size: 0.85rem; background: var(--sand); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
-section.block { margin: 22px 0; }
-.not { background: #FDF1DC; border-radius: 12px; padding: 12px 14px; font-size: 0.95rem; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chips a { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; text-decoration: none; font-weight: 700; font-size: 0.9rem; min-height: 36px; display: inline-flex; align-items: center; }
-.foot { color: var(--soft); font-size: 0.85rem; padding: 26px 0 48px; }
-.foot .privacy { display: block; margin-top: 8px; font-size: 15px; }
-.groups { display: grid; gap: 18px; padding-bottom: 20px; }
-.group h2 { margin: 18px 0 10px; }
-.areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.area { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; text-decoration: none; display: flex; flex-direction: column; gap: 6px; min-height: 44px; }
-.area:hover { border-color: var(--sea); }
-.area .st { align-self: flex-start; }
-.area h3 { font-size: 1.02rem; }
-.area p { margin: 0; color: var(--soft); font-size: 0.92rem; }
-.legend { font-size: 0.88rem; color: var(--soft); margin: 0 0 10px; }
-@media (max-width: 900px) { .areas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .ba, .grid, .areas { grid-template-columns: minmax(0, 1fr); } body { font-size: 16px; } h1 { margin-top: 6px; } }
-"""
-
-
-def page(title, desc, depth, body):
-    up = "../" * depth
+def page(title, desc, path, up, body, cls=""):
+    head, foot = shared(up, "areas/")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -243,24 +129,25 @@ def page(title, desc, depth, body):
 <meta name="color-scheme" content="only light">
 <title>{e(title)}</title>
 <meta name="description" content="{e(desc)}">
+<link rel="canonical" href="https://ospeli.com/{path}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ospeli">
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(desc)}">
 <meta property="og:image" content="https://ospeli.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0B2F4E">
+<meta name="theme-color" content="#F6F1E7">
 <link rel="icon" href="{up}favicon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="{up}favicon.ico">
-<link rel="stylesheet" href="{up}fonts/nunito.css">
-<style>{CSS}</style>
+<link rel="stylesheet" href="{up}site.css">
 </head>
 <body>
-<header><div class="wrap"><a href="{up}" aria-label="Ospeli home">{LOGO}</a><nav><a href="{up}areas/">All areas</a><a href="{up}demo/">Demos</a></nav></div></header>
-<main class="wrap">
+<a class="skip" href="#main">Skip to content</a>
+{head}
+<main id="main" class="wrap{cls}">
 {body}
-<p class="foot">Ospeli is in development and launches in the first quarter of 2027. Demos use a fictional hospital and invented data. People decide; Ospeli suggests. Nothing here is clinical advice.<span class="privacy">Privacy: this page loads nothing from other sites, not even fonts.</span></p>
 </main>
+{foot}
 </body>
 </html>
 """
@@ -300,90 +187,138 @@ def kpi_detail(k):
     return f'<details class="kd"><summary>How it is counted</summary><dl>{dl}</dl></details>'
 
 
+def items(xs):
+    return "<ul>" + "".join(f"<li>{e(x)}</li>" for x in xs) + "</ul>"
+
+
+def more(hid, title, inner):
+    """A closed section at the foot of the page, for people who want the whole design."""
+    return f'<details class="more"><summary id="{hid}">{title}</summary><section class="in" aria-labelledby="{hid}">{inner}</section></details>'
+
+
+NOTE = {
+    "In the app": "In the app today. Opens with made-up data.",
+    "Early version": "In the app today as an early version, still being checked. Opens with made-up data.",
+    "Preview": "Preview: a clickable picture with made-up data. Not built yet.",
+}
+
+
 def area_page(a, by_id):
-    live = LIVE.get(a["id"])
     word = status_word(a)
-    planned = f'First version planned <b>{e(a["month"])}</b>.'
-    note = {"Built": "Built on the shared core today. The demo uses fictional data.",
-            "In review": "First version, in review: it runs on the shared core in the app today and is waiting for its independent review before it counts as built. The demo uses fictional data.",
-            "Preview": f"Preview on fictional data; not yet built on the shared core. {planned}",
-            "Planned": f'Planned; nothing to try yet. {planned} <a href="../../overview.html#roadmap">See the roadmap</a>.'}[word]
-    cta = (f'<p><a class="go" href="{e(live[1])}">{e(live[0])}</a></p>' if live else "") + f'<p class="lead">{note}</p>'
-    people = "".join(f'<div class="person"><b>{e(p["role"])}</b><span>{e(p["does"])}</span></div>' for p in a["people"])
+    in_app = a["id"] in BUILT
+    label, href = LIVE[a["id"]]
+    fuller = FULLER_PREVIEW.get(a["id"])
+    extra = f'<a class="act" href="../../demo/{fuller}/">See the fuller preview (not built yet)</a>' if fuller else ""
+    planned = a.get("planned") or [f'{s["name"]}: {s["shows"]}' for s in a["screens"]]
+    works = f'<section class="box" aria-labelledby="works"><h2 id="works">Works today</h2>{items(a["works"])}</section>' if a.get("works") else ""
+    plan = f'<section class="box plan" aria-labelledby="plan"><h2 id="plan">Planned, not built yet</h2>{items(planned)}</section>'
+    lists = f'<div class="two">{works}{plan}</div>' if works else plan
+    people = "".join(f'<li><b>{e(p["role"])}</b><span>{e(p["does"])}</span></li>' for p in a["people"])
+    rest = '<p class="meta">This is the whole design. What works today is listed above; the rest is planned.</p>' if in_app else '<p class="meta">This is the design. None of it is built yet.</p>'
     screens = "".join(f'<li><b>{e(s["name"])}</b>: {e(s["shows"])}</li>' for s in a["screens"])
-    captures = "".join(f"<li>{e(c)}</li>" for c in a["captures"])
-    kpis = "".join(f'<tr><td><b>{e(k["name"])}</b></td><td>{e(k["definition"])}{kpi_detail(k)}</td><td class="src"><span class="src-l">Source: </span>{e(k["source"])}</td></tr>' for k in a["kpis"])
-    guide = "".join(f"<li>{e(g)}</li>" for g in a["guide"])
-    plays = "".join(f"<li>{e(p)}</li>" for p in a["playbooks"])
-    methods = "".join(f"<li>{e(m)}</li>" for m in a["methods"])
+    design = (f'{rest}<h3>The problem</h3><ul><li><b>Where there is no system:</b> {e(a["today"])}</li><li><b>Where there is one:</b> {e(a["todaySystem"])} Ospeli works alongside existing systems.</li></ul>'
+              f'<h3>With Ospeli</h3><p>{e(a["withOspeli"])}</p><h3>Screens</h3><ul>{screens}</ul>'
+              f'<h3>What it records</h3>{items(a["captures"])}<h3>Playbooks</h3>{items(a["playbooks"])}')
+    guide = rest + items(a["guide"]) + '<p class="meta">Every suggestion shows its reason. A person decides. The guide has an off switch.</p>'
+    rows = "".join(f'<tr><td><b>{e(k["name"])}</b></td><td>{e(k["definition"])}{kpi_detail(k)}</td><td class="src"><span class="src-l">Source: </span>{e(k["source"])}</td></tr>' for k in a["kpis"])
+    measures = f'<table class="kt"><thead><tr><th>Measure</th><th>Definition</th><th>Source</th></tr></thead><tbody>{rows}</tbody></table>'
+    methods = a["methods"]
     stds = "".join(f'<li><b>{e(s["name"])}</b>: {e(s["how"])}</li>' for s in a["standards"])
-    design = (f'<h3>Improvement methods</h3><ul>{methods}</ul>' if methods else "") + (f'<h3>Standards and references</h3><ul>{stds}</ul>' if stds else "")
-    if not design:
-        design = "<p>Editable default definitions only: each site can change its measures. No external standard is used here.</p>"
+    standards = (f"<h3>Improvement methods</h3>{items(methods)}" if methods else "") + (f"<h3>Standards and references</h3><ul>{stds}</ul>" if stds else "")
+    if standards:
+        standards = '<p class="meta">Ospeli is not certified against any of these. Each line says how the module relates to the standard or method.</p>' + standards
     else:
-        design = '<p class="legend">Ospeli is not certified against any of these. Each line says how the area relates to the standard or method.</p>' + design
-    links = "".join(f'<a href="../{e(by_id[c]["slug"])}/">{e(by_id[c]["name"])}</a>' for c in a.get("connects", []) if c in by_id and c != a["id"])
-    body = f"""<p class="crumb"><a href="../">All areas</a> · {e(a["group"])}</p>
-{status(a)}
+        standards = "<p>Editable default definitions only: each site can change its measures. No external standard is used here.</p>"
+    near = "".join(f'<a href="../{e(by_id[c]["slug"])}/">{e(by_id[c]["name"])}</a>' for c in a.get("connects", []) if c in by_id and c != a["id"])
+    body = f"""<div class="mod-top page-top">
+<a class="crumb" href="../">All modules</a><br>
+<span class="{STATUS[word]}">{word}</span>
 <h1>{e(a["name"])}</h1>
 <p class="lead">{e(a["oneLine"])}</p>
-{cta}
-<div class="ba"><div class="now"><span class="lbl">Common patterns we design for</span><b>Where there is no system:</b> {e(a["today"])}<br><b>Where there is a record or tracking system:</b> {e(a["todaySystem"])}<br>Ospeli works alongside existing systems.</div><div class="then"><span class="lbl">With Ospeli</span>{e(a["withOspeli"])}</div></div>
-<section class="block" aria-labelledby="who"><h2 id="who">Who uses it</h2><div class="people">{people}</div></section>
-<div class="grid">
-<section class="card" aria-labelledby="scr"><h2 id="scr">Key screens</h2><ul>{screens}</ul></section>
-<section class="card" aria-labelledby="cap"><h2 id="cap">What it records</h2><ul>{captures}</ul></section>
-<section class="card" aria-labelledby="gd"><h2 id="gd">What the guide suggests</h2><ul>{guide}</ul><p class="legend" style="margin-top:8px">Every suggestion shows its reason. A person decides. The guide has an off switch.</p></section>
-<section class="card" aria-labelledby="pb"><h2 id="pb">Playbooks</h2><ul>{plays}</ul></section>
+<div class="go"><a class="btn" href="{e(href)}">{e(label)}</a>{extra}</div>
+<p class="meta state">{NOTE[word]}</p>
 </div>
-<section class="block card" aria-labelledby="kp"><h2 id="kp">Measures, with their definitions</h2><div class="tw"><table class="kt"><thead><tr><th>Measure</th><th>Definition</th><th>Source</th></tr></thead><tbody>{kpis}</tbody></table></div></section>
-{agent_section(a)}
-<section class="block card" aria-labelledby="st"><h2 id="st">Standards and methods it is designed around</h2>{design}</section>
-{'<section class="block" aria-labelledby="cn"><h2 id="cn">Works with</h2><div class="chips">' + links + '</div></section>' if links else ''}
-<p class="not"><b>What it does not do:</b> {e(a["notFor"])}</p>"""
-    return page(f'{a["name"]} · Ospeli', a["oneLine"], 2, body)
+<section aria-label="What works and what is planned">{lists}</section>
+<section class="not" aria-labelledby="not"><h2 id="not">What it does not do</h2><p>{e(a["notFor"])}</p></section>
+<section aria-labelledby="who"><h2 id="who">Who uses it</h2>{rest}<ul class="people">{people}</ul></section>
+<section aria-labelledby="det"><h2 id="det">More detail</h2>
+{more("ds", "The full design", design)}
+{more("gd", "What the guide suggests", guide)}
+{more("kp", "Measures, with their definitions", measures)}
+{more("st", "Standards and methods it is designed around", standards)}
+</section>
+{f'<section aria-labelledby="cn"><h2 id="cn">Works with</h2><div class="near">{near}</div></section>' if near else ""}"""
+    return page(f'{a["name"]} · Ospeli', a["oneLine"], f'areas/{a["slug"]}/', "../../", body, " mod")
+
+
+GROUPS = [
+    ("app", "In the app", "In the app", "Works today. Opens in the app with made-up data.", "group"),
+    ("early", "Early version", "In the app, early version", "Works today and is still being checked, so expect changes.", "group"),
+    ("previews", "Preview", "Preview, not built yet", "A clickable picture with made-up data. The module itself is not built.", "group pre"),
+]
 
 
 def index_page(areas):
-    card = lambda a: f'<a class="area" href="{e(a["slug"])}/">{status(a)}<h3>{e(a["name"])}</h3><p>{e(a["oneLine"])}</p></a>'
-    # Built areas come first, in their own group; the rest follow by group.
-    built = [a for i in BUILT for a in areas if a["id"] == i]
-    groups = [f'<section class="group" aria-label="In the app today"><h2>In the app today</h2><div class="areas">{"".join(card(a) for a in built)}</div></section>']
-    for g in GROUP_ORDER:
-        items = [a for a in areas if a["group"] == g and a["id"] not in BUILT]
-        if not items:
+    by_id = {a["id"]: a for a in areas}
+    order = [by_id[i] for i in BUILT] + [a for a in areas if a["id"] not in BUILT]
+    card = lambda a: f'<li><a href="{e(a["slug"])}/"><h3>{e(a["name"])}</h3><p>{e(a["oneLine"])}</p></a></li>'
+    groups = "".join(
+        f'<section class="{cls}" id="{gid}" data-status="{word}" aria-labelledby="{gid}-h"><h2 id="{gid}-h">{title}</h2>'
+        f'<p class="meta">{note}</p><ul class="mods">{"".join(card(a) for a in order if status_word(a) == word)}</ul></section>\n'
+        for gid, word, title, note, cls in GROUPS)
+    body = f"""<div class="page-top"><h1>Modules</h1>
+<p class="lead">Each module is one part of running a hospital or clinic. This is the full list, by how far each one has got.</p></div>
+{groups}<section class="prose" id="next" aria-labelledby="next-h"><h2 id="next-h">What comes next</h2>
+<p>Group practices and polyclinics (several services under one roof) come first, on the staff’s own phones, or a small site server. That server, which lets phones share live, is in development.</p>
+<p>After that, each preview is built in the order pilots ask for. Nothing here has a date until it is ready to try, and plans can change.</p></section>"""
+    return page("Modules · Ospeli", "Every Ospeli module in one list: what is in the app today, what is an early version, and what is only a preview.", "areas/", "../", body)
+
+
+def plain(x):
+    """The site's own words (check.py, #40 and #104), and no full stop at the end of a list line."""
+    for old, new in ((r"\bPorters\b", "Transport assistants"), (r"\bporters\b", "transport assistants"), (r"\blift\b", "elevator")):
+        x = re.sub(old, new, x)
+    return x.strip().rstrip(".")
+
+
+def merge_facts(areas, folder):
+    """Put checked `works` and `planned` lists into areas.json. A file with a wrong shape stops the build."""
+    done = []
+    for a in areas:
+        f = pathlib.Path(folder) / f'{a["id"]}.json'
+        if not f.exists():
             continue
-        groups.append(f'<section class="group" aria-label="{e(g)}"><h2>{e(g)}</h2><div class="areas">{"".join(card(a) for a in items)}</div></section>')
-    # "26 more areas": the operational areas (not the cross-cutting X entries) that are not built yet.
-    more = len([a for a in areas if not a["id"].startswith("X") and a["id"] not in BUILT])
-    words = sorted({status_word(a) for a in areas})
-    legend = '<span class="st built">Built</span> runs on the shared core today and has passed its review · <span class="st built">In review</span> a first version in the app, waiting for its independent review · <span class="st live">Preview</span> a demo on fictional data, not yet built on the core; each area page gives the month its first version is planned'
-    if "Planned" in words:
-        legend += ' · <span class="st">Planned</span> designed, nothing to try yet'
-    body = f"""<h1 style="margin-top:28px">Every area of the operation</h1>
-<p class="lead">In the app today: the bed board, engineering work orders, process maps, outpatient clinics, diagnostics, pharmacy operations, stores and supplies, patient feedback and the facilities utilities log, and the KPI library, with first versions of cleaning and transport, transfers and vehicles, maternity and children's flow, critical care capacity, community care and public health operations, and a first slice of performance reporting, in review, all on one core. Designed on the same core: {more} more areas, each with a preview. Each area page shows who uses it, what it records, how it is measured and what it deliberately does not do.</p>
-<p class="legend">{legend}</p>
-<div class="groups">{''.join(groups)}</div>"""
-    return page("Every area · Ospeli", "What is in the app today and what is in preview across hospital operations, from beds and operating rooms to facilities, stores, staffing, quality and preparedness.", 1, body)
+        d = json.loads(f.read_text(encoding="utf-8"))
+        ok = d.get("id") == a["id"] and all(isinstance(d.get(k), list) and all(isinstance(x, str) and x.strip() for x in d[k]) for k in ("works", "planned"))
+        if not ok:
+            raise SystemExit(f"{f}: needs id {a['id']}, works and planned (lists of sentences)")
+        a["works"], a["planned"] = [plain(x) for x in d["works"]], [plain(x) for x in d["planned"]]
+        done.append(a["id"])
+    DATA.write_text(json.dumps(areas, ensure_ascii=False, indent=JSON_INDENT) + "\n", encoding="utf-8")
+    print(f"facts merged for {len(done)} modules; without a file: {', '.join(a['id'] for a in areas if a['id'] not in done) or 'none'}")
+
+
+JSON_INDENT = 1
 
 
 def main():
-    global LOGO
-    LOGO = logo()
     areas = json.loads(DATA.read_text(encoding="utf-8"))
+    if "--facts" in sys.argv:
+        merge_facts(areas, sys.argv[sys.argv.index("--facts") + 1])
     by_id = {a["id"]: a for a in areas}
     slugs = [a["slug"] for a in areas]
     assert len(slugs) == len(set(slugs)), "duplicate slugs"
     problems = [p for a in areas for k in a["kpis"] for p in kpi_problems(a["id"], k)]
+    problems += [f'{a["id"]}: in the app, so it needs a `works` list' for a in areas if a["id"] in BUILT and not a.get("works")]
+    problems += [f'{a["id"]}: not in the app, so it cannot have a `works` list' for a in areas if a["id"] not in BUILT and a.get("works")]
     if problems:
-        raise SystemExit("KPI definitions incomplete (issue #44):\n  " + "\n  ".join(problems))
+        raise SystemExit("areas.json incomplete:\n  " + "\n  ".join(problems))
     for a in areas:
-        assert a["month"] in MONTHS, (a["id"], a["month"])
         d = OUT / a["slug"]
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.html").write_text(area_page(a, by_id), encoding="utf-8")
     (OUT / "index.html").write_text(index_page(areas), encoding="utf-8")
-    print(f"built {len(areas)} area pages")
+    print(f"built {len(areas)} module pages")
 
 
 if __name__ == "__main__":

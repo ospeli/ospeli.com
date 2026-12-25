@@ -4,8 +4,7 @@
   "slug": "outpatients-and-clinics",
   "name": "Outpatients and clinics",
   "group": "Patient flow and clinical services",
-  "month": "Dec 2026",
-  "oneLine": "Shows referrals, bookings, waiting lists and clinic days in one place.",
+  "oneLine": "Shows today's clinic queue, the waiting list and how each clinic day went.",
   "today": "Referrals often sit in inboxes and paper books, with no single waiting list. Patients are often all booked for the start of clinic, slots go unfilled, and missed appointments are rarely followed up.",
   "todaySystem": "A booking system holds the appointments, but waits inside the clinic and the reasons for empty slots often go unrecorded.",
   "withOspeli": "Every referral lands on one list with its wait shown. Clinic templates set slots and check-in times are logged, so waits, empty slots and missed appointments show clearly. Reminders are planned, not built yet.",
@@ -143,14 +142,26 @@
    "E2",
    "E4"
   ],
-  "notFor": "Does not decide clinical urgency of referrals or who needs follow-up. Never times or ranks individual clinicians."
+  "notFor": "Does not decide clinical urgency of referrals or who needs follow-up. Never times or ranks individual clinicians.",
+  "works": [
+   "Tap when a patient arrives, is called in and is finished",
+   "See who is waiting and for how long",
+   "Book a waiting patient into one of the next free times",
+   "Add a patient who is at the desk now",
+   "See how many places were used, empty or missed each day"
+  ],
+  "planned": [
+   "Changing the weekly clinic pattern on the page",
+   "Appointment reminders and patients' replies",
+   "Referrals arriving by themselves, as staff add each one by hand today",
+   "Sharing bookings with other hospital systems"
+  ]
  },
  {
   "id": "A2",
   "slug": "emergency-department-flow",
   "name": "Emergency department flow",
   "group": "Patient flow and clinical services",
-  "month": "Jan 2027",
   "oneLine": "Shows every wait in the emergency department, from arrival to departure.",
   "today": "Times are often written on paper, or not recorded. Ambulances can wait at the door, cubicles fill with patients waiting for ward beds, and it is hard to say where the hours went.",
   "todaySystem": "A tracking system records arrival and departure, but the waits between steps, and what each one was waiting for, are often hard to see.",
@@ -307,8 +318,7 @@
   "slug": "beds-and-patient-flow",
   "name": "Beds, admissions and discharge",
   "group": "Patient flow and clinical services",
-  "month": "Nov 2026",
-  "oneLine": "One live picture of every bed, admission and discharge across the organisation.",
+  "oneLine": "Shows every bed, who is waiting for one, and today's admissions and discharges.",
   "today": "Bed state often lives on whiteboards and phone calls. Discharges are often decided late, then wait for medicines, transport or family. Beds can sit empty but not yet cleaned while patients wait elsewhere.",
   "todaySystem": "The record system shows who is in each bed, but cleaning status, delay reasons and bed requests are often tracked beside it by phone.",
   "withOspeli": "A live bed board shows each bed as occupied, ready, dirty or blocked. Expected discharge dates and delay reasons are logged, and a discharge triggers cleaning, so delays and their reasons are visible.",
@@ -466,14 +476,27 @@
    "D4",
    "X1"
   ],
-  "notFor": "Does not decide fitness for discharge or who gets a bed on clinical grounds. Never scores wards or staff."
+  "notFor": "Does not decide fitness for discharge or who gets a bed on clinical grounds. Never scores wards or staff.",
+  "works": [
+   "See every bed by ward and how long it has been that way",
+   "Tap a bed to mark it going home, left, being cleaned or ready",
+   "When a patient leaves, the bed joins the cleaning team's job list",
+   "Hold a free bed for a waiting patient, with undo",
+   "Take a bed out of service and pick the reason"
+  ],
+  "planned": [
+   "Recording why a patient is still waiting to go home",
+   "Setting a leaving date for any day, not just today",
+   "A list of patients ready to leave and what each is waiting for",
+   "Asking for a bed from the bed page",
+   "Long stays and delays by ward for the bed meeting"
+  ]
  },
  {
   "id": "A4",
   "slug": "theatres-and-procedures",
   "name": "Operating rooms (theatres) and procedure lists",
   "group": "Patient flow and clinical services",
-  "month": "Jan 2027",
   "oneLine": "Shows late starts, gaps and on-the-day cancellations, session by session.",
   "today": "Lists are often set late and change on the day. Sessions can start late waiting for a bed, a missing tray or staff. Cancellations sometimes happen after patients are prepared, and turnaround time is estimated.",
   "todaySystem": "A theatre system holds the list and case times, but late-start reasons and readiness checks for tomorrow often sit outside it.",
@@ -625,8 +648,7 @@
   "slug": "diagnostics-imaging-lab",
   "name": "Diagnostics: imaging and laboratory",
   "group": "Patient flow and clinical services",
-  "month": "Jan 2027",
-  "oneLine": "Tracks every request, sample and scan from order to reported result.",
+  "oneLine": "Follows each laboratory request from asked to result released.",
   "today": "Samples can get lost between ward and laboratory. It is often hard to say when a scan will happen. When an analyser or scanner goes down, wards often find out by phoning. Results can wait to be seen.",
   "todaySystem": "Laboratory and imaging systems track the test itself, but the steps before and after, and equipment downtime, are often invisible to the wards.",
   "withOspeli": "Requests, specimens and scans carry timestamps at each handoff. Wards see status without phoning, downtime is posted on the board, and turnaround is measured per test and step.",
@@ -768,15 +790,28 @@
    "B4",
    "B5"
   ],
-  "notFor": "Does not interpret results, decide tests or prioritise patients clinically. Never times individual laboratory or imaging staff."
+  "notFor": "Does not interpret results, decide tests or prioritise patients clinically. Never times individual laboratory or imaging staff.",
+  "works": [
+   "Ask for a lab test by tapping, with nothing typed",
+   "Follow each sample from asked for to collected, received and result released",
+   "Lab staff mark a sample received, or rejected with a reason",
+   "Mark a lab machine or scanner down and wards see it",
+   "See how long each group of lab tests takes"
+  ],
+  "planned": [
+   "A list of scans waiting, done and reported",
+   "Booking times for scans",
+   "Scanning sample labels with a phone",
+   "Recording the time an important result was phoned through",
+   "How long scans take from request to report"
+  ]
  },
  {
   "id": "A6",
   "slug": "pharmacy-operations",
   "name": "Pharmacy operations",
   "group": "Patient flow and clinical services",
-  "month": "Jan 2027",
-  "oneLine": "Shows medicine stock, expiry dates and dispensing waits, step by step.",
+  "oneLine": "Shows where each request is in the pharmacy queue, and which discharge medicines are ready.",
   "today": "Stock is often counted by hand and can run out without warning. Discharge medicines are often requested late, so patients wait to go home. Expired stock is often found late.",
   "todaySystem": "A pharmacy system holds stock and dispensing records, but wards often cannot see where a request is, so they phone.",
   "withOspeli": "Stock levels, top-up points and expiry dates are tracked by location. Dispensing requests are timestamped, so discharge medicine waits show live, and stock-outs are warned before they happen.",
@@ -904,15 +939,28 @@
    "B5",
    "D1"
   ],
-  "notFor": "Does not choose medicines, doses or substitutions, or check prescriptions clinically. Never ranks individual pharmacy staff."
+  "notFor": "Does not choose medicines, doses or substitutions, or check prescriptions clinically. Never ranks individual pharmacy staff.",
+  "works": [
+   "Ward staff ask for a patient's discharge medicines on a phone",
+   "Pharmacy staff mark each request started, checked, ready and collected",
+   "A request on hold shows why it is waiting",
+   "The ward sees which requests are ready to collect",
+   "Shows which planned discharges have no medicines asked for yet"
+  ],
+  "planned": [
+   "Medicine stock levels by location",
+   "Warnings before a medicine runs out",
+   "Expiry dates and medicines close to expiry",
+   "Scanning stock in and out",
+   "Suggested amounts to reorder"
+  ]
  },
  {
   "id": "A7",
   "slug": "maternity-and-children-flow",
   "name": "Maternity and children's flow",
   "group": "Patient flow and clinical services",
-  "month": "Jan 2027",
-  "oneLine": "Shows maternity beds, neonatal care spaces and children's beds live, with transfers tracked.",
+  "oneLine": "Shows the maternity unit's flow, with birthing rooms and newborn care spaces as counts.",
   "today": "Free neonatal care spaces are often found by phoning round. Units can close to admissions with little notice. Transfers out are often arranged by phone, with the reason unrecorded.",
   "todaySystem": "The record system holds each admission, but unit closures, transfer requests and their reasons are often kept on paper or in messages.",
   "withOspeli": "Live boards show birthing rooms, maternity beds, neonatal care spaces and children's beds. Closures and transfers are logged with reasons and times, and mother and baby codes stay linked across moves.",
@@ -1037,15 +1085,26 @@
    "C1",
    "E1"
   ],
-  "notFor": "Does not assess labour, decide transfers on clinical grounds or prioritise women or babies. Never scores midwives or nurses."
+  "notFor": "Does not assess labour, decide transfers on clinical grounds or prioritise women or babies. Never scores midwives or nurses.",
+  "works": [
+   "Each patient is shown by code, from arrival to going home",
+   "Counts birthing rooms and newborn care spaces, open and in use",
+   "Closing to admissions is recorded with the reason and deciding role",
+   "Each baby transferred out is logged with the reason and destination"
+  ],
+  "planned": [
+   "Children's ward beds and expected discharges",
+   "A separate board for the newborn unit",
+   "Transfers in, and transfer requests with acceptance",
+   "Mother and baby codes kept together across moves"
+  ]
  },
  {
   "id": "A8",
   "slug": "critical-care-capacity",
   "name": "Critical care capacity",
   "group": "Patient flow and clinical services",
-  "month": "Jan 2027",
-  "oneLine": "Shows critical care beds, delayed step-downs and transfers out, live.",
+  "oneLine": "Shows critical care beds, who is waiting for one, and who is ready to leave.",
   "today": "Critical care is often full while patients ready to step down wait for ward beds. Surgery can be cancelled for lack of a bed. Transfers out at night are often not counted.",
   "todaySystem": "A clinical system holds the patient record, but step-down delays and capacity refusals are often counted by hand, if at all.",
   "withOspeli": "A live board shows critical care beds, staffed status and patients ready to step down. Delays waiting for ward beds are timed and transfers out for capacity are logged with reasons.",
@@ -1180,14 +1239,26 @@
    "C1",
    "D4"
   ],
-  "notFor": "Does not decide admission to, or readiness to leave, critical care. Never scores clinicians or units."
+  "notFor": "Does not decide admission to, or readiness to leave, critical care. Never scores clinicians or units.",
+  "works": [
+   "Shows each bed as occupied, free, held or closed, and staffed or not",
+   "Times how long patients ready for a ward wait to leave",
+   "Records the ward bed asked for and the ward bed offered",
+   "Holds an empty bed for a patient who is expected",
+   "Counts patients turned away or transferred out for lack of capacity"
+  ],
+  "planned": [
+   "Beds booked for planned surgery, confirmed or at risk",
+   "Surgery cancelled for lack of a critical care bed",
+   "The unit's beds shown on the hospital bed board",
+   "Ward bed requests that reach the bed board"
+  ]
  },
  {
   "id": "A9",
   "slug": "mental-health-and-community-beds",
   "name": "Mental health and long-stay beds",
   "group": "Patient flow and clinical services",
-  "month": "Jan 2027",
   "oneLine": "Tracks mental health and long-stay beds, discharge delays and placements.",
   "today": "Patients can stay weeks after they are ready because a placement, home support or funding is not arranged. Beds are often found far away by phone, and the days lost are rarely counted.",
   "todaySystem": "The record system shows the stay, but placement steps happen across several organisations and are often tracked in spreadsheets and email.",
@@ -1330,8 +1401,7 @@
   "slug": "medical-equipment",
   "name": "Medical equipment and maintenance",
   "group": "Infrastructure and support",
-  "month": "Dec 2026",
-  "oneLine": "One register of every device, with its maintenance and fault history.",
+  "oneLine": "Report faults on equipment, and run the queue of repair jobs.",
   "today": "In many places there is no reliable count of working devices. Faults are phoned in and can be lost. Planned maintenance slips, donated equipment often has no manual, and repairs stall waiting for parts or approval.",
   "todaySystem": "A maintenance system holds the asset register, but ward staff often cannot report into it or see progress, so faults still arrive by phone.",
   "withOspeli": "Staff scan a device's QR label to report a fault in three taps. Work orders carry timers, repeat faults surface, and step guides help with simple fixes before escalation.",
@@ -1475,15 +1545,28 @@
    "C2",
    "E1"
   ],
-  "notFor": "Does not judge whether a device is clinically safe to use on a patient. Does not score technicians."
+  "notFor": "Does not judge whether a device is clinically safe to use on a patient. Does not score technicians.",
+  "works": [
+   "Each item has its own link that opens its fault form",
+   "Pick the place, the item, the fault and how urgent, without typing",
+   "See open repair jobs, how late they are, and repeat faults",
+   "Pass a job to facilities, medical equipment or an outside contractor",
+   "Close a job as fixed, escalated or no fault found"
+  ],
+  "planned": [
+   "A page for each item with its history, parts and manual",
+   "Step by step guides for simple fixes",
+   "A calendar of planned servicing and checks",
+   "Printing a QR label for each item",
+   "Showing when a job is waiting for parts or approval"
+  ]
  },
  {
   "id": "B2",
   "slug": "facilities-utilities",
   "name": "Facilities and utilities",
   "group": "Infrastructure and support",
-  "month": "Mar 2027",
-  "oneLine": "Logs faults, checks and outages for buildings, power, water, medical gases and waste.",
+  "oneLine": "Logs checks and outages for power, water, medical gases and waste.",
   "today": "Leaks and broken lights are often reported by word of mouth. Generator tests and gas checks often live on paper. An outage can arrive with no warning and no record of the last fix.",
   "todaySystem": "A building management or helpdesk system covers part of the estate, but checks, outages and room closures are often logged in separate places.",
   "withOspeli": "Any room or plant item has a QR label for fault reports. One work-order queue covers building and plant jobs. Utility checks and outages are logged, so trends and gaps show early.",
@@ -1626,15 +1709,28 @@
    "C3",
    "E1"
   ],
-  "notFor": "Not a building management or SCADA control system; it never switches plant. Does not score staff."
+  "notFor": "Not a building management or SCADA control system; it never switches plant. Does not score staff.",
+  "works": [
+   "Log generator tests, fuel, stored water and medical gas checks by tapping",
+   "See which checks are done, due or missed",
+   "Record when power, water or another supply stops and comes back",
+   "Record waste collections, and any that did not come",
+   "See a suggestion to arrange fuel when the last reading is low"
+  ],
+  "planned": [
+   "Labels on rooms for reporting faults",
+   "Marking a room out of use",
+   "A calendar of fire, elevator and other required inspections",
+   "Planned servicing for buildings and plant",
+   "A checklist to prepare for severe weather"
+  ]
  },
  {
   "id": "B3",
   "slug": "support-services",
   "name": "Cleaning, transport and support services",
   "group": "Infrastructure and support",
-  "month": "Jan 2027",
-  "oneLine": "Turns bed cleans, patient moves, linen and meal requests into tracked tasks.",
+  "oneLine": "Turns bed cleans, patient moves and deliveries into tracked jobs.",
   "today": "A bed can be empty but not cleaned because cleaning was not told. Transport requests often go by phone and can be missed. Linen can run out on the night shift. Audits often sit in folders.",
   "todaySystem": "A task or helpdesk system handles some requests, but it is often not linked to bed state, so a discharge does not start a clean.",
   "withOspeli": "A discharge on the bed board creates a clean task automatically. Transport, linen and meal requests become tracked tasks for the team. Cleaning audits are done on a phone and scored.",
@@ -1772,15 +1868,28 @@
    "B5",
    "C3"
   ],
-  "notFor": "Does not set isolation or infection decisions or patient diets. Measures tasks and waits, never individual cleaners or transport assistants."
+  "notFor": "Does not set isolation or infection decisions or patient diets. Measures tasks and waits, never individual cleaners or transport assistants.",
+  "works": [
+   "A bed emptied on the bed board becomes a cleaning job",
+   "Wards ask for a patient move, item run or clean from lists",
+   "Transport assistants and cleaners see their next job and mark it done",
+   "The supervisor scores a cleaning audit, item by item",
+   "Linen is counted against a set level and top ups are requested"
+  ],
+  "planned": [
+   "Meal requests tracked as jobs, not only counts of meals",
+   "Linen deliveries as jobs for the transport team",
+   "Telling the ward when a job will be done",
+   "Actions with an owner after a failed cleaning audit",
+   "Logging security incidents"
+  ]
  },
  {
   "id": "B4",
   "slug": "supply-chain-stores",
   "name": "Supply chain and stores",
   "group": "Infrastructure and support",
-  "month": "Jan 2027",
-  "oneLine": "Shows what stock each area has, what is running out, and what's ordered.",
+  "oneLine": "Shows what stock each ward has, what is running out and what is on order.",
   "today": "Wards often find out an item is gone when the box is empty. Some areas hold extra while others run short. Requests often go on paper, and it is hard to see where an order is in the purchasing process.",
   "todaySystem": "An inventory or purchasing system holds central stock, but ward-level stock and the status of a request are often invisible to the people waiting.",
   "withOspeli": "Each area has fill-to levels and quick counts on a phone. Low stock raises a request; orders show each step from request to delivery. Stock-outs are logged with their cause.",
@@ -1905,15 +2014,27 @@
    "B3",
    "D1"
   ],
-  "notFor": "Not for medicines dispensing (see A6, Pharmacy operations) or choosing suppliers. Does not approve purchases; people do."
+  "notFor": "Not for medicines dispensing (see A6, Pharmacy operations) or choosing suppliers. Does not approve purchases; people do.",
+  "works": [
+   "Count what is on the ward shelf from a phone",
+   "Saving a count asks the store for anything under its set level",
+   "Stores staff send items out and the ward taps Received",
+   "Follow each order and see how many days each step takes",
+   "Record what ran out, why, and whether care was affected"
+  ],
+  "planned": [
+   "Scanning items in and out",
+   "Recording expired or damaged stock on the stores page",
+   "A list of stock that is hardly used",
+   "How quickly stock is used up and replaced"
+  ]
  },
  {
   "id": "B5",
   "slug": "patient-transport",
   "name": "Patient transport and transfers",
   "group": "Infrastructure and support",
-  "month": "Mar 2027",
-  "oneLine": "Books, tracks and closes every patient journey between sites, and the vehicles.",
+  "oneLine": "Books and tracks vehicle journeys between sites, with a daily check for each vehicle.",
   "today": "Transfers are often booked by phone and chased through the day. It is often unclear which vehicle is free or out of service. Patients can wait for an escort, and discharges slip to the next day.",
   "todaySystem": "A dispatch system handles emergency calls, but planned transfers between sites are often still booked by phone and not timed.",
   "withOspeli": "Transfer requests go into one queue with the vehicle, crew and escort they need. Vehicle status is live. Each journey's steps are timed, and vehicle faults raise work orders.",
@@ -2056,14 +2177,26 @@
    "B3",
    "E1"
   ],
-  "notFor": "Not emergency call triage or clinical escort decisions; clinicians set urgency and escort level. Does not score drivers."
+  "notFor": "Not emergency call triage or clinical escort decisions; clinicians set urgency and escort level. Does not score drivers.",
+  "works": [
+   "Wards book a journey by picking from lists, including escort and equipment",
+   "Shows journeys waiting and which vehicles are free or out of service",
+   "Drivers record arrival, departure and handover, each with its time",
+   "Each vehicle has a daily check, marked pass or fail by item",
+   "A person can report a failed vehicle check as a repair job"
+  ],
+  "planned": [
+   "Servicing plan with when each vehicle is due",
+   "Expected pickup time shown to the ward",
+   "Repair jobs raised without a person reporting the fault",
+   "A list of the crews on shift"
+  ]
  },
  {
   "id": "C1",
   "slug": "staffing-and-rostering",
   "name": "Staffing, rosters and credentials",
   "group": "People, quality and governance",
-  "month": "Feb 2027",
   "oneLine": "Shows staff on each shift against the workload, and credentials due to expire.",
   "today": "Rosters often live on paper or spreadsheets. Gaps surface at shift start, staff are moved by phone, and an expired licence or missing training is sometimes found only at inspection.",
   "todaySystem": "A rostering or staff records system holds shifts and contracts, but the shift-by-shift picture against workload, and credential expiry, often need manual checks.",
@@ -2209,7 +2342,6 @@
   "slug": "incidents-risk-actions",
   "name": "Incidents, risk and actions",
   "group": "People, quality and governance",
-  "month": "Feb 2027",
   "oneLine": "One place to report incidents, track risks and close every action.",
   "today": "Incidents often go on paper forms or email and can be lost. Risks often sit in a spreadsheet that is rarely updated. Actions from meetings, audits and incidents scatter across minutes, and the same problem can recur.",
   "todaySystem": "An incident system collects reports, but actions from meetings and audits often live elsewhere, so there is no single list of what is overdue.",
@@ -2361,7 +2493,6 @@
   "slug": "infection-prevention-operations",
   "name": "Infection prevention operations",
   "group": "People, quality and governance",
-  "month": "Feb 2027",
   "oneLine": "Runs hand hygiene audits, isolation rooms and outbreak logistics on one board.",
   "today": "Audits are often tallied by hand and reported late. It is often unclear which isolation rooms are free. In an outbreak, closed bays, cleaning and staff lists are often tracked on whiteboards and phone calls.",
   "todaySystem": "A surveillance system holds infection data, but isolation rooms, closures and cleaning are often coordinated outside it.",
@@ -2506,7 +2637,6 @@
   "slug": "governance-and-accreditation",
   "name": "Governance, policies and accreditation",
   "group": "People, quality and governance",
-  "month": "Feb 2027",
   "oneLine": "Shows policy review dates, audit cycles and the evidence linked to each standard.",
   "today": "Policies often sit in binders and shared drives, many past review. Audits often stop after one round. Committee actions live in minutes, and accreditation preparation is often a rush before each visit.",
   "todaySystem": "A document system stores the policies, but review dates, staff acknowledgement and the evidence for each standard are often tracked by hand.",
@@ -2640,7 +2770,6 @@
   "slug": "health-records",
   "name": "Health records and information",
   "group": "People, quality and governance",
-  "month": "Feb 2027",
   "oneLine": "Tracks where paper records are and how fast they arrive. Shows record-request trends; access auditing stays in your record system.",
   "today": "Paper charts can go missing before clinic. Duplicate patient numbers can split one history. Coding often runs weeks behind, and requests for records can wait in an inbox with no clock.",
   "todaySystem": "An electronic record holds the clinical notes, but paper charts, coding backlogs and release requests are often still tracked on separate lists.",
@@ -2793,7 +2922,6 @@
   "slug": "planning-and-capital-projects",
   "name": "Planning, business cases, capital projects",
   "group": "People, quality and governance",
-  "month": "Feb 2027",
   "oneLine": "Builds business cases from the site's own recorded data and tracks capital projects to benefits.",
   "today": "Business cases are often written from scratch with estimated figures. Approved projects can drift without a clear owner. Redesigned departments often open with no check that the expected benefits came.",
   "todaySystem": "A project tool tracks tasks and dates, but the baseline measures and the benefits after opening are often not linked to it.",
@@ -2930,7 +3058,6 @@
   "slug": "finance-budgets",
   "name": "Finance, costing and budgets",
   "group": "Finance and digital",
-  "month": "Feb 2027",
   "oneLine": "Shows each department its budget, spend and cost per case, with reasons.",
   "today": "Budget reports often arrive weeks after month end, in spreadsheets few managers read. Overspends surface late, and it is hard to link cost to the beds, theatre lists or staffing behind it.",
   "todaySystem": "A finance system holds the ledger, but budget holders often cannot see spend beside the activity that drove it.",
@@ -3068,7 +3195,6 @@
   "slug": "revenue-cycle",
   "name": "Revenue cycle (optional)",
   "group": "Finance and digital",
-  "month": "Feb 2027",
   "oneLine": "For sites that bill insurers, payers or patients: track every claim to payment.",
   "today": "Where care is billed, missing authorisations, uncaptured charges and rejected claims are often found weeks later. Staff chase paper, cash arrives late, and it is hard to see where claims get stuck.",
   "todaySystem": "A billing system submits the claims, but the steps before submission and the reasons for denials are often worked from separate lists.",
@@ -3200,7 +3326,6 @@
   "slug": "it-digital-cyber",
   "name": "IT, digital and cyber",
   "group": "Finance and digital",
-  "month": "Feb 2027",
   "oneLine": "Tracks system status, IT faults, access reviews and backup tests, with a downtime plan.",
   "today": "IT faults are often reported by phone and can be forgotten. It is often unclear which systems are down, which accounts should have been closed, or whether backups restore. Downtime can mean hunting for paper forms.",
   "todaySystem": "A service desk tool handles tickets, but clinical areas often cannot see system status, and downtime forms are kept separately.",
@@ -3352,8 +3477,7 @@
   "slug": "performance-reporting",
   "name": "Performance and external reporting",
   "group": "Finance and digital",
-  "month": "Feb 2027",
-  "oneLine": "Builds monthly performance packs and external reports from one set of definitions.",
+  "oneLine": "Shows a week or a month beside the one before, in a one-page report to print.",
   "today": "Departments often count differently, numbers are tallied by hand from registers, and external reports are rebuilt every month. Deadlines slip and it is hard to trace a figure to its source.",
   "todaySystem": "A reporting tool or data warehouse produces figures, but definitions often differ between reports and the source of a number is hard to trace.",
   "withOspeli": "Every KPI has one definition, owner and source, computed from the event log. Packs and external reports to regulators, funders, payers or owners are designed to assemble themselves, ready for named sign-off.",
@@ -3486,14 +3610,27 @@
    "D2",
    "D3"
   ],
-  "notFor": "Reports flows and services, never individual staff performance. No clinical quality judgements on individual patients."
+  "notFor": "Reports flows and services, never individual staff performance. No clinical quality judgements on individual patients.",
+  "works": [
+   "Shows eight measures for beds and repairs, by week or this month",
+   "Puts each figure beside the period before",
+   "Opens the definition and source of each figure",
+   "Prints the report or saves it as a file",
+   "An operations manager can mark the report checked"
+  ],
+  "planned": [
+   "Reports for regulators, funders, payers or owners",
+   "A calendar of report deadlines",
+   "Comments and actions beside each figure",
+   "Charts that show change over time",
+   "Lists of missing or late data by department"
+  ]
  },
  {
   "id": "E1",
   "slug": "emergency-preparedness",
   "name": "Emergency preparedness and continuity",
   "group": "System, community and resilience",
-  "month": "Mar 2027",
   "oneLine": "Shows whether plans, drills and backup checks are up to date before an emergency or outage.",
   "today": "Plans often sit in a binder that is opened only at inspection. Generator tests, water reserves and call-down lists can go unchecked, so gaps surface during the severe weather or outage itself.",
   "todaySystem": "Plans are stored on a shared drive or intranet, which may be out of reach in the outage they describe, and checks are often logged elsewhere.",
@@ -3651,8 +3788,7 @@
   "slug": "community-care",
   "name": "Primary and community care",
   "group": "System, community and resilience",
-  "month": "Mar 2027",
-  "oneLine": "Runs clinic sessions, home visits, follow-up registers and step-down placements in one place.",
+  "oneLine": "Runs the day's home visits stop by stop, and follows up the missed ones.",
   "today": "Follow-up lists often live in paper registers and home visits are planned on a whiteboard. Hospital wards often cannot see community capacity, so patients wait in hospital beds for a place.",
   "todaySystem": "A community record system holds visits and notes, but hospital wards often cannot see community places, and it may not work without signal.",
   "withOspeli": "Clinic sessions, visit rounds and follow-up lists share one log. Wards see community and step-down capacity, and placement waits are timed, designed to shorten delays leaving hospital.",
@@ -3776,15 +3912,28 @@
    "E3",
    "E4"
   ],
-  "notFor": "Does not judge clinical control, adjust treatment or decide who is clinically eligible for a place."
+  "notFor": "Does not judge clinical control, adjust treatment or decide who is clinically eligible for a place.",
+  "works": [
+   "Today's home visits are listed in order, with arrived and done buttons",
+   "A visit that could not happen is recorded with a reason",
+   "Missed visits wait in a list until a person picks a next step",
+   "A missed visit can be put on the next planned round",
+   "Shows how many planned visits and sessions went ahead"
+  ],
+  "planned": [
+   "Follow up lists by programme, with overdue patients first",
+   "Planning clinic sessions against rooms, staff and capacity",
+   "Free and occupied places in step down, home and long term care",
+   "Placement waits for patients leaving hospital",
+   "Clinic readiness checks for staff, equipment, medicines and services"
+  ]
  },
  {
   "id": "E3",
   "slug": "public-health-operations",
   "name": "Public health operations",
   "group": "System, community and resilience",
-  "month": "Mar 2027",
-  "oneLine": "Plans campaign logistics, vaccine and supply stock, cold chain and outreach staffing.",
+  "oneLine": "Records vaccine sessions, fridge temperatures and vaccine stock.",
   "today": "Campaign plans often live in spreadsheets, vaccine stock is counted by phone, fridge temperatures are written on paper, and outreach sessions can be cancelled when staff, transport or stock do not arrive.",
   "todaySystem": "An immunisation or stock system records doses, but session logistics, transport and cold chain alarms are often handled outside it.",
   "withOspeli": "Campaigns, sessions, stock and cold chain share one log. Teams see what each site holds, which sessions lack staff or transport, and temperature excursions as they happen.",
@@ -3907,15 +4056,28 @@
    "E2",
    "D4"
   ],
-  "notFor": "No case tracking, contact tracing, or clinical or surveillance decisions about individuals; logistics, stock and staffing only."
+  "notFor": "No case tracking, contact tracing, or clinical or surveillance decisions about individuals; logistics, stock and staffing only.",
+  "works": [
+   "Records whether each vaccine session was held, and why if not",
+   "Counts vials opened and doses given for the whole session",
+   "Fridge and cold box temperatures are typed in and checked against range",
+   "Lists when each fridge was too warm or cold, and how long",
+   "Shows usable vaccine at the clinic against a set level"
+  ],
+  "planned": [
+   "Planning campaigns, with teams, transport and stock for each session",
+   "Vaccine expiry dates and days of supply left by site",
+   "Suggesting and tracking vaccine moves between sites",
+   "Automatic fridge readings and alarms",
+   "Repair jobs raised for a faulty fridge"
+  ]
  },
  {
   "id": "E4",
   "slug": "patient-experience",
   "name": "Patient experience and feedback",
   "group": "System, community and resilience",
-  "month": "Dec 2026",
-  "oneLine": "Logs complaints and feedback, tracks responses, and turns themes into actions.",
+  "oneLine": "Logs complaints, compliments and feedback, and tracks each reply.",
   "today": "Complaints arrive by letter, email, phone and in person, and some can be lost. Responses often run late, the same themes repeat, and it is hard to show what changed.",
   "todaySystem": "A complaints system logs each case, but themes and the actions that follow are often not linked to the services involved.",
   "withOspeli": "Every complaint and comment gets one record, an owner and response timers. Themes link to the services and processes involved, and actions are tracked until done.",
@@ -4035,18 +4197,29 @@
    "D4",
    "E2"
   ],
-  "notFor": "Does not score or rank named staff from complaints, or judge clinical care; clinical concerns go to clinical review."
+  "notFor": "Does not score or rank named staff from complaints, or judge clinical care; clinical concerns go to clinical review.",
+  "works": [
+   "Log a complaint, concern or compliment in a few taps",
+   "Hand a patient the phone for a quick card with five faces",
+   "See open complaints with the late ones first",
+   "Each complaint shows its owner, due dates and what has been done",
+   "See what people raise, by subject and by service"
+  ],
+  "planned": [
+   "Charts showing how each subject changes over the months",
+   "A flag when one subject comes up more than usual",
+   "Linking a subject to the process map behind it"
+  ]
  },
  {
   "id": "X1",
   "slug": "process-mapping",
   "name": "Process mapping",
   "group": "Across every area",
-  "month": "Nov 2026",
-  "oneLine": "Maps how work really flows, step by step and role by role.",
+  "oneLine": "Follow one visit with a phone and see where the time goes, step by step.",
   "today": "Process maps are often sticky notes from a workshop, with estimated times. It is hard to know which wait is biggest, and changes are often tried on the ward without testing first.",
   "todaySystem": "Maps are drawn in a diagram tool, but they hold no times, so they cannot show where the delay is or test a change.",
-  "withOspeli": "Teams map steps by role with waiting and hands-on time, see where time goes, and test a change on a proposed version first. Phone walk mode is coming, so times are measured.",
+  "withOspeli": "Teams map steps by role with waiting and hands-on time, see where time goes, and test a change on a proposed version first. A timed walk on a phone gives measured times.",
   "people": [
    {
     "role": "Improvement lead",
@@ -4054,7 +4227,7 @@
    },
    {
     "role": "Charge nurse",
-    "does": "Walks a process on a phone, tapping each step as it happens (coming)."
+    "does": "Walks a process on a phone, tapping each step as it happens."
    },
    {
     "role": "Operations manager",
@@ -4083,7 +4256,7 @@
     "shows": "Where to look and why, with a try button that changes only the proposed map."
    },
    {
-    "name": "Walk mode (phone, coming)",
+    "name": "Walk mode (phone)",
     "shows": "Tap each step as it happens; times are recorded, not estimated."
    }
   ],
@@ -4092,7 +4265,7 @@
    "Steps that only pass on information, to target calls and forms",
    "Steps that can run alongside the one before",
    "Today and proposed versions, to compare a change before trying it",
-   "Walk-mode step start and end times (coming), to measure, not guess"
+   "Walk-mode step start and end times, to measure, not guess"
   ],
   "kpis": [
    {
@@ -4149,14 +4322,24 @@
    "C2",
    "E4"
   ],
-  "notFor": "Times steps by role, never named people; does not change any ward process itself."
+  "notFor": "Does not time or name a person: a step has a role. Does not change how a ward works by itself.",
+  "works": [
+   "Follow one visit and tap as each step starts and ends",
+   "See the steps in order or by role, with the waits between them",
+   "The longest wait is marked so you know where to look",
+   "Try a change on a proposed copy while today's map stays the same",
+   "Walk again and compare times before and after a change"
+  ],
+  "planned": [
+   "Walks from several phones joining by themselves, without moving a file",
+   "Suggested changes to try on a map made by walking"
+  ]
  },
  {
   "id": "X2",
   "slug": "playbooks",
   "name": "Playbooks",
   "group": "Across every area",
-  "month": "Jan 2027",
   "oneLine": "Ready-made routines turn the day's events into the reports operations teams produce.",
   "today": "The same flow report, delay summary or business case is often rebuilt from scratch each week, in a different spreadsheet, so results are hard to compare week to week.",
   "todaySystem": "A reporting tool produces standard charts, but the analysis and write-up around them are often redone by hand each time.",
