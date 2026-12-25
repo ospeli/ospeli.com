@@ -1,7 +1,6 @@
 /* Ospeli public site: one stylesheet for the home page, Modules, every module page, Data and privacy,
    and the two pages that moved. Brand kit v3.1 (rising arms). Always light. Smallest text 15 px.
    The app (app/) and the previews (demo/) keep their own styles. */
-@import url("fonts/nunito.css");
 :root {
   color-scheme: only light;
   --sand: #F6F1E7; --navy: #0B2F4E; --sea: #0A9396; --mango: #EE9B00; --coral: #E0583E; --seafoam: #94D2BD;

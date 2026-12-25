@@ -139,6 +139,7 @@ def page(title, desc, path, up, body, cls=""):
 <meta name="theme-color" content="#F6F1E7">
 <link rel="icon" href="{up}favicon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="{up}favicon.ico">
+<link rel="stylesheet" href="{up}fonts/nunito.css">
 <link rel="stylesheet" href="{up}site.css">
 </head>
 <body>
