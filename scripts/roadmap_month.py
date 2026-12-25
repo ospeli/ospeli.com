@@ -1,34 +1,33 @@
-"""ospeli/ospeli#481 item 12, #500 item 2: the roadmap's first dated entry is this month.
+"""Months on the public pages (ospeli/ospeli#481 item 12, #500 item 2, and the 25 Dec 2026 rebuild).
 
-The entry marked "now" ("In the app now") carries no month, so the check reads the first entry
-that names a month and year, which is the one that says what is in the app in a first version.
-A month that ended more than 7 days ago is a problem (the week's grace lets a new month start
-without turning main red at midnight).
+The dated roadmap is gone: nothing that is not built has a month. What is left to check, on the home
+page, Data and privacy and every page of the Modules list:
+- a month and year that ended more than 7 days ago is out of date (the week's grace lets a new month
+  start without turning main red at midnight);
+- a sentence about a pilot never names a month or a year (no date is set for one);
+- the Modules pages name no month at all, because a month there reads as a delivery date.
 """
 import datetime as _dt
 import re
 
 MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august",
           "september", "october", "november", "december"]
+_NAMES = "|".join(f"{m}|{m[:3]}" for m in MONTHS)
+MONTH_YEAR = re.compile(r"\b(" + _NAMES + r")\.?\s+(20\d\d)\b", re.I)
 
 
-def first_dated(html):
-    """The first roadmap entry label that names a month and a year, as (month name, year), or None."""
-    for wk in re.findall(r'<li><span class="wk">([^<]*)</span>', html):
-        m = re.search(r"\b(" + "|".join(MONTHS) + r")\b\D*(\d{4})", wk.lower())
-        if m:
-            return m.group(1), int(m.group(2))
-    return None
-
-
-def month_problems(html, today=None):
+def month_problems(where, text, today=None):
+    """Problems in the visible text of one public page."""
     today = today or _dt.date.today()
-    got = first_dated(html)
-    if not got:
-        return ["overview.html: the roadmap has no entry that names a month and a year (#500)"]
-    name, y = got
-    mo = MONTHS.index(name) + 1
-    ends = _dt.date(y + (mo == 12), mo % 12 + 1, 1)
-    if today > ends + _dt.timedelta(days=7):
-        return [f"overview.html: the roadmap's first dated entry says {name.title()} {y}; that month has ended (#481, #500)"]
-    return []
+    out = []
+    for m in MONTH_YEAR.finditer(text):
+        mo, y = [x[:3] for x in MONTHS].index(m.group(1).lower()[:3]) + 1, int(m.group(2))
+        ends = _dt.date(y + (mo == 12), mo % 12 + 1, 1)
+        if today > ends + _dt.timedelta(days=7):
+            out.append(f"{where}: says {m.group(0)}; that month has ended (#481, #500)")
+        if where.startswith("areas/"):
+            out.append(f"{where}: says {m.group(0)}; a module that is not built has no month")
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if re.search(r"\bpilots?\b", sentence, re.I) and (MONTH_YEAR.search(sentence) or re.search(r"\b20\d\d\b", sentence)):
+            out.append(f"{where}: gives a pilot a date; none is set: \"{sentence.strip()[:100]}\"")
+    return out

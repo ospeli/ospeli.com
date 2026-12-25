@@ -136,19 +136,27 @@ else:
         errors.append(f"index.html: JSON-LD does not parse ({e})")
 import json  # top level, so the rules below never depend on the JSON-LD branch above
 
-# Website v2 (founder, 24 and 25 Nov 2026; ospeli/ospeli docs/design/website-v2.md): the homepage is
-# one slide. The module rows, roadmap, pilot and governance moved whole, links unchanged, to
-# overview.html beside it, so the front-page rules below (#31, #45, #88, #100, #118) follow that
-# content there. The JSON-LD stays on index.html (above).
-OVERVIEW = ROOT / "overview.html"
-if not OVERVIEW.exists():
-    errors.append("overview.html: missing; it holds the Built rows, roadmap and governance that the front-page rules check")
-home = OVERVIEW.read_text(encoding="utf-8") if OVERVIEW.exists() else ""
+# Four places (founder, 25 Dec 2026, from 30 independent reviews): home (index.html), Modules
+# (areas/, the only list; made by scripts/build_areas.py), Data and privacy (privacy/) and the app.
+# overview.html and demo/index.html are redirects. The rules that read the overview's module rows,
+# roadmap and governance (#31, #45, #88, #100, #118, #315, #500) read the pages that say it now.
+MODULES = ROOT / "areas" / "index.html"
+PRIVACY = ROOT / "privacy" / "index.html"
+for _p in (MODULES, PRIVACY):
+    if not _p.exists():
+        errors.append(f"{_p.relative_to(ROOT).as_posix()}: missing; the public pages' rules check it")
+home = MODULES.read_text(encoding="utf-8") if MODULES.exists() else ""
+for _p, _to in ((ROOT / "overview.html", ("./", "areas/", "privacy/")), (ROOT / "demo" / "index.html", ("../areas/",))):
+    _t = _p.read_text(encoding="utf-8") if _p.exists() else ""
+    if 'name="robots" content="noindex"' not in _t or 'http-equiv="refresh"' not in _t or 'rel="canonical"' not in _t or any(f'<a href="{x}"' not in _t for x in _to):
+        errors.append(f"{_p.relative_to(ROOT).as_posix()}: an old address must stay as a redirect with noindex, a canonical and a link a person can press")
 
-# Honest claims (issue #31): features not built yet (FHIR, HL7, CSV export, sync between devices)
-# may only appear on the front page and in the agent files in a sentence that says they are
-# planned, designed for or in development. Agents quote these lines back as facts.
+# Honest claims (issue #31): features not built yet (FHIR, HL7, sync between devices) may only
+# appear on the public pages and in the agent files in a sentence that says they are planned,
+# designed for or in development. Agents quote these lines back as facts. The app saves a CSV file
+# from some pages today; a sentence may say that and no more about CSV.
 PLANNED_TERMS = re.compile(r"\b(FHIR|HL7|CSV|sync|syncs|synced|syncing)\b", re.I)
+CSV_TODAY = re.compile(r"\bsaves? a (?:spreadsheet file \(CSV\)|CSV file)", re.I)
 PLANNED_MARKERS = re.compile(r"planned|designed to|designed so|in development|not built|coming next", re.I)
 def visible_text(html):
     html = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.S | re.I)
@@ -171,86 +179,74 @@ for name in ("agents.md", "llms.txt"):
         if tok not in _cmds:
             errors.append(f"{name}: names a command that does not exist: {tok}")
 
-for name in ("index.html", "overview.html", "llms.txt", "agents.md"):
+for name in ("index.html", "areas/index.html", "privacy/index.html", "llms.txt", "agents.md"):
     f = ROOT / name
     if not f.exists():
         continue
     text = f.read_text(encoding="utf-8")
     text = visible_text(text) if name.endswith(".html") else re.sub(r"\s+", " ", text)
     for sentence in re.split(r"(?<=[.!?])\s+", text):
-        if PLANNED_TERMS.search(sentence) and not PLANNED_MARKERS.search(sentence):
+        if PLANNED_TERMS.search(CSV_TODAY.sub("", sentence)) and not PLANNED_MARKERS.search(sentence):
             errors.append(f"{name}: unbuilt feature stated as fact (say planned / designed to / in development): {sentence.strip()[:120]}")
 
-# Issue #88: on the front page a row tagged "Built" must open the built module in the app
-# (a link into app/), never a stand-alone preview under demo/. And the old preview's
-# "reasons for declines" is not a feature of the built bed board, so no public page may list it.
-for _row in re.findall(r'<div class="mod[^"]*">\s*<span class="st built">Built</span>.*?</div>', home, re.S):
-    _name = re.search(r"<h3>(.*?)</h3>", _row, re.S)
-    _hrefs = re.findall(r'<a\b[^>]*href="([^"]+)"', _row)
-    if not _hrefs or any(not h.startswith("app/") for h in _hrefs):
-        errors.append(f"overview.html: the Built row \"{_name.group(1) if _name else '?'}\" must link into app/ (found {_hrefs}); a preview is not the built module")
-# Issue #100: the roadmap's "now" entry says the same as the Built rows. It names every Built
-# module, opens each in the app, and never links a built module to its retired preview
-# (every link in the entry opens the app).
-_built_names = [re.sub(r"\s+", " ", n).strip() for n in re.findall(r'<div class="mod[^"]*">\s*<span class="st built">Built</span>\s*<h3>(.*?)</h3>', home, re.S)]
-_now = re.search(r'<li><span class="wk">[^<]*\bnow</span>.*?</li>', home, re.S | re.I)
-if not _now:
-    errors.append("overview.html: the roadmap has no entry marked \"now\"")
-else:
-    _now_html = _now.group(0)
-    _now_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _now_html)).lower()
-    _now_hrefs = re.findall(r'<a\b[^>]*href="([^"]+)"', _now_html)
-    for _n in _built_names:
-        if _n.lower() not in _now_text:
-            errors.append(f"overview.html: the roadmap's \"now\" entry does not name the Built module \"{_n}\"")
-    _built_hrefs = re.findall(r'<div class="mod[^"]*">\s*<span class="st built">Built</span>.*?<a\b[^>]*href="([^"]+)"', home, re.S)
-    for _h in _built_hrefs:
-        if _h not in _now_hrefs:
-            errors.append(f"overview.html: the roadmap's \"now\" entry must link to {_h}, as its Built row does")
-    for _h in _now_hrefs:
-        if not _h.startswith("app/"):
-            errors.append(f"overview.html: the roadmap's \"now\" entry links to {_h}; a built module opens in app/, never in a preview under demo/")
-    if re.search(r"live previews? of", _now_text):
-        errors.append("overview.html: the roadmap's \"now\" entry calls built modules \"live previews\"")
-# ospeli/ospeli#481 item 12, #500 item 2: the roadmap's first dated entry is this month. The "now"
-# entry has no month, so the check reads the first entry that names one (scripts/roadmap_month.py).
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import roadmap_month as _rm
-errors.extend(_rm.month_problems(home))
-# Issue #118: the public words follow the build. Every operational module the app loads (a `load`
-# with a `week` or its own `commands` in modules/registry.js) has a Built row on the front page
-# that opens it in the app, is never also tagged Preview there or called "planned" in the
-# roadmap, and is named in llms.txt and agents.md. Every command namespace in commands.json
-# belongs to a Built area page (scripts/build_areas.py COMMAND_PREFIXES) or to the shared core.
+# Issue #88: a module shown as in the app (or as an early version in the app) must open the module in
+# the app from its one filled button, never a stand-alone preview under demo/; a preview says it is
+# not built. Issue #118: the public words follow the build. Every operational module the app loads
+# (a `load` with a `week` or its own `commands` in modules/registry.js) has a page on the Modules
+# list, outside the Preview group, that opens it, and is named in llms.txt and agents.md. Every
+# command namespace in commands.json belongs to a module page or to the shared core.
 _reg = (ROOT / "app" / "modules" / "registry.js").read_text(encoding="utf-8")
 _core_ns = ("ospeli_agents_", "ospeli_kpi_", "ospeli_proposals_", "ospeli_setup_", "ospeli_handover_")  # handover: Now's shift handover, a core screen (#342)
 _mods = [(m.group(1), m.group(2)) for m in re.finditer(r"\{ id: '([a-z-]+)', name: '([^']+)'[^\n]*?(?:week:|commands:)[^\n]*?load:", _reg)]
-# A row in the app is tagged Built or, without a verdict yet, In review (issue #315).
-_built_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st built">(?:Built|In review)</span>.*?</div>', home, re.S)
-_preview_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st live">Preview</span>.*?</div>', home, re.S)
-_road_planned = " ".join(re.findall(r'<li><span class="wk">(?![^<]*\bnow)[^<]*</span>.*?</li>', home, re.S)).lower()
+_opens = {}  # app route -> the word its page is listed under
+for _word, _group in re.findall(r'<section class="group[^"]*"[^>]*data-status="([^"]+)".*?>(.*?)</section>', home, re.S):
+    for _slug in re.findall(r'<li><a href="([a-z0-9-]+)/">', _group):
+        _t = (ROOT / "areas" / _slug / "index.html").read_text(encoding="utf-8") if (ROOT / "areas" / _slug / "index.html").exists() else ""
+        _btn = re.findall(r'<a class="btn" href="([^"]+)"', _t)
+        if len(_btn) != 1:
+            errors.append(f"areas/{_slug}/: has {len(_btn)} filled buttons; one page, one button")
+            continue
+        if _word == "Preview":
+            if not _btn[0].startswith("../../demo/") or "Not built yet." not in _t:
+                errors.append(f"areas/{_slug}/: a preview opens its picture under demo/ and says \"Not built yet.\" (found {_btn[0]}) (issue #88)")
+        elif not _btn[0].startswith("../../app/#/"):
+            errors.append(f"areas/{_slug}/: listed as \"{_word}\" but its button opens {_btn[0]}; a preview is not the built module (issue #88)")
+        else:
+            _opens[_btn[0].split("#/", 1)[1]] = _word
+        for _d in re.findall(r'<a [^>]*href="\.\./\.\./demo/[^"]*"[^>]*>([^<]*)</a>', _t):
+            if _word != "Preview" and "not built yet" not in _d:
+                errors.append(f"areas/{_slug}/: links a preview without saying it is not built yet: \"{_d}\" (issue #88)")
 _agent_files = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("llms.txt", "agents.md") if (ROOT / n).exists()}
 for _id, _nm in _mods:
-    _href = f"app/#/{_id}"
-    if not any(f'href="{_href}"' in r for r in _built_rows):
-        errors.append(f"overview.html: the app has the module \"{_nm}\" ({_href}) but the front page has no Built or In review row opening it (issue #118, #315)")
-    for r in _preview_rows:
-        if f'href="{_href}"' in r or f"<h3>{_nm}</h3>" in r:
-            errors.append(f"overview.html: \"{_nm}\" is in the app but tagged Preview on the front page (issue #118)")
+    if _id not in _opens:
+        errors.append(f"areas/: the app has the module \"{_nm}\" (app/#/{_id}) but no page on the Modules list opens it (issue #118, #315)")
     for _n, _txt in _agent_files.items():
         if f"app/#/{_id}" not in _txt:
-            errors.append(f"{_n}: does not name the built module \"{_nm}\" with its app link {_href} (issue #118)")
-for _w in ("cleaning and patient transport", "stores,", "patient feedback", "walk a patient journey"):
-    if _w in _road_planned:
-        errors.append(f"overview.html: the roadmap calls \"{_w.strip(',')}\" planned for a later month, but it is in the app (issue #118)")
+            errors.append(f"{_n}: does not name the built module \"{_nm}\" with its app link app/#/{_id} (issue #118)")
+# What comes next never calls a module planned that is already in the app (issue #118).
+_next = re.search(r'<section[^>]*id="next".*?</section>', home, re.S)
+if not _next:
+    errors.append("areas/index.html: no \"What comes next\" section (id=\"next\"); old roadmap links land there")
+else:
+    for _id, _nm in _mods:
+        if _nm.lower() in visible_text(_next.group(0)).lower():
+            errors.append(f"areas/index.html: \"What comes next\" names \"{_nm}\", which is in the app (issue #118)")
+# ospeli/ospeli#481 item 12, #500 item 2, and no months for things not built (scripts/roadmap_month.py).
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import roadmap_month as _rm
+for _p in [ROOT / "index.html", PRIVACY] + sorted((ROOT / "areas").rglob("*.html")):
+    if _p.exists():
+        # A measure's cited source keeps its own date (a published standard's month), so the table is left out.
+        _t = re.sub(r'<table class="kt">.*?</table>', " ", _p.read_text(encoding="utf-8"), flags=re.S)
+        errors.extend(_rm.month_problems(_p.relative_to(ROOT).as_posix(), visible_text(_t)))
 _ba = (ROOT.parent / "scripts" / "build_areas.py").read_text(encoding="utf-8")
 _pref = re.findall(r'"(ospeli_[a-z]+_)"', _ba.split("COMMAND_PREFIXES", 1)[1].split("}", 1)[0])
 for _c in sorted(c for c in _cmds if c.startswith("ospeli_")):
     if not _c.startswith(tuple(_pref) + _core_ns):
-        errors.append(f"commands.json: {_c} belongs to no Built area page; add its prefix to COMMAND_PREFIXES in scripts/build_areas.py (issue #118)")
+        errors.append(f"commands.json: {_c} belongs to no module in the app; add its prefix to COMMAND_PREFIXES in scripts/build_areas.py (issue #118)")
         break
-if re.search(r"allocation with reasons for declines", visible_text(home), re.I):
-    errors.append("overview.html: \"allocation with reasons for declines\" describes the old preview, not the built bed board")
+if any(re.search(r"allocation with reasons for declines", visible_text(_p.read_text(encoding="utf-8")), re.I) for _p in [ROOT / "index.html"] + list((ROOT / "areas").rglob("*.html"))):
+    errors.append("public pages: \"allocation with reasons for declines\" describes the old preview, not the built bed board")
 
 # Honest public claims (issue #43): no coverage, compliance or outcome claims on public pages.
 # - "covers 28 areas": most areas are previews, so a count of areas "covered" is not true.
@@ -543,9 +539,8 @@ if areas_file.exists():
                 errors.append(f"areas.json {a['id']}: connects to unknown area {c}")
 
 # Issue #45: no public page or the area spec may name an assistant command that does not exist.
-# Area pages of Built areas list their commands from commands.json (scripts/build_areas.py);
-# the other area pages say commands are defined when the area is built. areas.json holds none.
-for f in sorted((ROOT / "areas").rglob("*.html")) + [ROOT / "areas" / "areas.json", ROOT / "index.html", ROOT / "overview.html"]:
+# The module pages list no commands (they are for staff); agents.md and commands.json do.
+for f in sorted((ROOT / "areas").rglob("*.html")) + [ROOT / "areas" / "areas.json", ROOT / "index.html", PRIVACY]:
     if not f.exists():
         continue
     for tok in sorted(set(re.findall(r"\bospeli_[a-z_]+\b", f.read_text(encoding="utf-8")))):

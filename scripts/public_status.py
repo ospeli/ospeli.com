@@ -1,8 +1,9 @@
 """One status per area on every public page (ospeli/ospeli#315).
 
 The source is scripts/build_areas.py: BUILT (in the app today) and IN_REVIEW (in the app, no "built"
-verdict yet; docs/MODULE-STATUS.md in the planning repo is where verdicts are recorded). This file
-checks that overview.html, index.html, llms.txt, agents.md and the generated area pages say the same,
+verdict yet; docs/MODULE-STATUS.md in the planning repo is where verdicts are recorded), shown to
+people as "In the app" and "Early version"; everything else is a "Preview". This file checks that the
+Modules list, every module page, index.html, llms.txt and agents.md say the same,
 and, when the planning repo sits beside this one, that BUILT and IN_REVIEW agree with MODULE-STATUS.
 Called by scripts/check.py; run alone with:  python3 scripts/public_status.py
 """
@@ -45,18 +46,18 @@ def names_in(text):
 
 
 def sentence_problems(where, text):
-    """A sentence 'In the app today: <built> ... first versions of <in review> in review' names each
+    """A sentence 'In the app today: <built> ... early versions of <in review>, still being checked' names each
     module once, under its true status."""
     out = []
-    m = re.search(r"In the app today[^:]*:(.*?)(?:with|and) first versions of (.*?) in review", text, re.S)
+    m = re.search(r"In the app today[^:]*:(.*?)(?:with|and) early versions of (.*?),? still being checked", text, re.S)
     if not m:
-        return [f"{where}: no sentence of the form \"In the app today: ... first versions of ... in review\" (#315)"]
+        return [f"{where}: no sentence of the form \"In the app today: ... early versions of ... still being checked\" (#315)"]
     built, review = names_in(m.group(1)), names_in(m.group(2))
     want_built = set(ba.BUILT) - set(ba.IN_REVIEW)
     if review != set(ba.IN_REVIEW):
-        out.append(f"{where}: names {sorted(review)} as in review; build_areas.py IN_REVIEW is {sorted(ba.IN_REVIEW)} (#315)")
+        out.append(f"{where}: names {sorted(review)} as early versions; build_areas.py IN_REVIEW is {sorted(ba.IN_REVIEW)} (#315)")
     if built != want_built:
-        out.append(f"{where}: names {sorted(built)} as in the app and not in review; build_areas.py says {sorted(want_built)} (#315)")
+        out.append(f"{where}: names {sorted(built)} as in the app and not an early version; build_areas.py says {sorted(want_built)} (#315)")
     return out
 
 
@@ -76,18 +77,18 @@ def problems():
             out.append(f"scripts/public_status.py: {i} is in BUILT but has no NAMES entry (#315)")
     # 2. Every link into the app on a public page belongs to an area in BUILT.
     routes = {r: i for i, r in ba.APP_ROUTE.items()}
-    for f in ("overview.html", "index.html", "llms.txt", "agents.md"):
+    for f in ("index.html", "privacy/index.html", "llms.txt", "agents.md"):
         src = (WEB / f).read_text(encoding="utf-8")
         for r in sorted(set(re.findall(r"app/#/([a-z-]+)", src))):
             if r in ("today", "me", "more", "settings", "journey", "kpis", "now"):
                 continue
             if r not in routes or routes[r] not in built:
                 out.append(f"{f}: links app/#/{r}, which is not an area in BUILT (#315)")
-    # 3. In-review area pages open the app, as the others in the app do.
-    for i in review:
+    # 3. Every module in the app, early versions too, opens in the app from its page.
+    for i in built:
         live = ba.LIVE.get(i)
         if not live or live[1] != f"../../app/#/{route_of(i)}":
-            out.append(f"build_areas.py LIVE: {i} is in review but its button opens {live and live[1]}, not ../../app/#/{route_of(i)} (#315)")
+            out.append(f"build_areas.py LIVE: {i} is in the app but its button opens {live and live[1]}, not ../../app/#/{route_of(i)} (#315)")
     # 4. Generated area pages carry the status word build_areas.py gives (run build_areas.py if not).
     import json
     for a in json.loads(ba.DATA.read_text(encoding="utf-8")):
@@ -96,49 +97,27 @@ def problems():
             tag = re.search(r'<span class="st[^"]*">([^<]+)</span>\s*<h1>', page.read_text(encoding="utf-8"))
             if not tag or tag.group(1) != ba.status_word(a):
                 out.append(f"areas/{a['slug']}/: says {tag and tag.group(1)}; build_areas.py says {ba.status_word(a)}; run python3 scripts/build_areas.py (#315)")
-    # 5. overview.html: each module card and phone row in the app carries its area's status word.
-    ov = (WEB / "overview.html").read_text(encoding="utf-8")
-    for m in re.finditer(r'<div class="mod[^"]*"><span class="st[^"]*">([^<]+)</span><h3>([^<]+)</h3>.*?<a href="([^"]+)"', ov):
-        word, name, href = m.groups()
-        r = re.match(r"app/#/([a-z-]+)$", href)
-        if r and r.group(1) in routes:
-            want = "In review" if routes[r.group(1)] in review else "Built"
-            if word != want:
-                out.append(f"overview.html: the \"{name}\" card is tagged {word}; build_areas.py says {want} (#315)")
-        elif word in ("Built", "In review"):
-            out.append(f"overview.html: the \"{name}\" card is tagged {word} but does not open the app (#315)")
-        if word == "Preview":
-            hit = names_in(m.group(0)) & built
-            if hit:
-                out.append(f"overview.html: the \"{name}\" preview card names {sorted(hit)}, which are in the app (#315)")
-    pv = ov.split('<nav class="pv-list"', 1)[1].split("</nav>", 1)[0]
-    for cls, r in re.findall(r'<a (?:class="([a-z]+)" )?href="app/#/([a-z-]+)"', pv):
-        want = "r" if routes.get(r) in review else "b"
-        if cls != want:
-            out.append(f"overview.html phone list: app/#/{r} has class \"{cls}\"; want \"{want}\" ({'In review' if want == 'r' else 'Built'}) (#315)")
-    if not re.search(r'\.pv-list a\.r::after\s*\{\s*content:\s*"In review"', ov):
-        out.append('overview.html: no ".pv-list a.r::after { content: "In review" }" tag for in-review phone rows (#315)')
+    # 5. The Modules list: three groups, and every module in the one that is its status.
+    idx = (ba.OUT / "index.html").read_text(encoding="utf-8")
+    listed = {}
+    for word, group in re.findall(r'<section class="group[^"]*"[^>]*data-status="([^"]+)".*?>(.*?)</section>', idx, re.S):
+        if word not in ba.STATUS:
+            out.append(f"areas/index.html: a group has the status \"{word}\"; the three words are {list(ba.STATUS)} (#315)")
+        for slug in re.findall(r'<li><a href="([a-z0-9-]+)/">', group):
+            listed.setdefault(slug, []).append(word)
+    for a in json.loads(ba.DATA.read_text(encoding="utf-8")):
+        if listed.get(a["slug"]) != [ba.status_word(a)]:
+            out.append(f"areas/index.html: {a['id']} is listed as {listed.get(a['slug'])}; build_areas.py says {ba.status_word(a)}, once (#315)")
     # 6. Sentences that list the modules, and the counts in words.
-    lead = re.search(r'<p class="lead lead-long">(.*?)</p>', ov, re.S)
-    out += sentence_problems("overview.html hero", lead.group(1) if lead else "")
-    para = re.search(r'<p>(In the app today, in first versions.*?|In the app today:.*?)</p>', ov.split('id="modules"', 1)[-1], re.S)
-    out += sentence_problems("overview.html modules paragraph", para.group(1) if para else "")
     desc = re.search(r'"description":"(Open-core[^"]*)"', (WEB / "index.html").read_text(encoding="utf-8"))
     out += sentence_problems("index.html description", desc.group(1) if desc else "")
     for f in ("llms.txt", "agents.md"):
         out += sentence_problems(f, (WEB / f).read_text(encoding="utf-8").split("\n\n", 2)[1] if f == "llms.txt" else (WEB / f).read_text(encoding="utf-8"))
-    idx = (ba.OUT / "index.html").read_text(encoding="utf-8")
-    m = re.search(r'<p class="lead">(In the app today.*?)</p>', idx, re.S)
-    out += sentence_problems("areas/index.html lead", m.group(1) if m else "")
-    count = f"In the app: {NUM[len(built)]} modules, {NUM[len(review)]} of them in review"
-    now = re.search(r'<span class="wk">[^<]*now</span><span class="short">([^<]*)</span>', ov)
-    if not now or now.group(1) != count:
-        out.append(f"overview.html roadmap: the \"now\" line says \"{now and now.group(1)}\"; want \"{count}\" (#315)")
-    want = f"Modules in the app ({NUM[len(review)]} of them in review)"
+    want = f"Modules in the app ({NUM[len(review)]} of them early versions)"
     if want not in (WEB / "llms.txt").read_text(encoding="utf-8"):
         out.append(f"llms.txt: the app link must say \"{want}\" (#315)")
     # 7. The planning repo's MODULE-STATUS.md, when it sits beside this repo: a "built" verdict is
-    #    Built, not In review; a module still building is never Built.
+    #    in the app, not an early version; a module still building is never more than an early version.
     if MODULE_STATUS.exists():
         for row in MODULE_STATUS.read_text(encoding="utf-8").splitlines():
             m = re.match(r"\| ([A-EX]\d{1,2}) [^|]*\| ([^|]*)\|", row)
@@ -151,7 +130,7 @@ def problems():
             elif state.startswith("in the app"):
                 pass  # A3, B1, X1: in the app before the crew, counted as built by the founder (15 Nov)
             elif i not in review:
-                out.append(f"MODULE-STATUS.md has no built verdict for {i} (\"{state[:50]}\"); it must be in IN_REVIEW, never Built (#315)")
+                out.append(f"MODULE-STATUS.md has no built verdict for {i} (\"{state[:50]}\"); it must be in IN_REVIEW, an early version (#315)")
     return out
 
 
