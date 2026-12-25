@@ -11,7 +11,7 @@ import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES, ROLE_GROUPS } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
-import { firstExample, FIRST_OPEN, FIRST_FILES, firstWalksFile, plainOpen } from './modules/first-open.js';
+import { firstExample, linkOpen, linkWants, FIRST_OPEN, FIRST_FILES, firstWalksFile, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 import { practiceList, addPracticePatients } from './modules/practice.js';
 import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
@@ -862,18 +862,25 @@ async function boot() {
   // If an earlier setup was interrupted, start it again so the site is never half loaded.
   const unfinished = await setupUnfinished(core);
   const firstRunDone = await core.getMeta('firstRunDone');
-  const emptyStore = !firstRunDone && (await core.listEntities('site')).length === 0;
+  // 25 Dec 2026, 30 reviews: arrived from a public page whose link needs the other example, on a phone
+  // that holds an example and nothing a person entered: that example is loaded in its place, as new.
+  const made = await core.getMeta('generator', null);
+  const swap = !unfinished && !!linkWants(window, made ? made.example || 'hospital' : null)
+    && !(await core.getMeta('own-site', null)) && !(await (await import('./modules/welcome.js')).heldOnPhone({ core }));
+  if (swap) await core.reset();
+  const emptyStore = swap || (!firstRunDone && (await core.listEntities('site')).length === 0);
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
-  const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
+  const marker = adapter.kind === 'indexeddb' && emptyStore && !swap && !unfinished ? await readMarker() : null;
   // #480: a first open by a link to a hospital page (a device with nothing on it) opens on the hospital.
   const example = emptyStore && !unfinished ? firstExample(window, NOT_AT_EXAMPLE) : firstExample(window);
   // A plain new phone opens on the example's own first page (#324), not under the department sheet.
   // A device whose browser cleared its data gets the same first open, whatever page the reload was on
   // (#433): the example's own department and job, never an app-wide default the site does not have.
-  const opens = emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null;
+  const byLink = emptyStore && !unfinished && !marker ? linkOpen(window, example) : null;
+  const opens = byLink || (emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null);
   // A new phone's first screen: its files asked for together (cold-start gate).
-  const firstFiles = opens && FIRST_FILES[example] ? [...FIRST_FILES[example]] : [];
+  const firstFiles = opens && !byLink && FIRST_FILES[example] ? [...FIRST_FILES[example]] : [];
   // The pre-made walks for this hour, right after the example's file (core/example-premade.js premadeWalks).
   if (firstFiles.length) firstFiles.splice(1, 0, firstWalksFile(example, currentHour()));
   // boot.js asks a likely new phone for the same files before the app's own have arrived.
@@ -933,7 +940,8 @@ async function boot() {
   if (opens) {
     await core.setMeta('department', opens.department);
     await core.setMeta('role', opens.role);
-    firstAskSet();
+    // A link that named a page is not asked where it works, now or on the next open.
+    if (!byLink) firstAskSet();
     await core.setMeta(ROLE_GIVEN, true);
     await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
     // A reload after a wipe stays on the page it was on (#433); a plain first open goes to the example's own page.
@@ -957,7 +965,7 @@ async function boot() {
     await core.setMeta(ROLE_GIVEN, given);
   }
   // #464: opened again before the first-open sheet was answered: it asks again, as on the first open.
-  const firstAsk = opens ? true : firstAskPending() && departmentById(savedDept) ? 'again' : false;
+  const firstAsk = opens ? !byLink : firstAskPending() && departmentById(savedDept) ? 'again' : false;
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
     roleChosen: !!roleById(saved) && !firstAsk, roleGiven: given === true, firstAsk, department: departmentById(savedDept) ? savedDept : null };
   // Pilot pack P15: opened again with no page in the address, a job with its own first screen at this

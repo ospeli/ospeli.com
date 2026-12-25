@@ -150,7 +150,13 @@ export async function render(el, ctx) {
     list = await ctx.run('ospeli_maps_list', { limit: 200 });
     guideBtn.setAttribute('aria-pressed', String(list.guideOn));
     guideBtn.textContent = `Guide: ${list.guideOn ? 'On' : 'Off'}`;
-    if (ui.mapId && !list.maps.some((m) => m.id === ui.mapId)) ui.mapId = null;
+    const have = () => list.maps.some((m) => m.id === ui.mapId);
+    if (ui.mapId && !have() && ctx.historyDone) {
+      // A first open by a link to a map: the example's maps come in with its walks, so wait for them once.
+      await ctx.core.historyReady(); await ctx.historyDone;
+      list = await ctx.run('ospeli_maps_list', { limit: 200 });
+    }
+    if (ui.mapId && !have()) ui.mapId = null;
     headFor();
     if (!ui.mapId) {
       // A walked map is walked again from its own row: the next patient goes onto the same map

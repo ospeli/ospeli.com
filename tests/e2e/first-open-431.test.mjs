@@ -101,13 +101,11 @@ for (const [width, height] of SIZES) {
     await b.context.close();
   });
 
-  test(`${width}x${height}: from the homepage's "Try a walk" the sheet opens; "Not now" is remembered over two reloads and a return`, async () => {
+  // 25 Dec 2026, 30 reviews: a link that names a page opens it with no question first (was: the sheet opened).
+  test(`${width}x${height}: from the homepage's "Time a visit yourself" the walk opens with no sheet, over two reloads and a return`, async () => {
     const { context, page, errors } = await newPhone(width, height, '#/process/walk');
-    await page.waitForSelector('#dept-sheet[open]');
-    await page.locator('#dept-sheet [data-test="dept-close"]').tap();
-    await page.waitForFunction(() => !document.querySelector('#dept-sheet[open]'));
-    // The answer is kept on the device before the reload (the save is not instant on a slow phone).
-    await page.waitForFunction(() => document.documentElement.dataset.deptNotNow === 'kept');
+    await page.waitForSelector('[data-test="walk-before"]');
+    assert.equal(await sheetOpen(page), 0, 'no sheet over a page the link named');
     for (let i = 0; i < 2; i += 1) {
       await page.reload();
       await page.waitForSelector('html[data-ready="true"]');
