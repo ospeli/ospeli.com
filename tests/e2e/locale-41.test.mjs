@@ -52,10 +52,11 @@ for (const locale of ['en-US', 'de-DE', 'en-GB']) {
     await page.goto(`${env.appUrl}#/process/map-001`);
     await page.waitForSelector('.walk-when');
     const when = await page.evaluate(() => {
-      const d = new Date();
+      // On the example site's clock, four hours behind UTC, whatever zone the device is in (25 Dec 2026, 30 reviews).
+      const d = new Date(Date.now() - 4 * 3600e3);
       // The day follows the device (#41); the time is 24-hour on every device, as the top bar writes it
       // (#465 item 4, design gate 10 Dec: one time form on the walk's pages).
-      return { day: d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }), time: d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) };
+      return { day: d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }), time: d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }) };
     });
     const text = await page.textContent('.walk-when');
     assert.ok(text.includes(`Walked ${when.day}, started `), `${text} has ${when.day}`);
