@@ -6,8 +6,8 @@
 // The story, the same on every install and dated back from today: four weeks, both sites. In weeks 1
 // and 2 most general medicine patients are told to come at the start of the clinic, so they queue
 // at the desk and wait long for the doctor. At the end of week 2 the Central site's walks name that
-// wait; the outpatient manager raises an action ("Give each patient their own arrival time") and it
-// is done on the first day of week 3. From week 3 patients come near their own booked time at both
+// wait; the outpatient manager raises an action at each site ("Give each patient their own arrival
+// time") and both are done on the first day of week 3. From week 3 patients come near their own booked time at both
 // sites, and the walks after the change are shorter: at Central the chart's end count (#446) reads a
 // signal worth a closer look, from 6 walks before and 8 after; at Riverside, walked less often, there
 // are not yet enough walks on each side to say so.
@@ -40,7 +40,7 @@ const VISIT = [
   [2, false, 9, 3, 2], // Checked in at reception
   [3, false, 24, 11, 7], // Seen by a nurse
   [4, false, 33, 14, 12], // Seen by a doctor: the longest wait before the change
-  [7, false, 4, 3, 2], // Next visit booked
+  [7, false, 4, 4, 2], // Next visit booked: the change does not touch it
   [8, true, 2, 2, 0], // Left
 ];
 // Local times of day the walks start at (clinic hours), so the map is walked morning, midday and afternoon.
@@ -94,8 +94,10 @@ export async function buildExampleWalks({ r, endMs, offsetMinutes, cutMs = endMs
   const mapIds = [];
   for (const site of walkPlans({ r, endMs, offsetMinutes, cutMs })) {
     let mapId = null;
-    let before = 0;
+    let before = 0; let marked = false;
     for (const w of site.walks) {
+      // The change, marked by a person on the day it was made: walks 1 to `before` read as before it.
+      if (w.after && before && !marked) { marked = true; t = Math.max(t, changeAt(endMs)) + 5 * MIN; await tap('ospeli_maps_change_set', { mapId, afterWalk: before }); }
       t = w.at - 2 * MIN;
       await tap('ospeli_walks_start', mapId ? { mapId, guidanceSeen: true } : { title: site.title, department: 'outpatients', guidanceSeen: true });
       t = w.at;
@@ -109,8 +111,8 @@ export async function buildExampleWalks({ r, endMs, offsetMinutes, cutMs = endMs
       mapId = out.mapId;
       if (!w.after) before += 1;
     }
-    // The change, marked by a person at the start of week 3: walks 1 to `before` read as before it.
-    if (mapId && before) { t = Math.min(Math.min(endMs, cutMs) - MIN, Math.max(t, changeAt(endMs)) + 5 * MIN); await tap('ospeli_maps_change_set', { mapId, afterWalk: before }); }
+    // No walk after it yet: marked now.
+    if (mapId && before && !marked) { t = Math.min(Math.min(endMs, cutMs) - MIN, Math.max(t, changeAt(endMs)) + 5 * MIN); await tap('ospeli_maps_change_set', { mapId, afterWalk: before }); }
     mapIds.push(mapId);
   }
   // Each map says the site it was walked at (no command sets this yet: example data only, #422).
@@ -137,15 +139,21 @@ export function monthActions({ endMs, offsetMinutes }) {
   const date = (t) => new Date(t + offsetMinutes * MIN).toISOString().slice(0, 10);
   const out = [];
   const push = (t, type, subject, actorRole, data) => out.push({ t, type, subject, actorRole, data });
-  // 1. Central, the wait before the doctor: done on the first day of week 3 (the change).
-  push(change + 30 * MIN, 'action.created', 'act-00001', 'outpatient-manager', { title: 'Give each patient their own arrival time, not the clinic start', ownerRole: 'outpatient-manager', sourceKind: 'walk', sourceId: 'map001-4', dueDate: date(change + 2 * DAY), placeId: 'dept-central-consulting', checkBy: date(endMs + 2 * DAY) });
-  push(change + 2 * HOUR, 'action.status', 'act-00001', 'outpatient-manager', { status: 'in-progress' });
-  push(change + 20 * HOUR, 'action.status', 'act-00001', 'outpatient-manager', { status: 'done' });
-  // 2. Central, the wait at the desk: still open, due next week.
-  push(change + 3 * HOUR, 'action.created', 'act-00002', 'outpatient-manager', { title: 'Open the second desk window from 08:15 on clinic mornings', ownerRole: 'clinic-receptionist', sourceKind: 'walk', sourceId: 'map001-2', dueDate: date(endMs + 5 * DAY), placeId: 'dept-central-front-desk' });
-  // 3. Riverside, the wait before the nurse: raised last week, in progress.
-  push(endMs - 5 * DAY, 'action.created', 'act-00003', 'outpatient-manager', { title: 'Call the next patient in as soon as a room is free', ownerRole: 'clinic-nurse', sourceKind: 'walk', sourceId: 'map002-3', dueDate: date(endMs + 3 * DAY), placeId: 'dept-riverside-consulting' });
-  push(endMs - 4 * DAY, 'action.status', 'act-00003', 'clinic-nurse', { status: 'in-progress' });
+  // The change is the arrival times at both sites, so at each site the action behind it is done on the
+  // day of the change and its Result shows a before and an after. The one action still open is on a
+  // wait the walks do not show moving, so no open action has already had its effect (30 reviews, 25 Dec 2026).
+  const day = change + offsetMinutes * MIN; const changeDay = day - (day % DAY) - offsetMinutes * MIN; // the site's midnight
+  // 1. Central, the wait before the doctor: raised at the end of week 2, done on the day of the change.
+  push(changeDay - 2 * DAY + 10 * HOUR, 'action.created', 'act-00001', 'outpatient-manager', { title: 'Give each patient their own arrival time, not the clinic start', ownerRole: 'outpatient-manager', sourceKind: 'walk', sourceId: 'map001-4', dueDate: date(change), placeId: 'dept-central-consulting', checkBy: date(endMs + 2 * DAY) });
+  push(changeDay - DAY + 9 * HOUR, 'action.status', 'act-00001', 'outpatient-manager', { status: 'in-progress' });
+  push(changeDay + 8 * HOUR, 'action.status', 'act-00001', 'outpatient-manager', { status: 'done' });
+  // 2. Central, the wait to book the next visit: raised in the week after the change (always before now, wherever the pre-made month ends), in progress.
+  push(endMs - 9 * DAY, 'action.created', 'act-00002', 'outpatient-manager', { title: 'Book the next visit in the consulting room, not back at the desk', ownerRole: 'clinic-receptionist', sourceKind: 'walk', sourceId: 'map001-5', dueDate: date(endMs + 5 * DAY), placeId: 'dept-central-front-desk' });
+  push(endMs - 8 * DAY, 'action.status', 'act-00002', 'clinic-receptionist', { status: 'in-progress' });
+  // 3. Riverside, the same change on the same day.
+  push(changeDay - 2 * DAY + 11 * HOUR, 'action.created', 'act-00003', 'outpatient-manager', { title: 'Give each patient their own arrival time at Riverside too', ownerRole: 'outpatient-manager', sourceKind: 'walk', sourceId: 'map002-4', dueDate: date(change), placeId: 'dept-riverside-consulting' });
+  push(changeDay - DAY + 9 * HOUR + 5 * MIN, 'action.status', 'act-00003', 'outpatient-manager', { status: 'in-progress' });
+  push(changeDay + 8 * HOUR + 10 * MIN, 'action.status', 'act-00003', 'outpatient-manager', { status: 'done' });
   return out.filter((e) => e.t < endMs);
 }
 
