@@ -16,7 +16,7 @@ const END = '2026-11-08T12:00:00.000Z';
 const read = (p) => readFileSync(new URL(`../../web/${p}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
 const dataPage = read('app/modules/data.js');
 const agentsPage = read('app/modules/agents.js');
-const frontPage = read('overview.html');
+const frontPage = read('index.html') + read('areas/index.html') + read('privacy/index.html'); // the overview moved here, 25 Dec 2026
 
 async function hospital() {
   let t = Date.parse(END);
@@ -64,5 +64,5 @@ test('#79: a refusal repeated within a minute is not its own row, and the Agents
 
 test('#79: the front page does not say the record proves what changed', () => {
   assert.ok(!/prove what changed/.test(frontPage), 'the record does not prove what changed');
-  assert.ok(/hard to see the whole hospital or show what changed/.test(frontPage), 'say show, not prove');
+  assert.ok(/It catches accidental damage\. It cannot prove that nobody changed the record on purpose\./.test(frontPage), 'Data and privacy says what the check does and does not show');
 });

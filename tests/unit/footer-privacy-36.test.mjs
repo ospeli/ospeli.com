@@ -23,14 +23,14 @@ function htmlUnder(dir, out = []) {
 }
 
 const areaPages = htmlUnder('areas');
-const sitePages = ['index.html', 'overview.html', ...areaPages];
+const sitePages = ['index.html', 'privacy/index.html', ...areaPages];
 
 test('#36: there are area pages to check', () => { assert.ok(areaPages.length >= 30, `${areaPages.length} area pages`); });
 
 for (const page of sitePages) {
   test(`#36: ${page} has the one-line privacy note in its footer`, () => {
     const html = read(page);
-    const foot = page.startsWith('areas/') ? html.match(/<p class="foot">[\s\S]*?<\/p>/) : html.match(/<footer[\s\S]*?<\/footer>/);
+    const foot = html.match(/<footer[\s\S]*?<\/footer>/);
     assert.ok(foot, 'footer found');
     assert.ok(foot[0].includes(`<span class="privacy">${NOTE}</span>`), 'privacy note in the footer');
   });
@@ -42,6 +42,9 @@ const OFFSITE = [
   /url\(\s*["']?(?:https?:)?\/\//i,
   /@import\s+(?:url\()?\s*["']?(?:https?:)?\/\//i,
 ];
+test('#36: the shared stylesheet loads nothing from other sites', () => {
+  for (const rx of OFFSITE) assert.doesNotMatch(read('site.css'), rx);
+});
 for (const page of htmlUnder('')) {
   test(`#36: ${page} loads nothing from other sites`, () => {
     const html = read(page);

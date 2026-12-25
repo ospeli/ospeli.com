@@ -17,7 +17,8 @@ for (const file of ['llms.txt', 'agents.md']) {
 // #315 (4 Dec): fourteen modules in the app, seven of them in review (no verdict yet); the built ones come first.
 // Fifteen and eight with public health operations (ospeli/ospeli#270, 5 Dec).
 // Sixteen and nine with performance reporting (ospeli/ospeli#262, 5 Dec).
-test('#195, #315: llms.txt\'s app link says nine of the modules are in review', () => {
-  assert.match(read('llms.txt'), /Modules in the app \(seven of them in review\): \[process maps/);
-  assert.match(read('llms.txt'), /; in review: \[cleaning and transport\]/);
+// 25 Dec 2026: the public word for these is "early version" (30 reviews), the same on every page.
+test('#195, #315: llms.txt\'s app link says seven of the modules are early versions', () => {
+  assert.match(read('llms.txt'), /Modules in the app \(seven of them early versions\): \[process maps/);
+  assert.match(read('llms.txt'), /; early versions, still being checked: \[cleaning and transport\]/);
 });

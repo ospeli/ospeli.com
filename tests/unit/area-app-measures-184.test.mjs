@@ -54,7 +54,11 @@ test('#184: the A1 page uses the app\'s words and says reminders are planned, no
   // Every line of the page that names reminders says, in the same line, that they are planned.
   const lines = [];
   const walk = (v) => (typeof v === 'string' ? lines.push(v) : Object.values(v || {}).forEach(walk));
-  walk(a1);
+  // Lines in the `planned` list print under the heading "Planned, not built yet", so the list itself says it.
+  const { planned, works, ...rest } = a1;
+  walk(rest);
+  assert.doesNotMatch(works.join(' '), /reminder/i, 'reminders are not among what works today');
+  assert.ok(planned.some((s) => /reminder/i.test(s)), 'reminders are on the planned list');
   const named = lines.filter((s) => /reminder/i.test(s));
   assert.ok(named.length, 'reminders are still named, as planned');
   for (const s of named) assert.match(s, /planned/i, `reminders are not built: ${s}`);

@@ -16,7 +16,7 @@ const firstModule = (text) => {
 test('#22: the home page leads with process mapping', () => {
   const page = read('index.html');
   assert.match(page, /<title>[^<]*starting with process mapping/i);
-  assert.match(page, /<h1[^>]*>Walk one patient visit/);
+  assert.match(page, /<h1[^>]*>Follow one patient’s visit with a phone/);
 });
 
 for (const file of ['llms.txt', 'agents.md']) {

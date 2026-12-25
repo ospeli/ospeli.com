@@ -2,9 +2,8 @@
 // 8: "hatch" (as in "Today at the lab hatch", "hatch list") is one country's lab word. The app,
 //    its agent-facing text and the site say "specimen reception" or "lab reception". "Hatched"
 //    and "hatching" (the waiting pattern in bars and legends) are a drawing word and stay.
-// 10: on the overview page, the "With Ospeli" lines that describe something not built today are
-//    labelled with the page's own words: emergency department flow is a "Preview", step guides for
-//    simple fixes are "Planned".
+// 10: lines that describe something not built today are labelled: emergency department flow is a
+//    "Preview", step guides for simple fixes are "Planned".
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -37,26 +36,17 @@ test('#198 item 8: the diagnostics manager view says "Today at specimen receptio
   assert.match(view, /'Today at specimen reception'/);
 });
 
-test('#198 item 10: overview "With Ospeli" lines for things not built today are labelled', () => {
-  const page = readFileSync(join(WEB, 'overview.html'), 'utf8');
-  const then = [...page.matchAll(/<p class="then"><span class="lbl">With Ospeli<\/span>(.*?)<\/p>/g)].map((m) => m[1]);
-  const ed = then.find((t) => /triage, decision and bed/.test(t));
-  assert.ok(ed, 'the emergency department line is there');
-  assert.match(ed, /^Preview: /, 'emergency department flow is a preview');
-  const fix = then.find((t) => /QR code/.test(t));
-  assert.ok(fix, 'the fault report line is there');
-  assert.match(fix, /Planned: a step guide for simple fixes/, 'step guides are planned');
-  assert.doesNotMatch(fix.split('Planned:')[0], /step guide/, 'the built part does not name step guides');
-});
-
-// Left over from item 10 (fix crew, 28 Nov): the demo page's maintenance card said "follow a step
-// guide for simple fixes" as if built, while the overview says step guides are planned. Same words both places.
-test('#198 item 10: the demo page does not present step guides for simple fixes as built', () => {
-  const page = readFileSync(join(WEB, 'demo/index.html'), 'utf8');
-  const card = page.match(/<h2>Medical equipment and maintenance<\/h2><p>(.*?)<\/p>/);
-  assert.ok(card, 'the maintenance card is there');
-  const [built] = card[1].split(/Step guides for simple fixes are planned\./);
-  assert.doesNotMatch(built, /step guide/i, 'the built part does not name step guides');
-  assert.match(card[1], /Step guides for simple fixes are planned\./, 'step guides are said to be planned');
-  assert.match(built, /QR code/, 'QR reporting (built) is still named');
+// The overview and the demo hub are redirects since 25 Dec 2026; the module pages say it now, in two
+// lists: "Works today" and "Planned, not built yet".
+test('#198 item 10: module pages keep things not built today out of "Works today"', () => {
+  const page = (slug) => readFileSync(join(WEB, `areas/${slug}/index.html`), 'utf8');
+  const box = (html, id) => (html.match(new RegExp(`<h2 id="${id}">[\\s\\S]*?</section>`)) || [''])[0];
+  const ed = page('emergency-department-flow');
+  assert.match(ed, /<span class="st preview">Preview<\/span>/, 'emergency department flow is a preview');
+  assert.equal(box(ed, 'works'), '', 'a preview has nothing that works today');
+  assert.match(ed, /Not built yet\./);
+  const fix = page('medical-equipment');
+  assert.doesNotMatch(box(fix, 'works'), /step (by step )?guide/i, 'the built part does not name step guides');
+  assert.match(box(fix, 'plan'), /guides for simple fixes/i, 'step guides are said to be planned');
+  assert.match(box(fix, 'works'), /link that opens its fault form/, 'reporting from the item (built) is named');
 });

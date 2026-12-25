@@ -20,7 +20,7 @@ const all = (src, re) => [...src.matchAll(re)].map((m) => m[1].replace(/<[^>]+>/
 const OLD = /\btheatres?\b/i;
 const FIRST = 'Operating rooms (theatres) and procedure lists';
 
-test('#56: the area page, the demo, the demo index and the front page use "operating rooms" in titles and headings', () => {
+test('#56: the module page, the demo and the Modules list use "operating rooms" in titles and headings', () => {
   const area = web('areas/theatres-and-procedures/index.html');
   assert.deepEqual(all(area, /<title>([^<]*)<\/title>/g), [`${FIRST} · Ospeli`]);
   assert.deepEqual(all(area, /<h1>(.*?)<\/h1>/g), [FIRST]);
@@ -30,10 +30,7 @@ test('#56: the area page, the demo, the demo index and the front page use "opera
   assert.deepEqual(all(demo, /<h1>(.*?)<\/h1>/g), [FIRST]);
   for (const h of all(demo, /<h[1-3][^>]*>(.*?)<\/h[1-3]>/g)) assert.doesNotMatch(h, /^(?!.*\(theatres\)).*\btheatres?\b/i, h);
   for (const h of all(demo, /'h3', \{ class: 'sec', text: '([^']*)'/g)) assert.doesNotMatch(h, OLD, h);
-  const index = web('demo/index.html');
-  assert.match(index, new RegExp(`<h2>${FIRST.replace(/[()]/g, '\\$&')}</h2><p>[^<]*</p><a class="go" href="theatres/">`));
-  assert.match(web('areas/index.html'), new RegExp(`href="theatres-and-procedures/"><span class="st live">Preview</span><h3>${FIRST.replace(/[()]/g, '\\$&')}</h3>`));
-  assert.match(web('overview.html'), /<a href="areas\/theatres-and-procedures\/">Operating rooms \(theatres\)<\/a>/);
+  assert.match(web('areas/index.html'), new RegExp(`href="theatres-and-procedures/"><h3>${FIRST.replace(/[()]/g, '\\$&')}</h3>`), 'the Modules list');
 });
 
 test('#56: the service lists in Patient feedback and Cleaning and transport say "Operating rooms"; the id stays', async () => {

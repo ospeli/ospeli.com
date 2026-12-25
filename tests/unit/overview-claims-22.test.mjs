@@ -1,43 +1,38 @@
-// Issue ospeli/ospeli#22, points 4 and 5, on the overview page (web/overview.html, the old front page).
-// Point 5: the sample card must not list beds first; beds is one module among equals.
-// Point 4: no claim beyond what is built. Playbooks are not started (docs/MODULE-STATUS.md, X2;
-// the roadmap plans them for January 2027), so the page must not call them "built in" or describe
-// them in the present tense. Hospital structure cannot yet be edited on screen (departments.js: "a
-// site cannot edit them on screen yet"), so its set-up is "designed to", not "is". "Most of the effort
-// ... goes into explaining the hospital" is an uncited measure; it is framed as an observation.
+// Issue ospeli/ospeli#22, points 4 and 5. They were rules for the overview page (now a redirect); the
+// home page and the Modules list say these things now, so they are checked there.
+// Point 5: no public list starts with beds; beds is one module among equals and process mapping leads.
+// Point 4: no claim beyond what is built. Playbooks are not started (docs/MODULE-STATUS.md, X2), so they
+// are a preview and never "built in". Hospital structure cannot be edited on screen, so nothing says it
+// "is configured once". An uncited measure ("most of the effort") is not stated as a fact.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const page = readFileSync(new URL('../../web/overview.html', import.meta.url), 'utf8');
-const section = (id) => page.slice(page.indexOf(`id="${id}"`), page.indexOf('</section>', page.indexOf(`id="${id}"`)));
+const web = (p) => readFileSync(new URL(`../../web/${p}`, import.meta.url), 'utf8');
+const list = web('areas/index.html');
+const home = web('index.html');
+const group = (word) => list.match(new RegExp(`<section class="group[^"]*"[^>]*data-status="${word}"[\\s\\S]*?</section>`))[0];
 
-test('#22 point 5: the overview sample card does not list beds first', () => {
-  const board = page.slice(page.indexOf('class="board"'), page.indexOf('class="queue"'));
-  const ops = [...board.matchAll(/<span class="op-k">([^<]+)<\/span>/g)].map((m) => m[1]);
-  assert.equal(ops.length, 4);
-  assert.notEqual(ops[0], 'Beds', `card order: ${ops.join(', ')}`);
-  assert.equal(ops[0], 'Process maps', 'process mapping leads, as the home page does');
-  const queue = page.slice(page.indexOf('class="queue"'), page.indexOf('</div>\n      </div>', page.indexOf('class="queue"')));
-  const keys = [...queue.matchAll(/<span class="key">([^<]+)<\/span>/g)].map((m) => m[1]);
-  assert.notEqual(keys[0], 'Beds', `"Needs a decision" order: ${keys.join(', ')}`);
+test('#22 point 5: process mapping leads the Modules list, and no public list starts with beds', () => {
+  for (const word of ['In the app', 'Early version', 'Preview']) {
+    const first = group(word).match(/<li><a href="([^"]+)\/"><h3>([^<]+)/);
+    assert.doesNotMatch(first[2], /\bbeds?\b/i, `${word}: ${first[2]}`);
+    if (word === 'In the app') assert.equal(first[1], 'process-mapping');
+  }
+  assert.doesNotMatch(home.match(/<ul class="links">\s*<li><a[^>]*>([^<]+)/)[1], /\bbeds?\b/i, 'the home page\'s areas');
+  assert.match(home.match(/<a class="btn" href="([^"]+)"/)[1], /^app\/#\/process\//, 'the one filled button opens process mapping');
 });
 
-test('#22 point 4: playbooks (not started) are described as planned, never "built in"', () => {
-  const pb = section('playbooks');
-  assert.doesNotMatch(pb, /built in/i);
-  assert.match(pb, /<h2 id="pb-h">Planned: /);
-  const step = page.match(/<li><h3>Playbooks<\/h3>(.*?)<\/li>/)[1];
-  assert.match(step, /<p class="short">Planned: /);
-  assert.match(step, /<p class="long">Planned: /);
-  assert.doesNotMatch(page, /<b>Runs the same playbook/);
-  assert.match(page, /<b>Designed to run the same playbook the same way,<\/b>/);
+test('#22 point 4: playbooks (not started) are a preview, never "built in"', () => {
+  assert.match(group('Preview'), /<a href="playbooks\/">/);
+  assert.match(web('areas/playbooks/index.html'), /Not built yet\./);
+  for (const p of [home, list]) assert.doesNotMatch(p, /playbooks? (?:is |are )?built in/i);
 });
 
-test('#22 point 4: hospital set-up is "designed to", and the AI-chat effort line is not an uncited measure', () => {
-  const model = page.match(/<li><h3>Model<\/h3>(.*?)<\/li>/)[1];
-  assert.doesNotMatch(model, /are configured once/);
-  assert.match(model, /designed to be configured once per hospital, without code/);
-  assert.doesNotMatch(page, /Most of the effort/);
-  assert.doesNotMatch(page, /Ospeli already knows it/);
+test('#22 point 4: no uncited measure and no set-up claim beyond what is built', () => {
+  for (const p of [home, list, web('privacy/index.html')]) {
+    assert.doesNotMatch(p, /are configured once/);
+    assert.doesNotMatch(p, /Most of the effort/);
+    assert.doesNotMatch(p, /Ospeli already knows it/);
+  }
 });
