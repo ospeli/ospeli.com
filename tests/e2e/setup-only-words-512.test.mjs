@@ -23,11 +23,12 @@ async function setUpOwn(p) {
   }
   await p.waitForSelector('#main [data-test="own-step"][data-step="limit"]');
   await read(p); await p.locator('#main [data-test="own-finish"]').tap();
-  await p.waitForFunction(() => document.documentElement.dataset.ready === 'true', null, { timeout: 60000 });
+  await p.waitForFunction(() => /^#\/clinics/.test(document.documentElement.dataset.route || '') && document.documentElement.dataset.ready === 'true', null, { timeout: 60000 });
 }
 
 async function saveSetupOnly(p) {
   await p.evaluate(() => { location.hash = '#/data'; });
+  await p.waitForFunction(() => document.documentElement.dataset.route === '#/data' && document.documentElement.dataset.ready === 'true', null, { timeout: 60000 });
   await p.waitForSelector('#main [data-test="week-save"]', { timeout: 30000 });
   await read(p);
   await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.locator('#main [data-test="week-save"]').tap()]);
