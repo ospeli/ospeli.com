@@ -210,7 +210,24 @@ async function fill({ ctx, core, m, records, list, card }) {
     try { await core.updateMeta(STAFF_KEY, (v) => ({ ...(v && typeof v === 'object' ? v : {}), [m.id]: mine }), {}); } catch { /* still shown */ }
     draw();
   };
+  // One box per role for the life of the card: a draw puts the same boxes back, so a number being typed in
+  // one is never wiped by the save of another, and draw() gives the focus back to the box it was in.
+  const boxes = new Map();
+  const saved = (role) => (Number.isInteger(st.mine[role]) ? String(st.mine[role]) : '');
+  const boxOf = (role, id) => {
+    if (!boxes.has(role)) boxes.set(role, h('input', { id, type: 'number', inputmode: 'numeric', min: '1', max: '50', step: '1', placeholder: 'Not set', 'data-test': 'pace-people', style: FIELD, 'data-role': role, value: saved(role),
+      onchange: (e) => {
+        ui.open = true; // a box was used, so the part is open: never drawn again closed over its own answer
+        // An empty box clears the number; anything else must be a whole number from 1 to 50, or it is
+        // refused in words and the saved number stays (#481 item 5: 0, -2 or 999999 were cleared silently).
+        const raw = String(e.target.value ?? '').trim(); const v = Number(raw);
+        if (raw && !(Number.isInteger(v) && v > 0 && v <= 50)) { ui.refused = { role, text: `“${raw}” is not taken: enter how many people, a whole number from 1 to 50.` }; e.target.value = saved(role); draw(); return; }
+        ui.refused = null; save({ [role]: raw ? v : null });
+      } }));
+    return boxes.get(role);
+  };
   function draw() {
+    const typing = [...boxes.values()].find((b) => b === document.activeElement);
     const g = groups.find((x) => x.key === ui.pick) || null;
     const staff = {};
     for (const [k, v] of Object.entries(st.mine)) if (!k.startsWith('@') && Number.isInteger(v)) staff[k] = v;
@@ -224,15 +241,7 @@ async function fill({ ctx, core, m, records, list, card }) {
       const id = `pace-n-${roles.indexOf(role)}`;
       return h('div', { class: 'pace-field', style: 'display:grid;gap:4px;font-weight:700' },
         h('label', { for: id }, `People working as ${role}`),
-        h('input', { id, type: 'number', inputmode: 'numeric', min: '1', max: '50', step: '1', placeholder: 'Not set', 'data-test': 'pace-people', style: FIELD, 'data-role': role, value: staff[role] ? String(staff[role]) : '',
-          onchange: (e) => {
-            ui.open = true; // a box was used, so the part is open: never drawn again closed over its own answer
-            // An empty box clears the number; anything else must be a whole number from 1 to 50, or it is
-            // refused in words and the saved number stays (#481 item 5: 0, -2 or 999999 were cleared silently).
-            const raw = String(e.target.value ?? '').trim(); const v = Number(raw);
-            if (raw && !(Number.isInteger(v) && v > 0 && v <= 50)) { ui.refused = { role, text: `“${raw}” is not taken: enter how many people, a whole number from 1 to 50.` }; draw(); return; }
-            ui.refused = null; save({ [role]: raw ? v : null });
-          } }),
+        boxOf(role, id),
         ui.refused?.role === role ? h('p', { class: 'meta', role: 'alert', 'data-test': 'pace-people-refused', style: `${META};color:var(--ink);font-weight:700;margin:0` }, ui.refused.text) : null);
     };
     const flagged = p.slower.map((s) => h('li', { 'data-test': 'pace-slower', 'data-step': s.stepId }, h('b', {}, `${s.order}. ${s.name} (${s.role})`), ` ${s.words}`));
@@ -254,6 +263,7 @@ async function fill({ ctx, core, m, records, list, card }) {
         h('div', { class: 'pace-fields', style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));align-items:end;gap:10px;margin:4px 0 8px' }, roles.map(field)),
         h('p', { class: 'meta', style: META }, 'Saved on this device only. A role, never a name.')) : null,
       h('p', { class: 'meta', 'data-test': 'pace-note', style: META }, 'A suggestion to look at, not a finding: people decide. Step times are the hands-on times on these walks (the middle one when a step was walked more than once).')].filter(Boolean));
+    if (typing?.isConnected) typing.focus({ preventScroll: true });
   }
   draw();
   card.hidden = false; card.dataset.state = 'ready';

@@ -93,6 +93,32 @@ test('done_when: with synthetic arrivals (10 an hour), the 9-min step is flagged
   await context.close();
 });
 
+// The card is drawn again when a number is saved. A person has moved to the next box by then: what they
+// are typing there, and the box they are in, must survive it (red before the fix on the focus; the same
+// redraw failed the test above on the runner, when a save landed between its fill and its change).
+test('a number being typed in the next box is not wiped, and keeps the focus, when the one before is saved', async () => {
+  const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width: 390, height: 844, locale: 'en-GB', timezoneId: 'UTC', clock: CLOCK, department: 'outpatients' });
+  await clinicWithArrivals(page, 20);
+  await walkIt(page, VISIT, { title: 'Clinic visit', department: 'outpatients' });
+  await goMap(page);
+  // A slow phone: the first save waits until the test lets it go.
+  await page.evaluate(() => { const core = window.ospeli.core; const real = core.updateMeta.bind(core); let n = 0; const gate = new Promise((r) => { window.__letGo = r; });
+    core.updateMeta = async (...a) => { if (a[0] === 'pace-staff' && n++ === 0) await gate; return real(...a); }; });
+  await page.locator('[data-test="pace-staff"] summary').tap();
+  const box = (role) => page.locator(`[data-test="pace-people"][data-role="${role}"]`);
+  await box('Reception').tap(); await page.keyboard.type('1');
+  await box('Doctor').tap(); await page.keyboard.type('1'); // leaving Reception starts its save
+  await page.evaluate(() => { window.__letGo(); });
+  await page.waitForFunction(() => /Keeps up with the pace: 1\. Booked in/.test(document.querySelector('[data-test="pace-card"]').textContent)); // drawn again
+  assert.equal(await box('Doctor').inputValue(), '1', 'the number being typed is still there');
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.role), 'Doctor', 'and the person is still in that box');
+  await page.keyboard.press('Tab');
+  await page.waitForSelector('[data-test="pace-slower"]');
+  assert.deepEqual((await page.evaluate(() => window.ospeli.core.getMeta('pace-staff')))['map-001'], { Reception: 1, Doctor: 1 });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('no arrivals recorded: "Not enough arrivals to set a pace", never a number', async () => {
   const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width: 360, height: 800, locale: 'en-GB', timezoneId: 'UTC', clock: CLOCK, department: 'outpatients' });
   await walkIt(page, VISIT, { title: 'Clinic visit', department: 'outpatients' });
