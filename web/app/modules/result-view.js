@@ -562,7 +562,9 @@ export function actionsRow({ ctx, model, list, records, department, again, text 
       btn('result-print', 'Print', () => window.print()),
       btn('result-copy', 'Copy as text', copy),
       btn('result-csv', 'Download CSV', csv),
-      typeof navigator.share === 'function' ? btn('result-share', 'Share', share) : null));
+      typeof navigator.share === 'function' ? btn('result-share', 'Share', share) : null),
+    // #239: said once, where the timings can leave the phone. The words are the Expert panel's (#185 item 1).
+    h('p', { class: 'ra-note', 'data-test': 'result-off-phone' }, 'This sends the timings off this phone. By role, not by name; in a small team a role can point to one person.'));
 }
 
 // The summary for Copy and Share, from what the page shows.

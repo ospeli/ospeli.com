@@ -1363,10 +1363,11 @@ div.walk-rowbtn.is-own { cursor: default; }
 @media screen and (max-width: 640px) {
   .rtable, .rtable tbody, .rtable thead, .rtable caption { display: block; }
   /* 3 px, not 4: a hands-on time keeps its seconds under 5 minutes (ospeli/ospeli#168), so more cells take two lines; the Result stays within 2.5 phone screens. */
-  .rtable tr { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 8px; border-top: 1px solid var(--line); padding: 3px 0; }
+  .rtable tr { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 8px; border-top: 1px solid var(--line); padding: 2px 0; }
   .rtable.cols-2 tr { --cols: 2; }
   .rtable.cols-3 tr { --cols: 3; }
-  .rtable th, .rtable td { border-top: 0; padding: 1px 0; line-height: 1.35; }
+  /* One line between steps, not three (#239): the room goes to the line under the actions that says the timings leave the phone. */
+  .rtable th, .rtable td { border: 0; padding: 0; line-height: 1.35; }
   .rtable th[scope="row"] { grid-column: 1 / -1; }
   .rtable thead th.rt-stephead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .rtable thead tr { border-top: 0; }
@@ -1408,6 +1409,7 @@ div.walk-rowbtn.is-own { cursor: default; }
 .map-head .map-rename-line { margin-left: 12px; font-weight: 700; }
 .result-actions .walk-again-box { display: grid; gap: 4px; }
 .result-actions .walk-again-box p { margin: 0; }
+.result-actions .ra-note { margin: 0; font-size: .9375rem; line-height: 1.3; color: var(--ink-soft); }
 .ra-row { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 .ra-row .btn { min-height: 44px; justify-content: center; text-align: center; font-size: 1rem; }
 .copy-buffer { position: fixed; left: -9999px; top: 0; }
