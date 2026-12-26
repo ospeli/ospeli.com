@@ -143,7 +143,7 @@ test('390x844: an action made on phone A shows on phone B\'s Result after B adds
   assert.equal(await said(page), '2 new walks, 0 already here. 1 map added. 1 action added.');
   const [visit] = (await maps(page)).filter((m) => m.title === TITLE);
   await page.goto(`${env.appUrl}#/process/${visit.id}`);
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   const item = page.locator('[data-test="ra-item"]', { hasText: ACTION });
   await item.first().waitFor();
   assert.equal(await item.count(), 1, 'A\'s action, once');

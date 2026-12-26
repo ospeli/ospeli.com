@@ -626,7 +626,8 @@ export async function render(el, ctx) {
       const brief = !!bars.querySelector('[data-test="pair"]');
       const folded = (name, test, ...kids) => { const k = kids.filter(Boolean); return k.length ? h('details', { class: 'result-extras card-fold', 'data-test': test }, h('summary', {}, h('b', {}, name)), k) : null; };
       panel.append(...[stats, multi ? null : againBtn, bars, brief ? folded('Every step, before and after', 'fold-table', table) : null, actionCard,
-        ...(brief ? [folded('Agree this as our way', 'fold-way', wayCard), folded('Demand beside the map', 'fold-pace', pace)] : [wayCard, pace]),
+        // On a team's own map the offer to agree the new way (#389) stays in view; only the made-up example folds it.
+        brief && records[0]?.example ? folded('Agree this as our way', 'fold-way', wayCard) : wayCard, brief ? folded('Demand beside the map', 'fold-pace', pace) : pace,
         actionsRow({ ctx, model, list: m.today.steps, records: records || [], department: dept, again: multi ? againBtn : null, text: summary }),
         !records ? h('p', { class: 'card meta', 'data-test': 'result-table' }, 'The walks\' step times could not be read on this device.')
           : brief ? null : table,

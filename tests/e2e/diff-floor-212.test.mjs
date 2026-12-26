@@ -52,7 +52,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.clock.fastForward(26 * 3600 * 1000);
     await pausedAfterWalk(page);
     await page.goto(`${env.appUrl}#/process/map-001`);
-    await page.waitForSelector('[data-test="result-table"]');
+    await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     await page.tap('[data-test="change-open"]');
     await page.selectOption('[data-test="change-after"]', '1');
     await page.tap('[data-test="change-save"]');

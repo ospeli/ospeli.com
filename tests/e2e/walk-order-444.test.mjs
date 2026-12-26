@@ -62,7 +62,7 @@ const toData = async (page) => {
 };
 const toMap = async (page, id) => {
   await page.goto(`${env.appUrl}#/process/${id}`);
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
 };
 // Each bar's head in the Result's own order: "Walk N · <day>" (the time of day and length left off).
 const barHeads = (page) => page.evaluate(() => [...document.querySelectorAll('[data-test="walk-bars"] .bar-label')].map((b) => b.textContent.split(',')[0].trim()));

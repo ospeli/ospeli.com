@@ -63,7 +63,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     const { context, page, errors } = await openPage(env, { width, height, path: '#/process', touch, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-02T09:00:00Z', department: 'imaging' });
     const tap = (sel) => (touch ? page.tap(sel) : page.click(sel));
     const fin = await walkTied(page);
-    await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+    await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     assert.equal(flat(await page.textContent('[data-test="walk-longest"]')), 'Longest waits, tied: 3 min 20 s before “Cannula or prep” and “Scan”');
 
     await tap('[data-test="result-action-open"]');
@@ -104,7 +104,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
 test('#391: How to read this, its print, Copy as text and the CSV say the one rounding rule, never "whole minutes"', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-02T09:00:00Z', department: 'imaging' });
   const fin = await walkTied(page);
-  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   // A figure with seconds is on the screen.
   assert.ok(flat(await page.textContent('[data-test="result-table"]')).includes('2 min 31 s'));
   let { read, copied, csv } = await readAll(page);
@@ -131,7 +131,7 @@ test('#391: How to read this, its print, Copy as text and the CSV say the one ro
   await tick(page, 40); await run(page, 'ospeli_walks_step_start', { listStep: 6 });
   await run(page, 'ospeli_walks_finish', { namesConfirmed: true, leftover: 'did-not-happen' });
   await page.goto(`${env.appUrl}#/process`); await page.waitForFunction(() => !document.querySelector('[data-test="result-panel"]'));
-  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   assert.ok(flat(await page.textContent('[data-test="result-table"]')).includes('2 min 31 s'));
   ({ read, copied } = await readAll(page));
   assert.ok(read.includes('Two walks are called “the same”'), 'the read box of two or more walks');

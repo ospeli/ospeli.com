@@ -45,7 +45,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const { context, page, errors } = await openPage(env, { path: '#/process', width, height, touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-01T09:00:00Z', department: 'pharmacy' });
     const { mapId } = await walkAudit(page);
     await page.goto(`${env.appUrl}#/process/${mapId}`);
-    await page.waitForSelector('[data-test="result-table"]');
+    await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     const totals = flat(await page.textContent('[data-test="walk-answer"] .wa-big + .wa-line'));
     const share = Number(totals.match(/\((\d+)% of the time seen on this walk\)/)?.[1]);
     assert.ok(Math.abs(share - SECONDS_SHARE) <= 2, `share ${share}% beside ${SECONDS_SHARE}% from the seconds: "${totals}"`);

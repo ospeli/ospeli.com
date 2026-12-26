@@ -41,7 +41,7 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
   test(`${width} px: a call inside the longest wait is said once as still counted as hands-on, and the bar's caption does not repeat the headline`, async () => {
     const { context, page, errors } = await openPage(env, { width, height, path: '#/process', touch: width < 640, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-04T09:00:00Z', department: 'pharmacy' });
     const fin = await callWalk(page);
-    await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+    await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     const head = flat(await page.textContent('[data-test="walk-longest"]'));
     assert.match(head, HEAD);
     // Point 1: one small line under the totals; the totals themselves stay as timed.
@@ -69,7 +69,7 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
 test('390 px: the same walk with the call not ticked: no hands-on line, and the caption is as before', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-04T09:00:00Z', department: 'pharmacy' });
   const fin = await callWalk(page, { msg: false });
-  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   assert.equal(await page.locator('[data-test="walk-info-hands-on"]').count(), 0);
   const plain = flat(await page.textContent('[data-test="walk-longest"]'));
   assert.doesNotMatch(plain, /call, message or form/);

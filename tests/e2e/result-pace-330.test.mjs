@@ -108,7 +108,7 @@ test('no arrivals recorded: "Not enough arrivals to set a pace", never a number'
 test('a walk away from Outpatients with no clinic running shows no demand card', async () => {
   const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: CLOCK, department: 'imaging' });
   await walkIt(page, VISIT, { title: 'Outpatient CT', department: 'imaging' });
-  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   // Drawn at once and filled when the Clinics reads answer (the Result never waits on them); here it takes itself away.
   await page.waitForFunction(() => !document.querySelector('[data-test="pace-card"]'));
   assert.deepEqual(errors, []);

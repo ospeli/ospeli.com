@@ -68,7 +68,7 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
     const { mapId } = await walkOne(page);
 
     // ---- one walk: the Result
-    await page.goto(`${env.appUrl}#/process/${mapId}`); await page.waitForSelector('[data-test="result-table"]');
+    await page.goto(`${env.appUrl}#/process/${mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     const head = flat(await page.textContent('[data-test="walk-longest"]'));
     assert.equal(head, HOLD, 'the headline names the stood-still time first, then the longest wait');
     assert.doesNotMatch(head, /No wait of 30 seconds/);
@@ -111,7 +111,7 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
 
     // ---- two walks
     await tick(page, 3600); await walkTwo(page, mapId);
-    await page.goto(`${env.appUrl}#/process/${mapId}/result`); await page.reload(); await page.waitForSelector('[data-test="result-table"]');
+    await page.goto(`${env.appUrl}#/process/${mapId}/result`); await page.reload(); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     if (!(await page.$('[data-test="walk-range-parts"]'))) { await page.tap('[data-test="tab-result"]'); await page.waitForSelector('[data-test="walk-range-parts"]'); }
     assert.match(flat(await page.textContent('[data-test="walk-range-parts"]')), /^Waiting 38 s to at least 3 min 59 s · hands-on /);
     const head2 = flat(await page.textContent('[data-test="walk-longest"]'));

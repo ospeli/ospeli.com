@@ -21,7 +21,7 @@ async function marked(page) {
   await page.clock.fastForward(26 * 3600 * 1000);
   await walkIt(page, WALK3, { mapId: 'map-001' });
   await page.goto(`${env.appUrl}#/process/map-001`);
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   await page.click('[data-test="change-open"]');
   // After walk 2 (the latest walk, 3, is offered first since ospeli/ospeli#376).
   await page.selectOption('[data-test="change-after"]', '2');

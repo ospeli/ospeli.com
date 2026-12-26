@@ -36,7 +36,7 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
   test(`${width} px: "Walk 2 of 8 to 10" says why on the result and before the walk; a named step with no role says "Add the role"`, async () => {
     const { context, page, errors } = await openPage(env, { width, height, path: '#/process', touch: width < 640, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z' });
     await oneWalk(page);
-    await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+    await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     assert.equal(flat(await page.textContent('[data-test="walk-again-note"]')), 'Walk 2 of 8 to 10 on the same steps. They show how the time varies. Saved on this device only.');
 
     // The links: one for the step with no name, one for the step with a name and no role.

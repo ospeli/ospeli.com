@@ -26,7 +26,7 @@ async function seed(page, reasons) {
     await core.setMeta('process-maps', raw);
   }, reasons);
   await page.goto(`${env.appUrl}#/process/map-001`);
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
 }
 async function copied(page) {
   await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });

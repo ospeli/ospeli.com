@@ -202,12 +202,12 @@ test('tabs: named, keyboard reachable with the arrow keys, the choice in the add
   assert.equal(await page.getAttribute('[data-test="tab-edit"]', 'aria-selected'), 'true');
   await page.focus('[data-test="tab-edit"]');
   await page.keyboard.press('Home');
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   assert.match(page.url(), /#\/process\/map-001$/);
   await page.keyboard.press('End');
   await page.waitForSelector('.steps-box');
   await page.goBack();
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   assert.equal(await page.getAttribute('[data-test="tab-result"]', 'aria-selected'), 'true');
   assert.deepEqual(errors, []);
   await context.close();

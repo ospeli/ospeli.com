@@ -20,7 +20,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const CLOCK = '2026-11-10T14:00:00Z';
 const VISIT = [['Arrived', 'Patient', 0, 60], ['Checked in at front desk', 'Receptionist', 60, 120], ['Waited in waiting area', 'Patient', 60, 600], ['Seen by clinician', 'Doctor', 300, 600], ['Left', 'Patient', 360, 60]];
 const flat = (s) => (s || '').replace(/\s+/g, ' ').trim();
-const goMap = async (page) => { await page.goto(`${env.appUrl}#/process`); await page.waitForFunction(() => !document.querySelector('[data-test="result-panel"]')); await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]'); };
+const goMap = async (page) => { await page.goto(`${env.appUrl}#/process`); await page.waitForFunction(() => !document.querySelector('[data-test="result-panel"]')); await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' }); };
 const cmd = (page, name, input, role) => page.evaluate(async ([n, i, r]) => {
   const { runCommand } = await import('./core/commands.js');
   return runCommand(window.ospeli.core, n, i, { type: 'human', role: r });

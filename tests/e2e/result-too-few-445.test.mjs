@@ -24,7 +24,7 @@ for (const [width, height] of [[360, 640], [1280, 800]]) {
     await twoWalkMap(page);
     for (let k = 0; k < 2; k += 1) { await page.clock.fastForward(26 * 3600 * 1000); await walkIt(page, WALK3, { mapId: 'map-001' }); }
     await page.goto(`${env.appUrl}#/process/map-001`);
-    await page.waitForSelector('[data-test="result-table"]');
+    await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     await page.tap('[data-test="change-open"]');
     await page.selectOption('[data-test="change-after"]', '2');
     await page.tap('[data-test="change-save"]');

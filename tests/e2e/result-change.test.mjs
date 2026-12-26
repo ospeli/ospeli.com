@@ -15,7 +15,7 @@ after(async () => { await env.close(); });
 
 const DOCK = 96;
 const open = (o = {}) => openPage(env, { path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z', department: 'imaging', ...o });
-const goMap = async (page) => { await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]'); };
+const goMap = async (page) => { await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' }); };
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
 const CAVEAT = (n) => `Ospeli shows the difference. It does not say whether the change worked. ${n} walks are examples, not a sample.`;
 // Walk 3, after a change: the same list, the scan's wait down to 3 min, the other waits a little shorter.

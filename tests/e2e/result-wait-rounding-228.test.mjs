@@ -21,7 +21,7 @@ const STEPS = [['Checked in', 'Reception', 0, 60], ['Registered', 'Reception', 7
 test('390 px: the 91 s longest wait reads "1 min 31 s" in its row, the headline, under the bar, in Copy as text and in Edit map', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-02T09:00:00Z', department: 'imaging' });
   const fin = await walkIt(page, STEPS, { title: 'Outpatient scan' });
-  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   const head = flat(await page.textContent('[data-test="walk-longest"]'));
   assert.equal(head, 'Longest wait: 1 min 31 s before “Scan”');
   const row = (await cells(page, 'Scan'))[0];

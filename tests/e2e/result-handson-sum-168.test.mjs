@@ -25,7 +25,7 @@ for (const [width, height, touch] of [[360, 740, true], [390, 844, true], [1280,
     await page.clock.pauseAt(new Date('2026-12-04T09:05:00Z'));
     const fin = await walkIt(page, STEPS, { title: 'Outpatient scan' });
     await page.clock.resume();
-    await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+    await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     const rows = await page.$$eval('[data-test="result-table"] tbody tr', (trs) => trs.map((tr) => (tr.querySelector('td')?.textContent || '').replace(/\s+/g, ' ').trim()));
     const timed = rows.filter((r) => /hands-on|· /.test(r) && !/clock started/i.test(r));
     assert.ok(timed.length >= 7, JSON.stringify(rows));

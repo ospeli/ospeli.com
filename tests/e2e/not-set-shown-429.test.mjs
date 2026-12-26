@@ -62,7 +62,7 @@ for (const [width, height, touch] of [[360, 740, true], [390, 844, true], [1280,
     await tap('[data-test="walk-check-later"]');
 
     // The Result: no "Not set" anywhere; the step offers "Add the role".
-    await page.waitForSelector('[data-test="result-table"]');
+    await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     assert.doesNotMatch(await text(page, '#main'), /Not set/, 'the Result never says "Not set"');
     const link = page.locator('[data-test="name-step"]');
     assert.equal(await link.count(), 1);

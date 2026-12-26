@@ -20,7 +20,7 @@ const DAY1 = '2026-11-10T09:00:00Z'; // the first walk: day 1 of the pilot, whos
 const DAY10 = '2026-11-19T09:00:00Z';
 const PILOT_LAST = '2026-12-07';
 const flat = (s) => (s || '').replace(/\s+/g, ' ').trim();
-const goMap = async (page) => { await page.goto(`${env.appUrl}#/process`); await page.waitForFunction(() => !document.querySelector('[data-test="result-panel"]')); await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]'); };
+const goMap = async (page) => { await page.goto(`${env.appUrl}#/process`); await page.waitForFunction(() => !document.querySelector('[data-test="result-panel"]')); await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' }); };
 const actions = (page) => page.evaluate(async () => {
   const { runCommand } = await import('./core/commands.js');
   return (await runCommand(window.ospeli.core, 'ospeli_actions_list', { status: 'all', format: 'detailed' }, { type: 'human', role: 'ops-manager' })).actions;

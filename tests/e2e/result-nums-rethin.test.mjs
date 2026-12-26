@@ -22,7 +22,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z', department: 'imaging', width, height });
     await twoWalkMap(page);
     await page.goto(`${env.appUrl}#/process/map-001`);
-    await page.waitForSelector('[data-test="result-table"]');
+    await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     const at = await seen(page);
     assert.ok(at.every(Boolean), `walk 1 shows every number to start with: ${at}`);
     const card = await page.evaluate(() => document.querySelector('.rnums').closest('.card').getBoundingClientRect().height);

@@ -17,7 +17,7 @@ const flat = (s) => s.replace(/\s+/g, ' ').trim();
 test('360 px: a walk with an interruption defines it once under "How to read this" (#334)', async () => {
   const { context, page, errors } = await open();
   await walkIt(page, WALK1);
-  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   await page.waitForSelector('[data-test="read-this"]', { state: 'attached' });
   assert.equal(await page.locator('[data-test="read-interruption"]').count(), 1);
   const line = flat(await page.textContent('[data-test="read-interruption"]'));
@@ -32,7 +32,7 @@ test('360 px: a walk with an interruption defines it once under "How to read thi
 test('360 px: a walk with no interruption has no such line (#334)', async () => {
   const { context, page, errors } = await open();
   await walkIt(page, WALK1.map(({ stopAfter, stood, ...s }) => s));
-  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   await page.waitForSelector('[data-test="read-this"]', { state: 'attached' });
   assert.equal(await page.locator('[data-test="read-interruption"]').count(), 0);
   assert.deepEqual(errors, []);

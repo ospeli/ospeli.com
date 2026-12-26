@@ -31,7 +31,7 @@ test('360 px (a): a long wait with a short pause says the unseen seconds beside 
   await tick(page, 300); await run(page, 'ospeli_walks_pause'); await tick(page, 40); await run(page, 'ospeli_walks_resume'); await tick(page, 300);
   await run(page, 'ospeli_walks_step_start'); await tick(page, 240); await run(page, 'ospeli_walks_step_done'); await run(page, 'ospeli_walks_step_name', { name: 'Scan', role: 'Imaging staff' });
   const fin = await run(page, 'ospeli_walks_finish');
-  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   const head = flat(await page.textContent('[data-test="walk-longest"]'));
   assert.equal(head, 'Longest wait: at least 10 min before “Scan” (40 s more of it not seen)');
   assert.doesNotMatch(head, /under 1 min/);
@@ -45,7 +45,7 @@ test('360 px (b): two short walks: the waiting across them is said in seconds', 
   const fin = await walkIt(page, steps(10, 10), { title: 'Quick check' });
   await tick(page, 3600);
   await walkIt(page, steps(20, 25), { mapId: fin.mapId });
-  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   const parts = flat(await page.textContent('[data-test="walk-range-parts"]'));
   assert.match(parts, /^Waiting 20 s to 45 s · hands-on /, parts);
   const answer = flat(await page.textContent('[data-test="walk-answer"]'));

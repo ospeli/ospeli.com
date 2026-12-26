@@ -33,7 +33,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
       });
       mo.observe(document.body, { childList: true, subtree: true });
     }, shown.toString());
-    await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+    await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     const atInsert = await page.evaluate(() => window.__atInsert);
     assert.ok(atInsert, 'the observer saw the Result go in');
     // Settled: a few frames later, with the fonts in.

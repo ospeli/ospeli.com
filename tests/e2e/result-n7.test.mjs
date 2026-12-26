@@ -20,7 +20,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
   test(`${width} px: the wider step keeps its number; one rule for "stood still"; the names check and the walk lines agree with the page`, async () => {
     const { context, page, errors } = await open({ width, height });
     await nightSeven(page);
-    await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+    await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     await barsPlaced(page);
     // Item 1: walk 2's redone "Registered" (50 s) sits just before the 10-minute scan: the scan's number shows.
     const nums = await page.evaluate(() => [...document.querySelectorAll('[data-test="bar-walk"]')].map((b) => {
@@ -84,7 +84,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
 test('print and desktop: the names check is on paper; "Saved on this device only" at desktop width', async () => {
   const { context, page, errors } = await open({ width: 1280, height: 800, touch: false });
   await nightSeven(page);
-  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   assert.match(flat(await page.textContent('[data-test="walk-again-note"]')), /Saved on this device only\.$/);
   await page.emulateMedia({ media: 'print' });
   assert.equal(await page.evaluate(() => document.querySelector('[data-test="names-confirmed"]')?.checkVisibility() || false), true);

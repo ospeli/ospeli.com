@@ -41,7 +41,7 @@ test('360x740: a first walk finished while waiting, with a reason for that wait:
   const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z', department: 'imaging', width: 360, height: 740 });
   const mapId = await walkFinishedWaiting(page);
   await page.goto(`${env.appUrl}#/process/${mapId}`);
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   assert.equal((await page.textContent('[data-test="bar-end-reason"]')).replace(/\s+/g, ' ').trim(), WORDS);
   const size = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('[data-test="bar-end-reason"]')).fontSize));
   assert.ok(size >= 15, `15 px text (${size})`);

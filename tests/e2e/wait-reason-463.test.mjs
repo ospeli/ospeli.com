@@ -85,7 +85,7 @@ test('390x844, Imaging at Example Polyclinic: a wait carries "Room or equipment"
   assert.ok(mapId, `the walk made a map (${JSON.stringify(Object.keys(out))})`);
 
   await page.goto(`${env.appUrl}#/process/${mapId}`);
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   const result = flat(await page.innerText('[data-test="result-panel"]'));
   assert.match(result, /2 min 3\d s before “Scan”[^.]*\.? ?[^.]*Room or equipment/i, `the Result names the reason beside the wait: ${result.slice(0, 400)}`);
   await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });

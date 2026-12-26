@@ -27,7 +27,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
   test(`${width} px: the redone step has its own pattern and line, the names line is said once, the longest wait keeps its seconds, and "Name this step" opens Edit map at that step`, async () => {
     const { context, page, errors } = await open({ width, height });
     await redoWalk(page);
-    await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+    await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     // Item 3: seconds under 5 minutes in the headline and under the bar.
     assert.equal(flat(await page.textContent('[data-test="walk-longest"]')), 'Longest wait: 2 min 30 s before “Scan”');
     assert.equal(flat(await page.textContent('[data-test="bar-longest"]')), 'Longest wait: 2 min 30 s before “Scan”');
@@ -101,7 +101,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
 test('print: the names line and the redo line are on the printed page', async () => {
   const { context, page, errors } = await open({ width: 1280, height: 800, touch: false });
   await redoWalk(page);
-  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   await page.emulateMedia({ media: 'print' });
   const seen = await page.evaluate(() => ['names-from', 'result-again'].map((t) => document.querySelector(`[data-test="${t}"]`)?.checkVisibility() || false));
   assert.deepEqual(seen, [true, true]);
@@ -117,7 +117,7 @@ test('a walk with every name typed on the walk and no step done again: no names 
     await run(page, 'ospeli_walks_step_name', { name, role: 'Imaging staff', typed: true, roleFrom: 'chosen' });
   }
   await tick(page, 5); await run(page, 'ospeli_walks_finish');
-  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   assert.deepEqual(await page.evaluate(() => ['names-from', 'result-again', 'name-step'].map((t) => [t, document.querySelectorAll(`[data-test="${t}"]`).length, document.querySelector(`[data-test="${t}"]`)?.textContent || ''])), [['names-from', 0, ''], ['result-again', 0, ''], ['name-step', 0, '']]);
   assert.equal(flat(await page.textContent('[data-test="walk-longest"]')), 'Longest wait: 3 min 20 s before “Came in”');
   assert.deepEqual(errors, []);
@@ -127,7 +127,7 @@ test('a walk with every name typed on the walk and no step done again: no names 
 test('two walks at 360 px: the scan done again on walk 2 has its own pattern and the legend says so; the line with its total is in Copy as text; the first bar stays on the first screen', async () => {
   const { context, page, errors } = await open({ width: 360, height: 640 });
   await twoWalkMap(page);
-  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   const look = await page.evaluate(() => ({
     segs: [...document.querySelectorAll('[data-test="bar-walk"]')].map((b) => b.querySelectorAll('i[data-again="true"]').length),
     key: [...document.querySelectorAll('[data-test="bar-legend"] .key')].some((k) => k.textContent.trim() === 'Done again'),

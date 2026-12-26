@@ -52,7 +52,7 @@ test('#329 at 390 px: tied waits name the same steps everywhere, and 151 s reads
   const nameOf = (id) => map.today.steps.find((s) => s.id === id)?.name;
 
   // ---- Result
-  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   const head = flat(await page.textContent('[data-test="walk-longest"]'));
   assert.equal(head, TIED, 'the headline');
   assert.equal(flat(await page.textContent('[data-test="bar-longest"]')), TIED, 'the line under the bar says the headline\'s words');

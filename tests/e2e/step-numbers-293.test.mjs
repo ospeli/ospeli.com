@@ -100,7 +100,7 @@ test('390x844: steps after a step that did not happen keep their list numbers on
   await page.tap(main); // Finish walk
   await page.tap('[data-test="walk-finish-yes"]');
   await page.waitForSelector('[data-test="walk-answer"]');
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   await page.waitForSelector('html[data-route]');
 
   // The Result's bar for walk 2: Scan is 5 and Left is 7.

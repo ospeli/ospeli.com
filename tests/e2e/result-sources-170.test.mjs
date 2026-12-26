@@ -19,7 +19,7 @@ const LOOK = 'A timed look at one patient visit. It does not show that any check
 test('360 px: the list\'s words are dashed on their rows; the picked step only its role; the one-visit line is said once; Copy and print carry both', async () => {
   const { context, page, errors } = await open({ width: 360, height: 640 });
   await redoWalk(page);
-  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+  await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   // Drawn apart without colour and without extra height: the list's words are underlined with dashes,
   // and a screen reader hears which part came from the list.
   const marks = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-test="result-table"] tr[data-row]')].map((tr) => {

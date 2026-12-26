@@ -17,7 +17,7 @@ test('390 by 844: mark a change with picks; the Result says the record; no typed
   const { context, page, errors } = await openPage(env, { path: '#/process', width: 390, height: 844, touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z', department: 'imaging' });
   await twoWalkMap(page);
   await page.goto(`${env.appUrl}#/process/map-001`);
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   await page.tap('[data-test="change-open"]');
   assert.deepEqual(await page.locator('[data-test="change-what"] option').allTextContents(), ['Not said', 'Staffing', 'Room or layout', 'Order of steps', 'Equipment', 'Booking times', 'Something else']);
   assert.deepEqual(await page.locator('[data-test="change-expect"] option').allTextContents(), ['Not said', 'Shorter', 'Longer', 'Not sure']);

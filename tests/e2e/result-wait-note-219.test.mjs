@@ -42,7 +42,7 @@ for (const [width, height] of [[360, 740], [1280, 800]]) {
   test(`${width} px: a wait with notes says so on its row, beside the headline, in Copy as text and the CSV`, async () => {
     const { context, page, errors } = await openPage(env, { width, height, path: '#/process', touch: width < 640, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-02T09:00:00Z', department: 'pharmacy' });
     const fin = await notedWalk(page);
-    await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');
+    await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     assert.equal(flat(await page.textContent('[data-test="walk-longest"]')), HEAD);
     assert.deepEqual(await page.$$eval('[data-test="bar-longest"]', (ps) => ps.map((p) => p.textContent.replace(/\s+/g, ' ').trim())), [HEAD]);
     assert.match((await cells(page, 'Picked'))[0], / · 1 time noted during this wait$/);

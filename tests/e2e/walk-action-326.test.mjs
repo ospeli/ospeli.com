@@ -21,7 +21,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const flat = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const open = (o) => openPage(env, { path: '#/process', locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z', department: 'imaging', ...o });
 // Through the maps list, so the Result is drawn afresh after a walk made through the command layer.
-const goMap = async (page) => { await page.goto(`${env.appUrl}#/process`); await page.waitForFunction(() => !document.querySelector('[data-test="result-panel"]')); await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]'); };
+const goMap = async (page) => { await page.goto(`${env.appUrl}#/process`); await page.waitForFunction(() => !document.querySelector('[data-test="result-panel"]')); await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' }); };
 const actions = (page) => page.evaluate(async () => {
   const { runCommand } = await import('./core/commands.js');
   return (await runCommand(window.ospeli.core, 'ospeli_actions_list', { status: 'all', format: 'detailed' }, { type: 'human', role: 'ops-manager' })).actions;

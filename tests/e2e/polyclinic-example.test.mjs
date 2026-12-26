@@ -45,7 +45,7 @@ test('390 px: a walk\'s Result and Outpatient clinics name "Wait to be seen" and
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/process', locale: 'en-GB', timezoneId: 'UTC', department: 'imaging' });
   await walkIt(page, IMAGING.map(([name, role]) => ({ name, role, wait: 60, work: 60 })));
   await page.goto(`${env.appUrl}#/process/map-001`);
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   await page.waitForSelector('[data-test="read-this"] [data-test="visit-words"]', { state: 'attached' }); // with every definition, under "How to read this"
   const onResult = await words(page);
 

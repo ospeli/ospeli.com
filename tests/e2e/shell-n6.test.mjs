@@ -288,7 +288,7 @@ test('1280x800: the rail, the content beside it and the ribbon at the foot of th
   await asHuman(page, 'ospeli_walks_start', { guidanceSeen: true, department: 'imaging' }, 'radiographer');
   for (const h of ['#/home', '#/journey', '#/process', '#/me', `#/process/${mapId}`]) {
     await go(page, h);
-    if (h.endsWith(mapId)) await page.waitForSelector('[data-test="result-table"]');
+    if (h.endsWith(mapId)) await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     await page.waitForFunction(() => { const r = document.querySelector('#walk-ribbon'); return r && !r.hidden; });
     await page.waitForTimeout(300);
     const look = await page.evaluate(() => {

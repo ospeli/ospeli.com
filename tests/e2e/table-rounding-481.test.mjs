@@ -21,7 +21,7 @@ test('390 by 844: every Before and After cell of the before-and-after table keep
   const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width: 390, height: 844, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z', department: 'imaging' });
   await threeWalkNine(page);
   await page.goto(`${env.appUrl}#/process/map-001`);
-  await page.waitForSelector('[data-test="result-table"]');
+  await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
   await page.tap('[data-test="change-open"]');
   await page.selectOption('[data-test="change-after"]', '2');
   await page.tap('[data-test="change-save"]');

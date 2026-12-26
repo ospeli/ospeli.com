@@ -23,7 +23,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // A wide stand-in font for the first paint (as before Nunito has arrived).
     await page.evaluate(() => { const s = document.createElement('style'); s.id = 'wide-font'; s.textContent = '.rnum { letter-spacing: 40px; }'; document.head.append(s); });
     await page.goto(`${env.appUrl}#/process/map-001`);
-    await page.waitForSelector('[data-test="result-table"]');
+    await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     await page.clock.runFor(100); await frames(page);
     const wide = await seen(page);
     assert.ok(wide.filter(Boolean).length < wide.length, `wide numbers: some are left out to start with: ${wide}`);
