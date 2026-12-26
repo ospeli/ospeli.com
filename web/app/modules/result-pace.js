@@ -226,6 +226,7 @@ async function fill({ ctx, core, m, records, list, card }) {
         h('label', { for: id }, `People working as ${role}`),
         h('input', { id, type: 'number', inputmode: 'numeric', min: '1', max: '50', step: '1', placeholder: 'Not set', 'data-test': 'pace-people', style: FIELD, 'data-role': role, value: staff[role] ? String(staff[role]) : '',
           onchange: (e) => {
+            ui.open = true; // a box was used, so the part is open: never drawn again closed over its own answer
             // An empty box clears the number; anything else must be a whole number from 1 to 50, or it is
             // refused in words and the saved number stays (#481 item 5: 0, -2 or 999999 were cleared silently).
             const raw = String(e.target.value ?? '').trim(); const v = Number(raw);
