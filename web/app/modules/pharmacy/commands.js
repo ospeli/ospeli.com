@@ -20,7 +20,7 @@ import {
   KINDS, PRIORITIES, PLANNED, HOLD_REASONS, CANCEL_REASONS, STATE_WORDS, MAX_ITEMS, UNDO_MINUTES, DOUBLE_TAP_MINUTES, WORK_DAY, ESTIMATE_LAST, ESTIMATE_MIN,
   STALL_MINUTES, LATE_HOUR, REQUEST_ID_PATTERN, GUIDE_RULES, PLANNED_BY, RECHECK_REASONS, WARD_CANCEL_REASONS,
   deriveRequests, stateOf, isOpen, nextRequestId, sortQueue, orderReason, nextStep, undoable, estimateFor, inWorkDay, plannedByMs, dischargeToday, heldMinutes,
-  dischargeTurnaround, stageTimes, collectionWait, guideOn, ruleLateRequests, ruleWaitingTooLong, whenText, clockText, localDayStart, urgentByWard,
+  dischargeTurnaround, stageTimes, collectionWait, guideOn, ruleLateRequests, ruleWaitingTooLong, whenText, dueHomeText, clockText, localDayStart, urgentByWard,
   SCRIPT_ID_PATTERN, P90_MIN, PERCENTILE_METHOD, deriveScripts, nextScriptId, slipWords, scriptTurnaround,
 } from './logic.js';
 import { codeLabel } from '../../core/codes.js';
@@ -443,7 +443,7 @@ export const COMMANDS = [
       const cut = page(list, input.limit, 50);
       const bedRow = (b) => { const s = board.beds.get(b.id); const r = (openDischarge.get(b.id) || []).find((x) => forPatient(x, s.encounter));
         return { bedId: b.id, bedName: currentWords(b.name), wardId: b.parentId, wardName: info.wardName(b.parentId), plannedDischarge: s.state === 'expected-discharge',
-          ...(s.expectedAt ? { expectedAt: s.expectedAt, expectedText: whenText(Date.parse(s.expectedAt), nowMs, info.offsetMinutes) } : {}),
+          ...(s.expectedAt ? { expectedAt: s.expectedAt, expectedText: dueHomeText(Date.parse(s.expectedAt), nowMs, info.offsetMinutes) } : {}),
           request: r ? { id: r.id, state: stateOf(r), stateName: STATE_WORDS[stateOf(r)] } : null }; };
       const withPatient = info.beds.filter((b) => ['occupied', 'expected-discharge'].includes(board.beds.get(b.id)?.state));
       return {

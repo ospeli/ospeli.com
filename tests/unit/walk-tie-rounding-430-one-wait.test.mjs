@@ -99,23 +99,30 @@ test('#430 one walk: the 61 s the work stood still is the longest hold-up, named
 
 test('#430: "No wait of 30 seconds or more" is never said beside 30 s or more of waiting; a stood-still block alone is named', () => {
   const list = [{ id: 'a', name: 'Booked in', role: 'Reception' }, { id: 'b', name: 'Checks', role: 'Nurse' }, { id: 'c', name: 'Seen', role: 'Doctor' }];
-  const small = { id: 'w1', steps: [{ stepId: 'a', waitSec: 20, workSec: 30 }, { stepId: 'b', waitSec: 25, workSec: 40 }, { stepId: 'c', waitSec: 20, workSec: 50 }] };
+  // A real walk (over 5 minutes) of short waits.
+  const small = { id: 'w1', steps: [{ stepId: 'a', waitSec: 20, workSec: 330 }, { stepId: 'b', waitSec: 25, workSec: 40 }, { stepId: 'c', waitSec: 20, workSec: 50 }] };
   const items = data.visitItems(list, small);
   const wt = data.walkWaiting(list, small);
   assert.equal(wt.words, '1 min 5 s');
   assert.equal(longestLine(items, [], { stood: [], total: wt }), 'No single wait of 30 seconds or more on this walk. Its waiting in all (1 min 5 s) is shorter waits added together.');
   assert.doesNotMatch(longestLine(items, [], { stood: [], total: wt }), /^No wait of/);
-  // Under 30 s in all: the old words stay.
-  const tiny = { id: 'w2', steps: [{ stepId: 'a', waitSec: 5, workSec: 30 }, { stepId: 'b', waitSec: 9, workSec: 40 }] };
+  // Under 30 s in all on a real walk: the old words stay.
+  const tiny = { id: 'w2', steps: [{ stepId: 'a', waitSec: 5, workSec: 330 }, { stepId: 'b', waitSec: 9, workSec: 40 }] };
   assert.equal(longestLine(data.visitItems(list, tiny), [], { total: data.walkWaiting(list, tiny) }), words.NO_LONG_WAIT(false));
   assert.equal(words.NO_LONG_WAIT(false), 'No wait of 30 seconds or more on this walk.');
+  // A quick try (5 minutes or less) names its longest short wait: never "No wait" above a waiting share.
+  const quick = (steps, l = list) => longestLine(data.visitItems(l, { id: 'q', steps }), [], { total: data.walkWaiting(l, { id: 'q', steps }) });
+  assert.equal(quick([{ stepId: 'a', waitSec: 2, workSec: 3 }, { stepId: 'b', waitSec: 5, workSec: 1 }, { stepId: 'c', waitSec: 10, workSec: 2 }]), 'Longest wait: 10 s before “Seen”. A quick try: real waits are usually longer.');
+  assert.match(quick([{ stepId: 'a', waitSec: 20, workSec: 30 }, { stepId: 'b', waitSec: 25, workSec: 40 }, { stepId: 'c', waitSec: 20, workSec: 50 }]), /^Longest wait: 25 s before “Checks”\. A quick try:/, 'the same when the short waits add up to more than 30 s');
+  assert.match(quick([{ stepId: 'a', waitSec: 5, workSec: 3 }, { stepId: 'b', waitSec: 5, workSec: 1 }]), /^Longest waits, tied: .*“Booked in”.*“Checks”\. A quick try:/, 'the one tie rule');
+  assert.equal(quick([{ stepId: 'a', waitSec: 0, workSec: 3 }]), 'No wait of 30 seconds or more on this walk.', 'no wait at all: nothing to name');
   // Every wait under 30 s, and a step stood still 1 min 30 s (r1's walk): the hold-up is named, never "No wait".
   const stood = { id: 'w3', steps: [{ stepId: 'a', waitSec: 20, workSec: 30 }, { stepId: 'b', waitSec: 25 + 90, interruptedWaitSec: 90, interruptions: 1, interrupted: true, workSec: 40 }, { stepId: 'c', waitSec: 20, workSec: 50 }] };
   const its = data.visitItems(list, stood); const st = data.stoodTop(its);
   assert.equal(longestLine(its, [], { stood: st.top, total: data.walkWaiting(list, stood) }), 'Longest hold-up: 1 min 30 s at “Checks” (work stood still)');
   // A wait marked planned or required is left out of the longest wait: the words say so.
   const planned = [{ ...list[0] }, { ...list[1], plannedWait: true }, list[2]];
-  const pl = { id: 'w4', steps: [{ stepId: 'a', waitSec: 5, workSec: 30 }, { stepId: 'b', waitSec: 300, workSec: 40 }] };
+  const pl = { id: 'w4', steps: [{ stepId: 'a', waitSec: 5, workSec: 30 }, { stepId: 'b', waitSec: 200, workSec: 40 }] }; // under 5 minutes: said the same on a quick try
   assert.equal(longestLine(data.visitItems(planned, pl), [], { total: data.walkWaiting(planned, pl) }), 'No wait of 30 seconds or more on this walk, other than waits marked planned or required.');
 });
 
@@ -148,9 +155,9 @@ test('#430 two walks: each walk\'s figure is the same in its own line, the range
   const rows = csvRows(data.csvOf({ title: 'Day surgery visit', department: 'Outpatients', list, records, dateOf: (iso) => iso.slice(0, 10) }));
   const c = rows[0].indexOf('walk waiting in all as the Result says it');
   assert.deepEqual([...new Set(rows.slice(1).map((r) => `${r[2]}:${r[c]}`))], ['1:at least 3 min 59 s', '2:38 s']);
-  // Walk 1's line under its bar names the hold-up; walk 2 has no wait or hold-up of 30 s or more, and 38 s in all.
+  // Walk 1's line under its bar names the hold-up; walk 2 (under 5 minutes, every wait under 30 s, 38 s in all) is a quick try: its longest waits named, never "No wait".
   assert.match(model.walks[0].longest, /^Longest hold-up: 1 min 1 s at “Admission checks” \(work stood still\)/);
-  assert.equal(model.walks[1].longest, 'No single wait of 30 seconds or more on this walk. Its waiting in all (38 s) is shorter waits added together.');
+  assert.equal(model.walks[1].longest, 'Longest waits, tied: 10 s before “Arrived at day unit” and “Seen by anaesthetist”. A quick try: real waits are usually longer.');
   // The two-walk headline names the hold-up on walk 1 after the longest wait.
   const lo = data.walksLongest(list, records, rg);
   const lw = words.withWalksHoldUps(words.longestWalks(lo), data.walksHoldUps(list, records, lo));

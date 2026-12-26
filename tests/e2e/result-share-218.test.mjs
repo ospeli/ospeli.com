@@ -54,7 +54,9 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const answer = flat(await page.textContent('[data-test="walk-answer"]'));
     assert.match(answer, /40 s start to finish on this walk/);
     assert.match(answer, /4 s not seen \(walk paused\): not counted as waiting or hands-on\./);
-    assert.match(answer, /No wait of 30 seconds or more on this walk\./);
+    // A quick try names its longest short wait (paused during it: "at least"), never "No wait" above a waiting share.
+    assert.match(answer, /Longest wait: at least 9 s before “[^”]+”\. A quick try: real waits are usually longer\./);
+    assert.doesNotMatch(answer, /No wait of/);
     const table = flat(await page.innerText('[data-test="result-table"]'));
     assert.match(table, /wait at least 9 s · 3 s/);
     assert.match(table, /wait 3 s · 2 s/);

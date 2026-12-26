@@ -40,7 +40,7 @@ export const GEN_EVIDENCE = 'Evidence: weak. No study of routine generator testi
 export const LEVELS_EVIDENCE = 'Evidence: weak. No study on stored water levels was found. The levels are an example setting, not a standard, and are not shown to make a site safer.';
 export const KPIS = [
   { id: 'generator-test-compliance', name: 'Generator tests carried out on time', unit: '%',
-    definition: 'The core measure "planned checks done by due date" (KPI dictionary D-13) for check type generator-test: scheduled generator tests recorded (pass or fail) by their due date, divided by generator tests due in the period. Each generator is due once in each period of its schedule. A failed test counts as done for this measure (the test was carried out), so this share does not say the generators work: the tests that passed are shown beside it as their own figure, failed tests are counted too, and the generator stays in Needs attention until a later test passes. A test recorded late counts for the period it was recorded in and does not fill the period it missed.',
+    definition: 'The core measure "planned checks done by due date" (KPI dictionary D-13) for check type generator-test: scheduled generator tests recorded (pass or fail) by their due date, divided by generator tests due in the period. Each generator is due once in each period of its schedule. A failed test counts as done for this measure (the test was carried out), so this share does not say the generators work: the tests that passed are shown beside it as their own figure, failed tests are counted too, and the generator stays in Needs attention until a later test passes (an on-load failure: until an on-load test passes). A test recorded late counts for the period it was recorded in and does not fill the period it missed.',
     counts: 'Generator test periods with a test recorded inside them, settled in the period.', outOf: 'Generator test periods settled in the period: done, or ended with no test.',
     leavesOut: 'The current period while it is still open and no test has been recorded; periods that ended before the first check in this device\'s log, and periods with no test that began before it (only part of them was watched; they are counted apart). Weeks from before the log began are not counted as missed; with no check recorded at all, every period in the window counts.',
     source: 'local definition (KPI dictionary D-13). The schedule is an example setting; a site that follows a national or insurer\'s standard for standby power sets its own from that standard.',
@@ -311,7 +311,9 @@ async function overview(core, input, wards = null) {
   }));
   const problems = problemChecks(checks).map(({ check: c, problem }) => ({
     checkKind: c.checkKind, checkName: CHECK_KINDS[c.checkKind].name, targetId: c.targetId, targetName: info.nameOf(c.targetId), problem,
-    last: lastOut(c), text: `${problem.words}: ${whenText(Date.parse(c.at), off)}. In this list until a later check is normal.`,
+    last: lastOut(c), text: c.load === 'on-load'
+      ? `${problem.words} on load: ${whenText(Date.parse(c.at), off)}. In this list until a test on load passes; a pass off load does not clear it.`
+      : `${problem.words}: ${whenText(Date.parse(c.at), off)}. In this list until a later check is normal.`,
     ...(c.checkKind === 'gas-check' ? { procedure: GAS_FIRST } : {}),
   }));
   const rank = { overdue: 0, due: 1, done: 2 };
@@ -431,14 +433,14 @@ const AGO = (what) => ({ type: 'integer', enum: AGO_MINUTES, description: `How m
 export const COMMANDS = [
   {
     name: 'ospeli_facilities_overview',
-    summary: 'Utilities at a glance, in one call: what needs attention first (scheduled checks missed with no check since; the newest check failed, or a medical gas supply level picked as low or on reserve, until a later check is normal; open outages with how long), every scheduled check with its status (done, due, overdue) and due day, the newest fuel and water readings against the site\'s levels, outage hours this month by utility, the waste log this month (containers by stream, missed collections still waiting), the measures with their definitions and sources, and the guide\'s suggestions with their reasons (empty while the guide is off). Building and plant faults are Engineering\'s work orders: use ospeli_workorders_next with team estates. Read-only.',
+    summary: 'Utilities at a glance, in one call: what needs attention first (scheduled checks missed with no check since; the newest check failed, or a medical gas supply level picked as low or on reserve, until a later check is normal (a generator test failed on load, until a test on load passes); open outages with how long), every scheduled check with its status (done, due, overdue) and due day, the newest fuel and water readings against the site\'s levels, outage hours this month by utility, the waste log this month (containers by stream, missed collections still waiting), the measures with their definitions and sources, and the guide\'s suggestions with their reasons (empty while the guide is off). Building and plant faults are Engineering\'s work orders: use ospeli_workorders_next with team estates. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       days: { type: 'integer', minimum: 7, maximum: 90, description: 'The period for generator tests carried out on time: the last this many days. Default 30. Outage hours are always for the current month.' },
       format: FORMAT('the values without their definitions', 'each value with its definition, source and breakdown') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'attention', 'checks', 'readings', 'kpis', 'readOnly', 'planned', 'levels', 'guide', 'note'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, offsetMinutes: { type: 'integer', description: 'The site\'s offset from UTC, used for due days and months.' },
-      attention: { type: 'object', required: ['overdue', 'problems', 'openOutages'], properties: { overdue: { type: 'array' }, problems: { type: 'array', description: 'Each asset or place whose newest check failed, or whose medical gas supply level was picked as low or on reserve, until a later check is normal. It records what was seen; it never says whether a supply is safe.' }, openOutages: { type: 'array' },
+      attention: { type: 'object', required: ['overdue', 'problems', 'openOutages'], properties: { overdue: { type: 'array' }, problems: { type: 'array', description: 'Each asset or place whose newest check failed, or whose medical gas supply level was picked as low or on reserve, until a later check is normal; a generator test failed on load stays until a test on load passes. It records what was seen; it never says whether a supply is safe.' }, openOutages: { type: 'array' },
         wasteMissed: { type: 'array', description: 'Waste collections recorded as missed, each until a later collection of the same stream at the same place is recorded. Oldest first.' } } },
       checks: { type: 'array', items: { type: 'object', required: ['checkKind', 'targetId', 'targetName', 'status', 'dueBy'] } },
       readings: { type: 'array', description: 'The newest fuel and water reading of each tank, with the site\'s level and whether it is below.' },

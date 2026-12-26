@@ -28,6 +28,8 @@ export const WALKS_NOT_IN_EXPORT = 'Walks are not in this export; use the walks 
 // device was last used, which tells a reset from storage the browser cleared (app.js, issue #87).
 export function forgetTyped(store = globalThis.localStorage) {
   try { for (const k of Object.keys(store)) if (k.startsWith('ospeli-') && k !== 'ospeli-device-marker') store.removeItem(k); } catch { /* blocked: nothing was kept */ }
+  // The example kept apart from this phone's own data goes too (app.js LOOK_STORE).
+  try { globalThis.indexedDB?.deleteDatabase('ospeli-look'); } catch { /* none here */ }
 }
 
 const roleName = (id) => (id === 'system' ? 'System' : roleById(id)?.name || id);
@@ -569,7 +571,7 @@ export async function render(el, ctx) {
     const agentsOn = await core.agentAccessInUse();
     if (!confirm(`Delete all Ospeli data on this device?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data. ${WALKS_NOT_IN_EXPORT}`)) return;
     await core.reset(ctx.role);
-    forgetTyped();
+    if (!ctx.look) forgetTyped();
     await core.record(ctx.role, 'data.reset');
     genLine?.remove(); // nothing is loaded now (issue #7)
     ctx.toast(agentsOn ? 'Device data cleared. Agents are off.' : 'Device data cleared');
@@ -587,7 +589,7 @@ export async function render(el, ctx) {
       if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data. ${WALKS_NOT_IN_EXPORT}`)) return;
       btn.disabled = true;
       await core.reset(ctx.role);
-      forgetTyped();
+      if (!ctx.look) forgetTyped();
       const res = await loadSyntheticHospital(core, { end: currentHour(), example });
       await core.record(ctx.role, 'data.synthetic-loaded', null, { seed: res.meta.seed, end: res.meta.end, ...(res.meta.example ? { example: res.meta.example } : {}) });
       ctx.toast(`${name} loaded`);

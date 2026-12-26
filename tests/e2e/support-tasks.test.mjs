@@ -58,8 +58,29 @@ test('a porter takes a job from Accept to Done and the measures update', async (
   assert.equal(after.startedCount, before.startedCount + 1);
   assert.equal(after.open, before.open - 1);
   assert.ok(after.pastTarget < before.pastTarget, 'the late job no longer counts as past target');
-  assert.match(await page.locator('#kpi-late b').textContent(), new RegExp('^' + after.pastTarget + '$'));
+  assert.equal(await page.locator('#kpi-open b').textContent(), String(after.open));
   assert.match(await page.locator('#log li').first().textContent(), /finished/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the person doing the job sees a neutral wait; the count past target is the supervisor\'s, as team workload', async () => {
+  const { context, page, errors } = await open(390);
+  const jobs = (await api(page, 'get')).openJobs;
+  for (const [role, team] of [['porter', 'p-east'], ['cleaner', 'c-main']]) {
+    await page.click('#r-' + role);
+    await page.selectOption('#team-pick', team);
+    assert.ok(jobs.some((j) => j.pastTarget && j.status === 'waiting' && /^(Transport · East|Cleaning · Main)/.test(j.team)), 'the example has jobs past target');
+    await page.locator('#incoming .go').first().click();
+    assert.doesNotMatch(await page.locator('main').innerText(), /past (the|start|target)|start target/i, role);
+    assert.match((await page.locator('.job .clock').first().innerText()).replace(/\s+/g, ' '), /^Waiting \d+ min$/);
+    assert.equal(await page.locator('.job.late, .pill.hot, .stat.alert, .lateline, .tag.time').count(), 0, `no red on the ${role}'s own screen`);
+    const ink = await page.locator('.job .clock').evaluateAll((els) => [...new Set(els.map((e) => getComputedStyle(e).color))]);
+    assert.deepEqual(ink, ['rgb(11, 47, 78)'], 'clocks in the page\'s own navy');
+  }
+  await page.click('#r-supervisor');
+  assert.equal(await page.locator('#kpi-late b').textContent(), String((await api(page, 'kpis')).pastTarget));
+  assert.match(await page.locator('.team .load').allInnerTexts().then((x) => x.join('\n')), /\d+ on shift, 0 free, \d+ jobs? past target: ask for help/);
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -19,7 +19,7 @@ import { departmentById } from './departments.js';
 import { ROUNDING_WORDS } from '../core/durations.js';
 import { siteDate, siteHHMM } from '../core/site-clock.js';
 import { visitWordsBlock, visitTimes, WAIT_TO_BE_SEEN, DOOR_TO_DOOR } from '../core/visit-words.js';
-import { recordsOf, resultModel, barsCard, placeBars, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
+import { recordsOf, resultModel, barsCard, placeBars, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox, longestLine } from './result-view.js';
 import { paceCard } from './result-pace.js';
 import { resultActionCard } from './result-action.js';
 import { ourWayCard } from './our-way.js';
@@ -451,7 +451,7 @@ export async function render(el, ctx) {
     const vt = measuredView && !rangeView && !moved && records?.length === 1 ? visitTimes(walkItems(m.today.steps, records[0])) : null;
     const answer = rangeView ? rangeAnswer : measuredView ? h('section', { class: `card walk-answer${moved ? ' is-warn' : ''}`, 'data-test': 'walk-answer', 'aria-label': 'What this walk showed' },
       moved ? h('p', { class: 'walk-clock', role: 'alert', 'data-test': 'walk-clock' }, h('b', {}, 'The phone\'s clock changed during this walk.'), ` The times on this map may be wrong. Walk the next ${nextWord(m.walk?.department)} to get times you can use.`) : null,
-      moved ? null : headline(lw1, NO_LONG_WAIT(false, wt1, { planned: steps.some((x) => x.plannedWait && (x.wait || 0) >= 30) }), sec1, reason1),
+      moved ? null : headline(lw1, rec1 ? longestLine(visitItems(m.today.steps, rec1), [], { total: wt1 }) : NO_LONG_WAIT(false, wt1, { planned: steps.some((x) => x.plannedWait && (x.wait || 0) >= 30) }), sec1, reason1),
       // #102: a wait far beyond the walk's own pace may be a clock set forward. A note; the time is kept.
       paceNote ? h('p', { class: 'wa-line', 'data-test': 'walk-clock-check' }, PACE_CHECK_WORDS) : null,
       h('p', { class: 'wa-big', 'data-sec': String(a.elapsed + extra.notSeen) }, h('b', {}, tot.startToFinish), moved ? ' (may be wrong) start to finish on this walk' : ' start to finish on this walk'),

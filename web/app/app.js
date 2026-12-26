@@ -11,7 +11,7 @@ import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES, ROLE_GROUPS } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
-import { firstExample, linkOpen, linkWants, fromPublicPage, onlyLooked, FIRST_OPEN, FIRST_FILES, firstWalksFile, plainOpen } from './modules/first-open.js';
+import { firstExample, linkOpen, linkWants, fromPublicPage, onlyLooked, needsLook, LOOK_STORE, FIRST_OPEN, FIRST_FILES, firstWalksFile, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 import { practiceList, addPracticePatients } from './modules/practice.js';
 import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
@@ -387,6 +387,7 @@ function buildShell(ctx) {
   // The walk ribbon (issue #179): a running walk shows on every page but the walk itself.
   ctx.ribbon = installRibbon(ctx, { toast });
   showPractice(ctx);
+  showLook(ctx);
 }
 
 // The menu column starts under the top bar, which is taller while a line shows in it (the site's
@@ -857,6 +858,33 @@ const mark = (name) => { try { performance.mark(`ospeli:${name}`); } catch { /* 
 // drawn, so the font's files do not share the slow line with the first screen's own.
 const fontsNow = () => { delete document.documentElement.dataset.fonts; };
 
+// Whether this tab shows the example kept apart (LOOK_STORE). Per tab, so another tab stays on the phone's own.
+const LOOK_KEY = 'ospeli-look-tab';
+function lookOn() { try { return sessionStorage.getItem(LOOK_KEY) === '1'; } catch { return false; } }
+function setLook(on) { try { if (on) sessionStorage.setItem(LOOK_KEY, '1'); else sessionStorage.removeItem(LOOK_KEY); } catch { /* blocked: a reload opens the phone's own data */ } }
+// Back to what this phone holds. replace(): the example is not a step to go back to.
+function leaveLook(hash) { setLook(false); history.replaceState(null, '', hash); location.reload(); }
+// Timing a visit is always kept with the phone's own data, never in the example.
+function leaveToWalk(ctx) {
+  if (!ctx.look || !/^#\/process\/walk(\/|$)/.test(location.hash)) return false;
+  leaveLook('#/process/walk');
+  return true;
+}
+function showLook(ctx) {
+  if (!ctx.look) return;
+  $('.topbar').append(h('div', { class: 'practice-bar look-bar', 'data-test': 'look-bar' },
+    h('span', { role: 'status' }, 'An example. What you saved on this phone is not changed.'),
+    h('button', { type: 'button', class: 'btn btn-ghost practice-leave', 'data-test': 'look-leave', onclick: () => leaveLook('#/home') }, 'Go to mine')));
+  fitTop();
+}
+// Nobody has done anything on this phone's example but open it by a public link (first-open.js onlyLooked).
+// A phone opened plainly is not one of these: the person answered, or waved away, where they work.
+async function onlyOpened(core, unfinished, made) {
+  return !unfinished && !!made && fromPublicPage(window) && !(await core.getMeta('own-site', null))
+    && (await core.getMeta('link-open', null)) === true && (await core.getMeta(ROLE_GIVEN, null)) !== false
+    && onlyLooked(await core.auditLog()) && !(await (await import('./modules/welcome.js')).heldOnPhone({ core }));
+}
+
 async function boot() {
   mark('files-read');
   if (ON_SITE_SERVER) { fontsNow(); return bootOnSite(); }
@@ -866,22 +894,33 @@ async function boot() {
   // Polyclinic opens on the clinic queue, not Now (cold-start gate), so its file is asked for then.
   const asked = !['', '#', '#/'].includes(location.hash);
   if (asked) moduleById(parseRoute(location.hash).id)?.load?.().catch(() => { /* route() reports it */ });
-  const adapter = await openStorage('ospeli');
-  const core = await Core.open({ adapter });
+  // This tab shows the example kept apart from the phone's own data (LOOK_STORE) until the person goes back
+  // to their own, or follows another public link, which is judged again from the phone's own data.
+  let look = !fromPublicPage(window) && lookOn();
+  if (!look) setLook(false);
+  let adapter = await openStorage(look ? LOOK_STORE : 'ospeli');
+  let core = await Core.open({ adapter });
   mark('storage-open');
   // First run on this device: load the synthetic example site, Example Polyclinic (#324).
   // If an earlier setup was interrupted, start it again so the site is never half loaded.
-  const unfinished = await setupUnfinished(core);
+  let unfinished = await setupUnfinished(core);
+  let made = await core.getMeta('generator', null);
+  let looked = await onlyOpened(core, unfinished, made);
+  if (!look && !looked && !unfinished && adapter.kind === 'indexeddb' && fromPublicPage(window)
+    && needsLook(window, { shape: await siteShape(core), maps: ((await core.getMeta('process-maps', null))?.maps || []).map((m) => m.id), notUsed: NOT_AT_EXAMPLE })) {
+    const own = adapter; core.channel?.close(); // this tab stops following the phone's own data
+    adapter = await openStorage(LOOK_STORE); core = await Core.open({ adapter });
+    if (adapter.kind === 'indexeddb') {
+      look = true; setLook(true); await own.close?.();
+      unfinished = await setupUnfinished(core); made = await core.getMeta('generator', null);
+      looked = !unfinished && !!made; // whatever was tapped in it is the example's, never the person's own
+    } else { adapter = own; core = await Core.open({ adapter }); }
+  }
   const firstRunDone = await core.getMeta('firstRunDone');
   // 25 Dec 2026, 30 reviews: a visitor who opened the example by one public link and now follows another.
   // Only where the phone holds an example, and its trail shows that nobody has done anything on it but
   // open it by a link (onlyLooked): no entry, no imported walk, no job picked, no setting changed. Then
   // the example this link needs is loaded in its place, and the page opens for a job that uses it.
-  const made = await core.getMeta('generator', null);
-  // A phone opened plainly is not one of these: the person answered, or waved away, where they work.
-  const looked = !unfinished && !!made && fromPublicPage(window) && !(await core.getMeta('own-site', null))
-    && (await core.getMeta('link-open', null)) === true && (await core.getMeta(ROLE_GIVEN, null)) !== false
-    && onlyLooked(await core.auditLog()) && !(await (await import('./modules/welcome.js')).heldOnPhone({ core }));
   const swap = looked && !!linkWants(window, made.example || 'hospital');
   const jobHere = looked && !swap ? linkOpen(window, made.example || 'hospital') : null;
   const jobFor = jobHere && ((await core.getMeta('role')) !== jobHere.role || (await core.getMeta('department')) !== jobHere.department) ? jobHere : null;
@@ -889,7 +928,7 @@ async function boot() {
   const emptyStore = swap || (!firstRunDone && (await core.listEntities('site')).length === 0);
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
-  const marker = adapter.kind === 'indexeddb' && emptyStore && !swap && !unfinished ? await readMarker() : null;
+  const marker = adapter.kind === 'indexeddb' && !look && emptyStore && !swap && !unfinished ? await readMarker() : null;
   // #480: a first open by a link to a hospital page (a device with nothing on it) opens on the hospital.
   // So does a link followed while an earlier first open was still being set up and was left: that one is
   // started again, on the example this link needs. A phone still to be asked where it works is asked, and
@@ -977,7 +1016,7 @@ async function boot() {
   // so the trail reads in the same order. The generator's example still starts on the first read.
   if (premadeNow) core.startHistory();
   // Not waited for: only the next open reads it (issue #87).
-  if (adapter.kind === 'indexeddb') writeMarker(core.now());
+  if (adapter.kind === 'indexeddb' && !look) writeMarker(core.now());
   const [saved, savedDept, givenMark] = await Promise.all([core.getMeta('role'), core.getMeta('department'), core.getMeta(ROLE_GIVEN, null)]);
   // #467 (about #464): a phone set up before the mark has none either way. Settled once, with no guess
   // past this: its role counts as given (follows the chip) only if it IS the usual role of the
@@ -988,8 +1027,8 @@ async function boot() {
     await core.setMeta(ROLE_GIVEN, given);
   }
   // #464: opened again before the first-open sheet was answered: it asks again, as on the first open.
-  const firstAsk = opens ? !byLink : firstAskPending() && departmentById(savedDept) ? 'again' : false;
-  const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
+  const firstAsk = opens ? !byLink : !look && firstAskPending() && departmentById(savedDept) ? 'again' : false;
+  const ctx = { core, look, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
     roleChosen: !!roleById(saved) && !firstAsk, roleGiven: given === true, firstAsk, department: departmentById(savedDept) ? savedDept : null };
   // Pilot pack P15: opened again with no page in the address, a job with its own first screen at this
   // example site (the clinic receptionist's queue) lands there; every other job on Now, as before.
@@ -1071,7 +1110,7 @@ async function boot() {
   ctx.storageText = () => storageText;
   const lostShown = await showDataLost(core, { then: () => askDepartment(ctx, { first: !!firstAsk }) });
   buildShell(ctx);
-  window.addEventListener('hashchange', () => route(ctx));
+  window.addEventListener('hashchange', () => { if (!leaveToWalk(ctx)) route(ctx); });
   mark('shell-drawn');
   await route(ctx);
   mark('now-drawn'); // the first useful screen is on the phone (scripts/first-open.mjs)

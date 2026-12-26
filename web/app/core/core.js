@@ -363,7 +363,7 @@ export class Core {
   // the log and redraw, so nobody acts on a stale board (issue #9).
   _listenToOtherTabs() {
     if (this.db.kind !== 'indexeddb' || typeof BroadcastChannel !== 'function') return;
-    this.channel = new BroadcastChannel('ospeli');
+    this.channel = new BroadcastChannel(this.db.name || 'ospeli'); // one channel per store: the example kept apart (app.js) is not this phone's own
     this.channel.onmessage = async (msg) => {
       this.db.dropKept?.(); // another tab wrote: read from storage again (the read check would see it too)
       // Another tab is replacing the data (import or reset): hold this tab's writes until it says

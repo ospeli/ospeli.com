@@ -80,8 +80,19 @@ export function agoText(minutes) {
 // "10:12, 42 min ago" (and the day when it was not today).
 export function whenText(ms, nowMs, off = 0) {
   const days = Math.round((localDayStart(nowMs, off) - localDayStart(ms, off)) / DAY);
+  if (days < 0) return days === -1 ? `tomorrow ${clockText(ms, off)}` : `in ${-days} days at ${clockText(ms, off)}`;
   const day = days === 0 ? '' : days === 1 ? 'yesterday ' : `${days} days ago at `;
   return days >= 2 ? `${day}${clockText(ms, off)}` : `${day}${clockText(ms, off)}, ${agoText((nowMs - ms) / MIN)}`;
+}
+
+// When a planned discharge is due, said as it is: the bed still has its patient, so a day that has
+// passed reads "was due home 2 days ago", never "going home 2 days ago".
+export function dueHomeText(ms, nowMs, off = 0) {
+  const days = Math.round((localDayStart(ms, off) - localDayStart(nowMs, off)) / DAY);
+  const at = clockText(ms, off);
+  if (days === 0) return `due home today at ${at}`;
+  if (days < 0) return days === -1 ? 'was due home yesterday' : `was due home ${-days} days ago`;
+  return days === 1 ? `going home tomorrow at ${at}` : `going home in ${days} days`;
 }
 
 // ---- the record, from the event log ----

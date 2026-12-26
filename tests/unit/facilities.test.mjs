@@ -300,6 +300,25 @@ test('needs attention: the newest check failed, or a gas supply level picked low
   assert.deepEqual(after.map((x) => x.check.targetId), ['plant-b'], 'a later pass clears the generator');
 });
 
+test('needs attention: a generator test failed on load stays until a test on load passes; a pass off load, or with no load recorded, does not clear it', async () => {
+  const t = (n, result, load) => ev('facilities.check-recorded', `chk-0000${n}`, `2026-11-0${n}T10:00:00Z`, { checkKind: 'generator-test', assetId: 'g1', result, runMinutes: 30, ...(load ? { load } : {}) });
+  const open = (...events) => problemChecks(deriveChecks(events)).map((x) => x.check.id);
+  const failed = t(1, 'fail', 'on-load');
+  assert.deepEqual(open(failed, t(2, 'pass', 'off-load')), ['chk-00001']);
+  assert.deepEqual(open(failed, t(2, 'pass')), ['chk-00001']);
+  assert.deepEqual(open(failed, t(2, 'fail', 'off-load'), t(3, 'pass', 'off-load')), ['chk-00001'], 'shown once, as the test on load');
+  assert.deepEqual(open(failed, t(2, 'pass', 'off-load'), t(3, 'pass', 'on-load')), []);
+  assert.deepEqual(open(t(1, 'fail', 'off-load'), t(2, 'pass', 'off-load')), [], 'a fail off load clears on any later pass');
+  // In the overview the row says what clears it.
+  const { run } = await site();
+  const rec = (result, load) => run('ospeli_facilities_check_record', { checkKind: 'generator-test', assetId: 'asset-generator-1', result, runMinutes: 30, load }, 'estates-tech');
+  const row = async () => (await run('ospeli_facilities_overview', {}, 'facilities-manager')).attention.problems.find((x) => x.targetId === 'asset-generator-1');
+  await rec('fail', 'on-load'); await rec('pass', 'off-load');
+  assert.match((await row()).text, /^Failed on load: .* until a test on load passes; a pass off load does not clear it\.$/);
+  await rec('pass', 'on-load');
+  assert.equal(await row(), undefined);
+});
+
 test('needs attention in the overview: a failed generator test is listed and its check reads as done with a failure; a gas supply on reserve keeps the procedure line', async () => {
   const { run } = await site();
   await run('ospeli_facilities_check_record', { checkKind: 'generator-test', assetId: 'asset-generator-1', result: 'fail', runMinutes: 15 }, 'estates-tech');

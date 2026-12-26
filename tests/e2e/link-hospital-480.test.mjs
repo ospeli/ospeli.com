@@ -165,3 +165,33 @@ test('a phone opened plainly, "Not now" on the department sheet, keeps its site 
   assert.equal(await v.site(), 'Example Polyclinic'); assert.equal(await v.role(), 'clinic-receptionist', 'the job it had');
   await v.context.close();
 });
+
+// 26 Dec 2026: found on the live site. A phone that already held a site got its list of maps from "See an example".
+test('a phone with its own work: "See an example" shows the finished example beside it, and nothing of its own changes', async () => {
+  const v = await visit();
+  await v.page.goto(`${env.appUrl}#/beds`);
+  await v.page.waitForSelector('html[data-ready="true"]', { timeout: 40000 });
+  await v.page.evaluate(() => { location.hash = '#/me'; });
+  await v.page.waitForFunction(() => document.documentElement.dataset.route === '#/me');
+  await v.page.locator('#main select').first().selectOption('pharmacist');
+  await v.page.waitForFunction(() => document.documentElement.dataset.role === 'pharmacist');
+  await v.go('#/process/map-002');
+  assert.match(await mainText(v.page), /Clinic visit \(Riverside\)/, 'the finished example');
+  assert.match(await v.page.textContent('[data-test="look-bar"]'), /An example\. What you saved on this phone is not changed\./);
+  assert.equal(await v.page.locator('dialog[open]').count(), 0, 'nothing asked first');
+  // Still the example after a reload, and for the next public link.
+  await v.page.reload(); await v.page.waitForSelector('html[data-ready="true"]', { timeout: 40000 });
+  assert.match(await mainText(v.page), /Clinic visit \(Riverside\)/);
+  // Timing a visit goes to the phone's own data, never the example's.
+  await v.page.locator('#dock a[data-dock="walk"]').tap();
+  await v.page.waitForFunction(() => !document.querySelector('[data-test="look-bar"]') && document.documentElement.dataset.ready === 'true' && document.documentElement.dataset.route === '#/process/walk', null, { timeout: 40000 });
+  assert.equal(await v.site(), 'Example General Hospital'); assert.equal(await v.role(), 'pharmacist', 'the job picked before');
+  await v.go('#/process/map-002');
+  await v.page.locator('[data-test="look-leave"]').tap();
+  await v.page.waitForFunction(() => !document.querySelector('[data-test="look-bar"]') && document.documentElement.dataset.ready === 'true', null, { timeout: 40000 });
+  assert.equal(await v.site(), 'Example General Hospital'); assert.equal(await v.role(), 'pharmacist');
+  // A page the phone's own site has opens there, not in the example.
+  await v.go('#/pharmacy');
+  assert.equal(await v.page.locator('[data-test="look-bar"]').count(), 0);
+  await v.context.close();
+});

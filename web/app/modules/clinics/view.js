@@ -597,6 +597,8 @@ function queueScreen(ctx) {
     const list = ui.find ? data.patients : data.patients.filter((p) => ui.active.has(p.appointmentId));
     const hereNow = ui.find || !desk ? [] : data.patients.filter((p) => !ui.active.has(p.appointmentId) && (!isDone(p) || ui.stay.has(p.appointmentId)));
     const folded = ui.find ? [] : data.patients.filter((p) => !ui.active.has(p.appointmentId) && isDone(p) && !ui.stay.has(p.appointmentId));
+    // Opened after the clinic, with everyone seen, left or missed: say it has ended, not "nobody yet".
+    const over = c.state !== 'cancelled' && data.patients.length > 0 && !n.toCome && !n.waiting && !n.withClinician && siteNowHHMM(data.asOf) >= c.end;
     setKids(box,
       props.el,
       ui.still ? stillOpenLine(ui.still, 'queue') : null,
@@ -608,8 +610,9 @@ function queueScreen(ctx) {
         h('div', { class: 'cl-counts', 'data-test': 'counts' },
           h('div', { class: 'stat', 'data-count': 'to-come' }, h('span', {}, 'To come'), h('b', {}, String(n.toCome))),
           h('div', { class: `stat${n.longestPastBookedMinutes >= LATE_MINUTES ? ' is-alert' : ''}`, 'data-count': 'waiting' }, h('span', {}, 'Waiting'), h('b', {}, String(n.waiting)),
-            h('span', { 'data-test': 'waiting-sub' }, !n.waiting ? 'nobody yet' : `longest ${n.longestWaitSec != null ? minWords(n.longestWaitSec) : fmtWait(n.longestWaitMinutes ?? 0)} ${SINCE_ARRIVING}`)),
+            h('span', { 'data-test': 'waiting-sub' }, !n.waiting ? over ? 'nobody' : 'nobody yet' : `longest ${n.longestWaitSec != null ? minWords(n.longestWaitSec) : fmtWait(n.longestWaitMinutes ?? 0)} ${SINCE_ARRIVING}`)),
           h('div', { class: 'stat', 'data-count': 'done' }, h('span', {}, 'Finished'), h('b', {}, String(n.finished)), h('span', {}, `${n.withClinician} in now, ${n.missed} missed`)))),
+      over ? h('p', { class: 'cl-hint', 'data-test': 'clinic-over' }, `This clinic ended at ${c.end}. `, h('a', { href: `#/clinics/summary/${c.date}` }, 'See how the day went')) : null,
       ui.backup ? saver.card(ui.backup) : null,
       addBox(),
       desk ? findBox() : null,

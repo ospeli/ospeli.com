@@ -720,6 +720,8 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     // The count sits under the state word, so the bar gains no row on a small phone.
     noteBtn && noted ? h('span', { class: 'walk-state-col' }, h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
       h('span', { class: 'walk-noted', 'data-test': 'walk-wait-noted', 'aria-live': 'polite' }, `${noted}`, h('span', { class: 'sr-only' }, noted === 1 ? ' moment' : ' moments'), ' marked'))
+      // The home page says "With staff" for this time: said under the word, so the bar gains no row.
+      : word === 'Hands-on' ? h('span', { class: 'walk-state-col is-hands-on' }, h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word), h('span', { class: 'walk-noted', 'data-test': 'walk-with-staff' }, 'with staff'))
       : h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
     h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, fmtClock(shown(w))),
     noteBtn,

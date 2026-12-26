@@ -56,6 +56,24 @@ test('the nurse in charge records a step and the KPIs update', async () => {
   await context.close();
 });
 
+test('the wait for a bed is the time since the decision to admit, said the same way in every view', async () => {
+  const { context, page, errors } = await open(1280);
+  const waits = async (card) => Object.fromEntries((await page.locator(card).allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))
+    .filter((t) => /since decision/.test(t)).map((t) => [t.match(/Patient (\d{4})/)[1], t.match(/((?:\d+ h ?)?\d*(?: min)?) since decision/)[1].trim()]));
+  await page.click('.roles button[data-role=nurse]');
+  const nurse = await waits('.pt');
+  const guide = (await page.locator('.sugg[data-id=escalate]').innerText()).match(/Patient \d{4} \([^)]*\)/g);
+  await page.click('.roles button[data-role=flow]');
+  const flow = await waits('.bwrow');
+  assert.ok(Object.keys(flow).length >= 2);
+  assert.deepEqual(nurse, flow);
+  assert.ok(guide.length >= 1);
+  for (const g of guide) { const c = g.slice(8, 12); assert.ok(g.startsWith(`Patient ${c} (${flow[c]} since decision,`), g); }
+  assert.doesNotMatch(await page.locator('.bw').innerText(), / ago\)/, 'no second wait beside it');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('guide proposals change nothing until a person confirms', async () => {
   const { context, page, errors } = await open(1280);
   await page.click('.roles button[data-role=ops]');

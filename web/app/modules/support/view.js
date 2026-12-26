@@ -367,7 +367,6 @@ function boardScreen(ctx, { names }) {
       h('div', { class: 'stats sup-teams', 'data-test': 'team-counts' }, ov.teams.map((t) => h('div', { class: 'stat', 'data-team': t.id },
         h('span', {}, t.name), h('b', {}, `${t.waiting} waiting`),
         h('span', {}, `${t.inProgress} in progress${t.longestWaitMinutes ? ` · longest ${fmtWait(t.longestWaitMinutes)}` : ''}${t.urgent ? ` · ${t.urgent} first in line` : ''}`)))),
-      guideCard(ov.guide),
       h('section', { class: 'section', 'aria-labelledby': 'sup-open-h' },
         h('h2', { id: 'sup-open-h' }, `Open jobs (${shown.length})`),
         h('div', { class: 'chips', role: 'group', 'aria-label': 'Show jobs for' }, [['all', 'All teams'], ...data.kinds.teams.map((x) => [x.id, x.name])].map(([id, label]) => h('button', {
@@ -377,6 +376,8 @@ function boardScreen(ctx, { names }) {
         groups.size ? h('div', { class: 'sup-groups', 'data-test': 'board' }, [...groups].map(([area, items]) => h('section', { class: 'sup-group', 'data-area': area },
           h('h3', {}, names.get(area) || items[0].locationName, h('span', {}, ` ${items.length}`)), h('ul', {}, items.map((t) => row(t, now, info))))))
           : h('p', { class: 'empty-state', 'data-test': 'board-empty' }, `All clear: no open job for ${ui.team === 'all' ? 'any team' : data.kinds.teams.find((x) => x.id === ui.team)?.name || 'this team'}. A new job shows here as soon as it is asked for.`)),
+      // After the jobs, in reading and tab order too: the work comes first, on every width.
+      guideCard(ov.guide),
       kpiSection(ov));
   }
   return { el: box, load };

@@ -8,7 +8,7 @@ import { MemoryAdapter, KEPT_STORES, deepFreeze } from '../../web/app/core/db.js
 import { loadSyntheticHospital, generateHospital } from '../../web/app/core/generator.js';
 import { runCommand, CommandError, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
-import { deriveRequests, dischargeTurnaround, stageTimes, collectionWait } from '../../web/app/modules/pharmacy/logic.js';
+import { deriveRequests, dischargeTurnaround, stageTimes, collectionWait, dueHomeText, whenText } from '../../web/app/modules/pharmacy/logic.js';
 
 const END = '2026-11-20T18:00:00.000Z'; // 14:00 at the example site
 const MIN = 60e3;
@@ -57,6 +57,19 @@ async function site() {
 const out = (name, value) => assert.deepEqual(validate(commandByName(name).output, value), [], `${name}: answer matches its schema`);
 const freeBed = async (run, wardId) => (await run('ospeli_pharmacy_ward_requests', { wardId }, 'ward-nurse')).beds.find((b) => !b.request).bedId;
 const pharmacyEvents = async (core) => (await core.events()).filter((e) => e.type.startsWith('pharmacy.'));
+
+test('a planned discharge is said in plain words for a past day, today and a day to come, never "-1 days ago"', async () => {
+  const now = Date.parse(END); const off = -240; const at = (h) => now + h * 60 * MIN; // 14:00 at the site
+  assert.deepEqual([-48, -24, -15, -2, 2, 11, 24, 72].map((h) => dueHomeText(at(h), now, off)), ['was due home 2 days ago', 'was due home yesterday', 'was due home yesterday',
+    'due home today at 12:00', 'due home today at 16:00', 'going home tomorrow at 01:00', 'going home tomorrow at 14:00', 'going home in 3 days']);
+  assert.deepEqual([whenText(at(24), now, off), whenText(at(48), now, off)], ['tomorrow 14:00', 'in 2 days at 14:00']);
+  // The example hospital never shows an odd one.
+  const { run } = await site();
+  const { plannedDischarges } = await run('ospeli_pharmacy_ward_requests', {}, 'pharmacy-manager');
+  const said = plannedDischarges.filter((b) => b.expectedAt).map((b) => b.expectedText);
+  assert.ok(said.length, 'the example has planned discharges');
+  for (const s of said) assert.match(s, /^(was due home (yesterday|[2-9] days ago)|due home today at \d\d:\d\d|going home (tomorrow at \d\d:\d\d|in [2-9] days))$/);
+});
 
 test('the example hospital: open requests at every stage and one on hold, measures with sources, Ward A3 asks late, and nothing clinical in any event', async () => {
   const { core, run } = await site();

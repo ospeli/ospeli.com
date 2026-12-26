@@ -52,8 +52,12 @@ const placeOf = (x) => `${whereOf(x)}${restOf(x)}`;
 // (result-data.js stoodTop's top); when that is at least as long as the longest wait it is named as
 // the longest hold-up (#430). total: the walk's waiting in all (walkWaiting), so "No wait of 30 seconds
 // or more" is never said beside 30 s or more of waiting without saying why.
+// A quick try (a walk of 5 minutes or less with every wait under the floor): the longest of its short
+// waits is named, with words that say it was a quick try, never "No wait" above a waiting share.
 // short: a one-walk map, where the headline above already says the time (#247 point 2): for a wait
 // that holds a call, message or form the caption under the bar says only where.
+export const QUICK_TRY_SEC = 300; // example setting, not a standard
+export const QUICK_TRY_WORDS = 'A quick try: real waits are usually longer.';
 export function longestLine(items, pos, { usable = true, stood = [], total = null, short = false } = {}) {
   if (!usable) return 'The phone\'s clock changed on this walk: no longest wait is named.';
   const at = pos.map((p) => items[p]);
@@ -64,7 +68,15 @@ export function longestLine(items, pos, { usable = true, stood = [], total = nul
   const parts = at.map((x) => ({ at: x.p, time: waitWord(x), place: whereOf(x), rest: restOf(x), plain: !(x.waitNotSeenSec > 0) }));
   const lw = !at.length ? null : at.length === 1 ? { lead: 'Longest wait: ', text: `${waitWord(at[0])} ${placeOf(at[0])}` } : { lead: 'Longest waits, tied: ', text: tiedWords(parts) };
   const hu = withHoldUp(lw, { waitSec: at.length ? at[0].wholeWaitSec ?? at[0].waitBeforeSec : 0, waitParts: parts, stood: stood.map((x) => ({ ...x, at: x.p })) });
-  if (!hu) return NO_LONG_WAIT(false, total, { planned: items.some((x) => x.planned && x.waitBeforeSec >= MIN_LONGEST_WAIT_SEC) });
+  if (!hu) {
+    const planned = items.some((x) => x.planned && x.waitBeforeSec >= MIN_LONGEST_WAIT_SEC);
+    const sec = items.reduce((n, x) => n + x.waitSec + x.workSec + x.waitNotSeenSec + x.workNotSeenSec, 0);
+    const open = planned || sec > QUICK_TRY_SEC ? [] : items.filter((x) => !x.planned && !x.info && x.waitBeforeSec > 0);
+    const most = Math.max(0, ...open.map((x) => x.waitBeforeSec));
+    if (!open.length || most >= MIN_LONGEST_WAIT_SEC) return NO_LONG_WAIT(false, total, { planned });
+    const line = longestLine(items, open.filter((x) => x.waitBeforeSec === most).map((x) => x.p));
+    return short ? line : `${line.replace(/\.$/, '')}. ${QUICK_TRY_WORDS}`;
+  }
   return `${hu.lead}${hu.text}${hu === lw || at.length === 1 ? reason : ''}`;
 }
 
@@ -213,7 +225,7 @@ export function barsCard(model, change = null, read = null) {
     }),
     scale,
     h('p', { class: 'legend meta', 'data-test': 'bar-legend' },
-      key('w', 'Waiting'), any((x) => x.planned && x.waitSec) ? key('p', 'Planned or required wait') : null, key('k', 'Hands-on'),
+      key('w', 'Waiting'), any((x) => x.planned && x.waitSec) ? key('p', 'Planned or required wait') : null, key('k', 'Hands-on: with staff'),
       any((x) => (x.marked || x.again) && x.workSec) ? h('span', { class: 'key' }, h('span', { class: 'rsw', style: AGAIN_STYLE }), 'Done again') : null,
       any((x) => x.waitNotSeenSec || x.workNotSeenSec) ? key('n', 'Not seen') : null, key('w is-longest', model.walks.some((w) => w.stoodPos?.length) ? 'Longest wait or hold-up' : 'Longest wait'),
       any((x) => x.moment && !x.workSec) ? h('span', { class: 'key', 'data-test': 'key-moment' }, h('span', { class: 'rsw m' }), 'Moment, one tap') : null,

@@ -125,5 +125,19 @@ export function linkWants(win, have) {
   return want && have && want !== have ? want : null;
 }
 
+// 26 Dec 2026: the public pages promise a finished example ("See an example", "Opens with made-up data"),
+// and a phone already in use may hold another site, or its own. Then the example opens from a store of its
+// own, LOOK_STORE, beside what the phone holds, which is neither read nor changed; a line on every page says
+// so, with the way back. True when this link's page cannot be shown from what the phone holds: shape is the
+// kind of site it holds (example-site.js siteShape), maps its maps' ids.
+export const LOOK_STORE = 'ospeli-look';
+export function needsLook(win, { shape, maps = [], notUsed }) {
+  if (!fromPublicPage(win)) return false;
+  const page = pageOf(win.location.hash);
+  const map = /^#\/process\/(map-[^/?#]+)/.exec(win.location.hash)?.[1];
+  if (map) return shape !== LINK_OPEN.process.example || !maps.includes(map);
+  return !!(shape && notUsed?.[shape]?.[page]);
+}
+
 // A plain first open: no page asked for in the address.
 export const plainOpen = (hash) => !hash || hash === '#' || hash === '#/' || hash === '#/home';

@@ -43,7 +43,7 @@ export function clinicsDuring(sessions, records) {
     const common = spans.reduce((n, [x, y]) => n + Math.max(0, Math.min(b, Math.max(y, x + 1)) - Math.max(a, x)), 0);
     if (!(common > 0)) continue;
     const key = `${s.service ?? ''}|${s.placeId ?? ''}`;
-    const g = groups.get(key) || groups.set(key, { key, name: [s.serviceWord || 'Clinic', s.placeName].filter(Boolean).join(', '), sessionIds: [], sessions: [], openMinutes: 0, common: 0 }).get(key);
+    const g = groups.get(key) || groups.set(key, { key, placeId: s.placeId ?? null, name: [s.serviceWord || 'Clinic', s.placeName].filter(Boolean).join(', '), sessionIds: [], sessions: [], openMinutes: 0, common: 0 }).get(key);
     g.sessionIds.push(s.id); g.sessions.push({ id: s.id, minutes: s.minutes || 0, startsAt: s.startsAt }); g.openMinutes += s.minutes || 0; g.common += common;
   }
   return [...groups.values()].sort((x, y) => y.common - x.common).map(({ common, ...g }) => g);
@@ -168,6 +168,19 @@ async function demandOf(ctx, records) {
   return groups;
 }
 
+// The clinic shown first: the most time in common with the walks, at the map's own site when the map says one
+// (the example's Riverside map opened on the Central site's clinic).
+async function firstClinic(core, m, groups) {
+  try {
+    const siteId = groups.length > 1 ? (await core.getMeta('process-maps', null))?.maps?.find((x) => x.id === m.id)?.siteId : null;
+    if (siteId) {
+      const siteOf = (await import('./sites-now.js')).siteFinder(await core.listEntities());
+      return groups.find((g) => siteOf(g.placeId) === siteId) || groups[0];
+    }
+  } catch { /* the first one, as before */ }
+  return groups[0];
+}
+
 // The card: the demand line, the people per role (a person enters them), and the steps slower than
 // the pace. Drawn at once and filled when the Clinics reads answer, so the Result never waits on them.
 // Kept when a clinic ran during the walks, or on a walk in Outpatients (where it says why there is
@@ -187,8 +200,8 @@ async function fill({ ctx, core, m, records, list, card }) {
   if (!card.isConnected) return; // the page was left or drawn again meanwhile
   if (!groups.length && m.walk?.department !== 'outpatients') { card.remove(); return; }
   const steps = paceSteps(list, records);
-  const st = await staffOf(core, m.id);
-  const ui = { pick: groups.some((g) => g.key === st.mine['@clinic']) ? st.mine['@clinic'] : groups[0]?.key || null };
+  const [st, first] = await Promise.all([staffOf(core, m.id), firstClinic(core, m, groups)]);
+  const ui = { pick: groups.some((g) => g.key === st.mine['@clinic']) ? st.mine['@clinic'] : first?.key || null };
   const save = async (patch) => {
     const mine = { ...st.mine, ...patch };
     for (const k of Object.keys(mine)) if (mine[k] == null) delete mine[k];

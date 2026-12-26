@@ -92,5 +92,7 @@ export async function render(el, ctx) {
     planned === 0 ? null : row('#/journey', `Coming later (${planned})`, 'Pages that are planned and not built yet. They are listed at the end of the Journey page. A dark theme is planned too.', 'me-later'),
     h('section', { class: 'card', 'aria-labelledby': 'me-dev-h' },
       h('h2', { id: 'me-dev-h' }, 'On this device'),
-      h('p', { id: 'storage-status', 'data-test': 'storage-status' }, practising ? 'Practice is on: nothing is saved.' : ctx.storageText())));
+      h('p', { id: 'storage-status', 'data-test': 'storage-status' }, practising ? 'Practice is on: nothing is saved.' : ctx.storageText())),
+    // The way back to the public site. A phone on a site's own server has no public site beside the app.
+    ctx.site ? null : h('p', { class: 'me-home me-about', 'data-test': 'me-about' }, 'About Ospeli: ', h('a', { href: '../', 'data-test': 'me-public-home' }, 'ospeli.com home'), ', ', h('a', { href: '../privacy/', 'data-test': 'me-public-privacy' }, 'data and privacy')));
 }

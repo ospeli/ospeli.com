@@ -153,7 +153,7 @@ const req = (r) => new Promise((resolve, reject) => {
 });
 
 export class IDBAdapter {
-  constructor(db) { this.kind = 'indexeddb'; this.db = db; this._kept = new Map(); this.reads = { kept: 0, storage: 0 }; }
+  constructor(db) { this.kind = 'indexeddb'; this.db = db; this.name = db?.name || 'ospeli'; this._kept = new Map(); this.reads = { kept: 0, storage: 0 }; }
   static open(name = 'ospeli', idb = globalThis.indexedDB) {
     return new Promise((resolve, reject) => {
       if (!idb) { reject(new Error('IndexedDB not available')); return; }

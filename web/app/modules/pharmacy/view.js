@@ -434,7 +434,7 @@ function dischargeScreen(ctx) {
       waiting.length ? h('section', { class: 'section', 'aria-labelledby': 'ph-going-h', 'data-test': 'planned-discharges' },
         h('h2', { id: 'ph-going-h' }, `Planned discharges on the bed board (${waiting.length})`),
         h('ul', { class: 'ph-going' }, waiting.map((b) => h('li', { 'data-bed': b.bedId, 'data-medicines': b.request ? b.request.state : 'none' },
-          h('b', {}, `${b.wardName}, ${b.bedName}`), ` · ${b.expectedText ? `going home ${b.expectedText.replace(/, .*$/, '')} · ` : ''}`,
+          h('b', {}, `${b.wardName}, ${b.bedName}`), ` · ${b.expectedText ? `${b.expectedText} · ` : ''}`,
           b.request ? `medicines: ${b.request.stateName.toLowerCase()}` : 'medicines not asked for yet')))) : null,
       mayRaise ? null : h('p', { class: 'ph-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the requests. Asking for medicines is for ${roleNames('ospeli_pharmacy_request_raise')}.`),
       notFor(data.note));

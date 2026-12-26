@@ -342,7 +342,9 @@ export function checkStatus(checks, targets, { now, offsetMinutes = 0, logStart 
 // ---- checks that need a person's attention ----
 // A check whose newest record is a fail, or a medical gas check whose supply level was picked as low
 // or on reserve, stays in "Needs attention" until a later check on the same asset or place is
-// normal. This says what was recorded; it never says whether a supply is safe, and orders nothing.
+// normal. A generator test that failed on load stays until a test on load passes: a pass off load, or
+// with no load recorded, does not show the generator carries the building. This says what was
+// recorded; it never says whether a supply is safe, and orders nothing.
 export const GAS_LOW_BANDS = ['low', 'reserve'];
 export function checkProblem(c) {
   if (!c) return null;
@@ -350,10 +352,16 @@ export function checkProblem(c) {
   if (c.checkKind === 'gas-check' && GAS_LOW_BANDS.includes(c.levelBand)) return { id: c.levelBand, words: `Supply level picked: ${GAS_BANDS[c.levelBand]}` };
   return null;
 }
-// Each asset or place whose newest check of a kind is a problem: [{ check, problem }], oldest first.
+// Each asset or place whose newest check of a kind is a problem, or whose newest on-load generator
+// test failed (that one is shown, once): [{ check, problem }], oldest first.
 export function problemChecks(checks) {
   const last = new Map();
-  for (const c of checks) last.set(`${c.checkKind}|${c.targetId}`, c);
+  for (const c of checks) {
+    const key = `${c.checkKind}|${c.targetId}`;
+    const open = last.get(key);
+    if (open && open.load === 'on-load' && open.result === 'fail' && c.load !== 'on-load') continue;
+    last.set(key, c);
+  }
   return [...last.values()].map((c) => ({ check: c, problem: checkProblem(c) })).filter((x) => x.problem);
 }
 

@@ -1174,6 +1174,7 @@ html[data-site="connect"] .layout { display: block; }
 .walk-now.has-note, .walk.has-list .walk-now.has-note, .walk-bar .walk-now.has-note { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 10px; }
 .walk-now.has-note .walk-meta { flex-basis: 100%; }
 .walk-state-col { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.walk .walk-bar .walk-now:has(> .is-hands-on) { align-items: center; }
 .walk-noted { font-size: .9375rem; font-weight: 700; color: var(--ink); white-space: nowrap; }
 .btn.walk-note-btn { min-height: 44px; min-width: 44px; padding: 4px 8px; margin-block: -4px; background: var(--surface); border-style: dashed; font-size: .9375rem; white-space: nowrap; }
 /* The last-step line is one short line in the bar (#199): it must not push the list off a small phone. */
@@ -1324,7 +1325,7 @@ div.walk-rowbtn.is-own { cursor: default; }
 .rnum-key { display: inline-block; font-weight: 800; color: var(--navy); padding: 0 4px; background: #fff; border: 1px solid #5B6B7A; border-radius: 4px; line-height: 1.2; }
 .result-bars .legend { gap: 4px 10px; }
 .result-bars .legend .rsw { width: 16px; }
-@media screen and (max-width: 640px) { .result-bars .bar-row { margin-bottom: 6px; } .result-bars .legend { margin-top: 4px; } }
+@media screen and (max-width: 640px) { .result-bars .bar-row { margin-bottom: 6px; } .result-bars .legend { margin-top: 4px; line-height: 1.3; } }
 /* The step table: one column per walk; on a phone the newest three, on paper or a wide screen the newest six. */
 .result-table-card h3 { margin: 0 0 6px; }
 .rtable { width: 100%; table-layout: fixed; border-collapse: collapse; }

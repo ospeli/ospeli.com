@@ -33457,7 +33457,7 @@
     },
     {
       "name": "ospeli_facilities_overview",
-      "summary": "Utilities at a glance, in one call: what needs attention first (scheduled checks missed with no check since; the newest check failed, or a medical gas supply level picked as low or on reserve, until a later check is normal; open outages with how long), every scheduled check with its status (done, due, overdue) and due day, the newest fuel and water readings against the site's levels, outage hours this month by utility, the waste log this month (containers by stream, missed collections still waiting), the measures with their definitions and sources, and the guide's suggestions with their reasons (empty while the guide is off). Building and plant faults are Engineering's work orders: use ospeli_workorders_next with team estates. Read-only.",
+      "summary": "Utilities at a glance, in one call: what needs attention first (scheduled checks missed with no check since; the newest check failed, or a medical gas supply level picked as low or on reserve, until a later check is normal (a generator test failed on load, until a test on load passes); open outages with how long), every scheduled check with its status (done, due, overdue) and due day, the newest fuel and water readings against the site's levels, outage hours this month by utility, the waste log this month (containers by stream, missed collections still waiting), the measures with their definitions and sources, and the guide's suggestions with their reasons (empty while the guide is off). Building and plant faults are Engineering's work orders: use ospeli_workorders_next with team estates. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -33567,7 +33567,7 @@
               },
               "problems": {
                 "type": "array",
-                "description": "Each asset or place whose newest check failed, or whose medical gas supply level was picked as low or on reserve, until a later check is normal. It records what was seen; it never says whether a supply is safe."
+                "description": "Each asset or place whose newest check failed, or whose medical gas supply level was picked as low or on reserve, until a later check is normal; a generator test failed on load stays until a test on load passes. It records what was seen; it never says whether a supply is safe."
               },
               "openOutages": {
                 "type": "array"

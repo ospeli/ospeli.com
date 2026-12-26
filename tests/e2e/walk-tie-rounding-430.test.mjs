@@ -119,7 +119,7 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
     const bars = await page.$$eval('[data-test="walk-bars"] [data-test="bar-walk"]', (bs) => bs.map((b) => b.getAttribute('aria-label')));
     assert.match(bars[0], /^Walk 1: at least 3 min 59 s waiting and /); assert.match(bars[1], /^Walk 2: 38 s waiting and /);
     const lines = await page.$$eval('[data-test="bar-longest"]', (ps) => ps.map((p) => p.textContent.replace(/\s+/g, ' ').trim()));
-    assert.deepEqual(lines, [HOLD, 'No single wait of 30 seconds or more on this walk. Its waiting in all (38 s) is shorter waits added together.']);
+    assert.deepEqual(lines, [HOLD, 'Longest waits, tied: 10 s before “Arrived at day unit” and “Seen by anaesthetist”. A quick try: real waits are usually longer.']);
     const look2 = await phoneLook(page);
     assert.ok(look2.sw <= 0, `sideways scroll ${look2.sw}`); assert.deepEqual(look2.small, []);
     if (SHOTS && width === 360) { await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: `${SHOTS}/430-two-walks-360x740.png` }); await page.screenshot({ path: `${SHOTS}/430-two-walks-360-full.png`, fullPage: true }); }
