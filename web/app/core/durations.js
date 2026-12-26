@@ -53,6 +53,18 @@ export function tiedWords(parts) {
   return parts.map((p) => `${p.time} ${p.place}${p.rest || ''}`).join(' and ');
 }
 
+// PERCENT (ospeli/ospeli#192): a share shown as a whole percent stays true at both ends. Plain rounding
+// says "100%" for 249 of 250 and "0%" for 1 of 400; here some missing is at most 99, and some there is
+// at least 1 (shareShort in modules/result-words.js and the stores fill rate keep to the same idea).
+// value: the unrounded percent, 0 to 100, or null.
+export function roundPercent(value) {
+  if (value == null) return null;
+  const r = Math.round(value);
+  return r >= 100 && value < 100 ? 99 : r <= 0 && value > 0 ? 1 : r;
+}
+// n of d as that percent; null when there is nothing to divide by.
+export const percentOf = (n, d) => (d ? roundPercent((100 * n) / d) : null);
+
 // A clock reading for a running walk: "m:ss", or "h:mm:ss" from an hour (the walk screen and the walk
 // ribbon; core/walk.js re-exports it).
 export function fmtClock(sec) {

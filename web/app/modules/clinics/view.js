@@ -23,7 +23,7 @@ import { siteHHMM, siteClock } from '../../core/site-clock.js';
 import { isQueued, phoneOnItsOwn } from '../../core/site.js';
 import { readReminder, readBackupAge } from '../../core/backup-age.js';
 import { saveBackupFile } from '../../core/backup-save.js';
-import { minWords } from '../../core/durations.js';
+import { minWords, roundPercent } from '../../core/durations.js';
 import { stillOpen, stillOpenLine, ASK_DESK_ROW } from './still-open.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES, CHECK_IN_WORDS } from './logic.js';
@@ -50,7 +50,7 @@ const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // A walk-in added here now has no slot (#402): it is never given a booked time.
 const bookedWords = (p) => (p.slotTime ? `booked ${p.slotTime}` : 'walk-in');
 const offline = () => document.documentElement.dataset.site === 'offline' && document.documentElement.dataset.practice !== 'on';
-const fmtKpi = (k) => (k.value == null ? (k.tooFew ? 'Too few to show' : 'None yet') : k.unit === '%' ? `${Math.round(k.value * 100)}%` : k.unit === 'days' ? `${Math.round(k.value)} days` : `${Math.round(k.value)} min`);
+const fmtKpi = (k) => (k.value == null ? (k.tooFew ? 'Too few to show' : 'None yet') : k.unit === '%' ? `${roundPercent(k.value * 100)}%` : k.unit === 'days' ? `${Math.round(k.value)} days` : `${Math.round(k.value)} min`);
 
 // Panels a person opened stay open when the page is drawn again (after a save here or on another device).
 const openPanels = new Set();

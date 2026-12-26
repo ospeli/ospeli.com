@@ -21,6 +21,7 @@
 //   action.check-corrected { result, from }  a wrong "did it work" answer put right, by a person. Both
 //                         the first answer and the correction stay in the log; the latest one counts.
 
+import { percentOf } from './durations.js';
 import { roleById } from './model.js';
 
 export const ACTION_STATES = {
@@ -268,7 +269,7 @@ export function actionKpis(all, { today, since = null, until = null, pick = () =
     'actions-open': mine.filter(isOpen).length,
     'actions-overdue': mine.filter((a) => isOverdue(a, today)).length,
     'actions-median-days-to-done': round1(median(done.map((a) => Math.max(0, Date.parse(a.doneAt) - Date.parse(a.createdAt)) / DAY_MS))),
-    'actions-done-worked-share': done.length ? Math.round((100 * worked) / done.length) : null,
+    'actions-done-worked-share': percentOf(worked, done.length),
     counts: { done: done.length, checked: done.filter((a) => a.checkResult).length, worked },
   };
 }

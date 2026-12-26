@@ -8,6 +8,7 @@
 // Operations only. A clinic is a service at a place, never a person: no figure here names, times
 // or ranks a clinician. A patient is a code ("Patient P12"); two codes are never matched.
 
+import { roundPercent } from '../../core/durations.js';
 import {
   utilisation, noShowRate, waitInClinic, waitPastBooked, firstCalledVsStart, overrun, sessionFill, appointmentsOf, holdsPlace, slotTimes, placeTaken, dueMs, localInstant, localDate, addDays, weekdayOf,
 } from '../../core/slots.js';
@@ -320,7 +321,7 @@ export const daysWords = (n) => (n <= 0 ? 'today' : n === 1 ? '1 day' : `${n} da
 export const waitedWords = (n) => (n <= 0 ? 'added today' : `waiting ${daysWords(n)}`);
 
 // ---- guide rules: fixed, checkable rules. A rule suggests; a person decides. ----
-const pct = (x) => `${Math.round(x * 100)}%`;
+const pct = (x) => `${roundPercent(x * 100)}%`;
 const dayWord = (date) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][weekdayOf(date) - 1];
 const shortDate = (date) => `${dayWord(date)} ${Number(date.slice(8))} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(date.slice(5, 7)) - 1]}`;
 export const slotWords = (date, hhmm) => `${shortDate(date)}, ${hhmm}`;
