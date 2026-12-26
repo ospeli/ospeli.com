@@ -104,7 +104,9 @@ export function weekCard(ctx, after = async () => {}) {
     status.dataset.ok = 'true';
     status.dataset.setupOnly = String(setupOnly);
     status.textContent = setupOnly
-      ? (combines ? 'Saved the set-up only: no walks and no clinic taps yet. Send it to the other phones: each one taps "Take the set-up from a weekly file" when it is set up.'
+      // #512: only the site lead's phone (Outpatient manager) hands its set-up file to the other phones;
+      // any other phone gives its set-up-only file to the site lead for the set-up check (RUNBOOK 2.6).
+      ? (ctx.role === 'outpatient-manager' ? 'Saved the set-up only: no walks and no clinic taps yet. Send it to the other phones: each one taps "Take the set-up from a weekly file" when it is set up.'
         : 'Saved the set-up only: no walks and no clinic taps yet. Give it to the site lead for the set-up check.')
       : `Saved ${n(res.walks, 'walk')} and ${n(res.taps, 'clinic tap')}. Send the file to the phone that combines the week.`;
     ctx.toast('Weekly file saved');
