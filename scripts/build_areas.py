@@ -222,7 +222,7 @@ def area_page(a, by_id):
     extra = f'<a class="act" href="../../demo/{fuller}/">See the fuller preview (not built yet)</a>' if fuller else ""
     beside, in_plan = ("", f"<p>{extra}</p>" if extra else "") if a.get("works") else (extra, "")
     planned = a.get("planned") or [f'{s["name"]}: {s["shows"]}' for s in a["screens"]]
-    works = f'<section class="box" aria-labelledby="works"><h2 id="works">Works today</h2><p class="meta" style="margin:-6px 0 10px">{LIMIT}</p>{items(a["works"], works_elsewhere(a))}</section>' if a.get("works") else ""
+    works = f'<section class="box" aria-labelledby="works"><h2 id="works">Works today</h2><p class="meta limit">{LIMIT}</p>{items(a["works"], works_elsewhere(a))}</section>' if a.get("works") else ""
     plan = f'<section class="box plan" aria-labelledby="plan"><h2 id="plan">Planned, not built yet</h2>{items(planned)}{in_plan}</section>'
     lists = f'<div class="two">{works}{plan}</div>' if works else plan
     # The page names who it is for; what each would do is part of the whole design, some of it not built

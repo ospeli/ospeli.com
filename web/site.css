@@ -113,6 +113,7 @@ main > .hero { margin-top: 0; }
 .links a:hover { border-color: var(--navy); }
 .links .all { grid-column: 1 / -1; }
 .links .all a { background: none; border-color: var(--navy); }
+.box .limit { margin: -6px 0 10px; }
 .patient + .patient { margin-top: 10px; }
 .patient { background: var(--wash); border-left: 6px solid var(--sea); border-radius: 0 16px 16px 0; padding: 18px 22px; }
 

@@ -83,6 +83,6 @@ test('the limit stands beside every "Works today": one device, phones share by f
   assert.match(list, /Works today and [^<]*<br>On one device; phones share by file\.</);
   for (const a of areas) {
     const html = read(`areas/${a.slug}/index.html`);
-    assert.equal(/>Works today<\/h2><p class="meta"[^>]*>On one device; phones share by file\.<\/p>/.test(html), html.includes('>Works today</h2>'), a.slug);
+    assert.equal(/>Works today<\/h2><p class="meta limit">On one device; phones share by file\.<\/p>/.test(html), html.includes('>Works today</h2>'), a.slug);
   }
 });

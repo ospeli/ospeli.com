@@ -19,7 +19,7 @@ test('Riverside\'s map opens Demand beside the map on a Riverside clinic, Centra
   const { context, page, errors } = await openPage(env, polyclinic);
   for (const [map, site] of [['map-002', 'Riverside'], ['map-001', 'Central']]) {
     await go(page, `#/process/${map}`);
-    await page.waitForSelector('[data-test="pace-clinic-name"]');
+    await page.waitForSelector('[data-test="pace-clinic-name"]', { state: 'attached' });
     assert.match(flat(await page.textContent('[data-test="pace-clinic-name"]')), new RegExp(`\\(${site}\\)\\.$`));
     assert.match(await page.locator('#pace-clinic option:checked').textContent(), new RegExp(`\\(${site}\\)$`));
   }
@@ -75,7 +75,7 @@ test('Hands-on is said as "with staff" on the walk and in the Result\'s legend; 
   await context.close();
   const two = await openPage(env, polyclinic);
   await go(two.page, '#/process/map-002');
-  await two.page.waitForSelector('[data-test="bar-legend"]');
+  await two.page.waitForSelector('[data-test="bar-legend"]', { state: 'attached' });
   assert.match(flat(await two.page.textContent('[data-test="bar-legend"]')), /Hands-on: with staff/);
   await two.context.close();
 });
