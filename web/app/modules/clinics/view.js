@@ -38,6 +38,8 @@ const UNDO_WORDS = { arrived: (l) => `${l} back to not arrived yet`, called: (l)
 const keepPx = (el, px) => { if (px) el.style.minHeight = `${px}px`; return el; };
 // Who taps Call in on the queue (#393): the clinic nurse and the clinic receptionist. A role list, never a person.
 const CALL_IN_ROLES = ['clinic-nurse', 'clinic-receptionist'];
+const IDENTITY_WORDS = 'Check identity your site\'s own way.'; // #151: a patient number is not an identity check
+const EPISODES_WORDS = 'Episodes, not people: one person can count more than once.'; // #151: a new referral is a new number
 const LOCK_MS = 3e3; // after "Call in" ("Arrived" for a role that also calls in), the row's next button cannot be tapped this long
 const LONG_WAIT_DAYS = 21; // a long wait on the list is marked (example setting, not a standard)
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -534,7 +536,7 @@ function queueScreen(ctx) {
         h('p', { class: 'cl-state' }, stateLine(p)), recordedOfflineLine(p), undoneLine(p)),
       // #456 r11: added on another phone (its weekly file): only that phone marks its steps or closes it,
       // so no Call in, Finished, missed, left or undo here. The courtesy check-in stays (it closes nothing).
-      h('div', { class: 'cl-row-act' }, p.elsewhere && !done ? [h('p', { class: 'cl-hint', 'data-test': 'ask-desk' }, ASK_DESK_ROW), checkIn(p)] : [mainButton(p), extra]));
+      h('div', { class: 'cl-row-act' }, p.elsewhere && !done ? [h('p', { class: 'cl-hint', 'data-test': 'ask-desk' }, ASK_DESK_ROW), checkIn(p)] : [mainButton(p), mayCall && p.state === 'arrived' ? h('p', { class: 'cl-hint', 'data-test': 'identity' }, IDENTITY_WORDS) : null, extra]));
     const px = ui.keepHeight.get(p.appointmentId);
     if (px) li.style.minHeight = `${px}px`;
     return li;
@@ -800,7 +802,7 @@ function referralsScreen(ctx) {
     const counts = (id) => (id === 'all' ? first.length : first.filter((r) => r.service === id).length);
     setKids(box,
       props.el,
-      h('p', { class: 'cl-hint cl-note', 'data-test': 'order-note' }, 'Longest wait first, by wait only: Ospeli does not judge how urgent a referral is. Each referral gets a new number, and Ospeli cannot know whether two numbers are the same person.'),
+      h('p', { class: 'cl-hint cl-note', 'data-test': 'order-note' }, 'Longest wait first, by wait only: Ospeli does not judge how urgent a referral is. Each referral gets a new number, and Ospeli cannot know whether two numbers are the same person. The counts are episodes, not people.'),
       h('p', { class: 'cl-hint cl-note', 'data-test': 'site-list' }, SITE_LIST_WORDS),
       mayOpen ? detailsBox('Add a new referral', 'open-referral-box', 'open-form', openForm()) : null,
       h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Which clinic' }, [['all', 'All clinics'], ...Object.entries(words)].map(([id, word]) => h('button', {
@@ -928,6 +930,7 @@ function summaryScreen(ctx) {
       h('p', {}, h('b', {}, !c.open.length ? 'All closed: the clinic can be finished.'
         : c.open.every((a) => a.elsewhere) ? `Still open (${c.open.length}): added on another phone, so that desk closes ${c.open.length === 1 ? 'it' : 'them'}.`
         : `Still open (${c.open.length}): close each one${c.open.some((a) => a.elsewhere) ? ' added on this phone' : ''}, then finish the clinic.`)),
+      rows.length && mayStep ? h('p', { class: 'cl-hint', 'data-test': 'identity' }, IDENTITY_WORDS) : null,
       // Issue #155: the queue link opens today's queue, and Arrived is marked on the clinic's own day,
       // so a past day's close-out has no link and says what is true.
       rows.some((a) => a.state === 'booked') ? h('p', { class: 'cl-hint', 'data-test': 'seen-not-arrived' }, pastDay
@@ -1181,6 +1184,7 @@ function kpiSection(d) {
       h('p', { class: 'cl-kpi-name' }, k.name), h('p', { class: 'cl-kpi-value' }, fmtKpi(k)),
       k.id === 'referral-to-first-appointment' ? h('p', { class: 'cl-kpi-waiting', 'data-test': 'still-waiting' }, `Still waiting: ${k.waiting}`) : null,
       h('p', { class: 'cl-hint' }, sub(k)),
+      ['missed-appointment-rate', 'referral-to-first-appointment'].includes(k.id) ? h('p', { class: 'cl-hint', 'data-test': 'episodes' }, EPISODES_WORDS) : null,
       k.id === 'clinic-wait' && k.pastBooked ? h('p', { class: 'cl-hint', 'data-test': 'past-booked' }, `Headline: arrived to called. Beside it, wait past booked time: ${k.pastBooked.medianMinutes == null ? 'none yet' : `median ${fmtWait(k.pastBooked.medianMinutes)}`}, from the later of arrival and the booked time, so an early arrival is not the clinic running late.`) : null,
       k.id === 'slot-utilisation' && k.attended != null ? h('p', { class: 'cl-hint', 'data-test': 'used-split' }, `A missed appointment counts as a used slot: of the ${k.numerator} used, ${k.attended} attended and ${k.missed} missed.`) : null,
       h('ul', { class: 'cl-breakdown' }, k.byService.map((b) => h('li', {}, `${b.name.replace(/ clinic$/, '')}: ${by(k, b)}`))),
