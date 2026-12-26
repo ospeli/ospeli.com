@@ -3,7 +3,7 @@
 // counts said as "1 of 2 walks", never "all 1 walks". Pure functions over the numbers the core
 // gives (core/walk.js); nothing here changes a number, it only says it.
 import { MIN_LONGEST_WAIT_SEC, waitPlace, longestWaits, wholeWaits, infoWords } from '../core/walk.js';
-import { minWords, stepTime, tiedWords, SECONDS_UNDER } from '../core/durations.js';
+import { minWords, minWords as wholeMin, stepTime, tiedWords, SECONDS_UNDER } from '../core/durations.js';
 
 // Local definition, an example setting and not a standard: two walks' times are called "the same"
 // only when the shorter is within 10% of the longer.
@@ -111,8 +111,8 @@ export function spanOf(vals) {
 export function rangeWords(r, { of = null, fine = false } = {}) {
   if (!r || !r.n) return 'not timed';
   // A range that ends at 10 minutes or more is in whole minutes at both ends: "10 to 13 min", never "9 min 48 s to 13 min".
-  if (fine && r.n > 1 && r.max >= SECONDS_UNDER && r.min >= 60) fine = false;
-  const minWords = fine ? waitWords : minWordsOf; const atLeastWords = fine ? atLeastWait : atLeastOf;
+  const whole = fine && r.n > 1 && r.max >= SECONDS_UNDER && r.min >= 60; if (whole) fine = false;
+  const minWords = whole ? wholeMin : fine ? waitWords : minWordsOf; const atLeastWords = fine ? atLeastWait : atLeastOf;
   const count = of && r.n < of ? ` (${walksWords(r.n, of)})` : '';
   let partly = !!r.partly;
   const end = (sec, atLeast) => { if (atLeast && sec < 60) { partly = true; return minWords(sec); } return atLeast ? atLeastWords(sec) : minWords(sec); };

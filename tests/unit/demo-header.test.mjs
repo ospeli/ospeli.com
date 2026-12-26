@@ -27,7 +27,7 @@ test('every preview has the public site\'s header, in the same style', () => {
 const IN_APP = ['bed-board', 'process-map'];
 test('every preview says it is one, in its badge and its title, and links back to its module\'s page', () => {
   for (const id of ids) {
-    const html = read(`demo/${id}/index.html`), main = html.split('<main class="wrap">')[1].slice(0, 600);
+    const html = read(`demo/${id}/index.html`), main = html.split('<main class="wrap" id="content">')[1].slice(0, 600);
     const [, slug] = main.match(/<a class="crumb" href="\.\.\/\.\.\/areas\/([a-z-]+)\/">Back to [^<]+<\/a>/) || [];
     assert.ok(slug && existsSync(new URL(`areas/${slug}/index.html`, web)), `${id}: link back`);
     const built = IN_APP.includes(id);
@@ -42,5 +42,14 @@ test('a rounded switch draws the keyboard focus ring inside itself, where it is 
     for (const [, sw] of html.matchAll(/^\.(roles|seg|shelves) \{[^}]*overflow: hidden/gm)) {
       assert.match(html, new RegExp(`\\.${sw} button:focus-visible[^{]*\\{ outline-offset: -5px; border-radius: inherit; \\}`), `${id}: .${sw}`);
     }
+  }
+});
+
+test('every preview starts with a "Skip to content" link, as the public pages do', () => {
+  for (const id of ids) {
+    const html = read(`demo/${id}/index.html`);
+    assert.match(html, /<body>\n<a class="skip" href="#content">Skip to content<\/a>\n/, `${id}: first on the page`);
+    assert.equal(html.split('id="content"').length, 2, `${id}: one place it goes to`);
+    assert.match(html, /^a\.skip:focus \{ left: 12px; \}$/m, `${id}: shown when it has the focus`);
   }
 });

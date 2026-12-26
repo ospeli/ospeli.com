@@ -76,7 +76,7 @@ test('from 5 and 5: 7 or more walks outside the other side\'s range is a signal,
   assert.equal(apart.count, 10);
   assert.equal(apart.dir, 'down');
   assert.equal(apart.run.length, 10);
-  assert.match(runWords(apart), /^A signal worth a closer look: 10 of the 10 walks sit outside the other side's range; the walks after the mark took less time\. It does not say the change worked/);
+  assert.match(runWords(apart), /^A signal worth a closer look: every walk after the mark took less time than every walk before it\. It does not say the change worked/);
   // 3 + 3 outside: no clear difference, and the words say what a signal needs.
   const near = runChart(series([2400, 2460, 2520, 2000, 2100, 1900, 1950, 1980, 2050, 2600]), markAfter(5));
   assert.equal(near.verdict, 'no-signal');

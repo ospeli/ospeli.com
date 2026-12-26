@@ -91,7 +91,7 @@ LIVE = {
     "E3": ("Open it in the app", "../../app/#/public-health"),
     "A2": ("Open the emergency department preview", "../../demo/ed-flow/"),
 }
-# A preview that shows more than the app does today. The page links it as "not built yet", under the button.
+# A preview that shows more than the app does today. The page links it as "not built yet", in the planned list.
 FULLER_PREVIEW = {
     "A1": "clinics", "A5": "diagnostics", "A6": "pharmacy", "A7": "maternity", "A8": "critical-care",
     "B2": "facilities", "B3": "support-tasks", "B4": "stores-stock", "B5": "transport",
@@ -188,8 +188,18 @@ def kpi_detail(k):
     return f'<details class="kd"><summary>How it is counted</summary><dl>{dl}</dl></details>'
 
 
-def items(xs):
-    return "<ul>" + "".join(f"<li>{e(x)}</li>" for x in xs) + "</ul>"
+def items(xs, first=""):
+    return "<ul>" + first + "".join(f"<li>{e(x)}</li>" for x in xs) + "</ul>"
+
+
+def works_elsewhere(a):
+    """The first "Works today" line of a module whose main job is on another module's page in the app:
+    `worksElsewhere` {"text", "link", "route"} in areas.json (--facts never touches it)."""
+    w = a.get("worksElsewhere")
+    if not w:
+        return ""
+    assert w["route"] in APP_ROUTE.values(), f'{a["id"]}: worksElsewhere names a page that is not in the app'
+    return f'<li>{e(w["text"])} <a href="../../app/#/{w["route"]}">{e(w["link"])}</a></li>'
 
 
 def more(hid, title, inner):
@@ -210,9 +220,10 @@ def area_page(a, by_id):
     label, href = LIVE[a["id"]]
     fuller = FULLER_PREVIEW.get(a["id"])
     extra = f'<a class="act" href="../../demo/{fuller}/">See the fuller preview (not built yet)</a>' if fuller else ""
+    beside, in_plan = ("", f"<p>{extra}</p>" if extra else "") if a.get("works") else (extra, "")
     planned = a.get("planned") or [f'{s["name"]}: {s["shows"]}' for s in a["screens"]]
-    works = f'<section class="box" aria-labelledby="works"><h2 id="works">Works today</h2><p class="meta" style="margin:-6px 0 10px">{LIMIT}</p>{items(a["works"])}</section>' if a.get("works") else ""
-    plan = f'<section class="box plan" aria-labelledby="plan"><h2 id="plan">Planned, not built yet</h2>{items(planned)}</section>'
+    works = f'<section class="box" aria-labelledby="works"><h2 id="works">Works today</h2><p class="meta" style="margin:-6px 0 10px">{LIMIT}</p>{items(a["works"], works_elsewhere(a))}</section>' if a.get("works") else ""
+    plan = f'<section class="box plan" aria-labelledby="plan"><h2 id="plan">Planned, not built yet</h2>{items(planned)}{in_plan}</section>'
     lists = f'<div class="two">{works}{plan}</div>' if works else plan
     # The page names who it is for; what each would do is part of the whole design, some of it not built
     # yet (30 reviews, 25 Dec 2026: a page says only what works today, apart from the planned list).
@@ -239,7 +250,7 @@ def area_page(a, by_id):
 <span class="{STATUS[word]}">{word}</span>
 <h1>{e(a["name"])}</h1>
 <p class="lead">{e(a["oneLine"])}</p>
-<div class="go"><a class="btn" href="{e(href)}">{e(label)}</a>{extra}</div>
+<div class="go"><a class="btn" href="{e(href)}">{e(label)}</a>{beside}</div>
 <p class="meta state">{NOTE[word]}</p>
 </div>
 <section aria-label="What works and what is planned">{lists}</section>

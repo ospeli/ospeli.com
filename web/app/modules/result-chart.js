@@ -115,7 +115,7 @@ export function runChartCard(model) {
     h('h4', { id: 'run-h', style: 'margin:0 0 4px;font-size:1rem' }, 'Each walk start to finish, by date'),
     box,
     h('p', { class: 'legend meta', style: 'margin:6px 0 0;font-size:.9375rem;display:flex;flex-wrap:wrap;gap:4px 0' },
-      key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:22px;border-top:2px dashed var(--navy)' }), `Middle line: ${minWords(c.median)}`),
+      key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:22px;border-top:2px dashed var(--navy)' }), `Middle line${c.before && c.after ? ', before the change' : ''}: ${minWords(c.median)}`),
       c.verdict === 'no-mark' ? key(dot('background:var(--surface)'), 'A walk')
         : [key(dot('background:var(--surface)'), 'Before the change'), key(dot('background:var(--sea)'), 'After')],
       c.run.length ? key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:16px;height:16px;border-radius:50%;border:2.5px solid var(--coral)' }), 'Outside the other side\'s range') : null),

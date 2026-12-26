@@ -3,7 +3,7 @@
 // cleaning audit is dated on the site's day, not the device's. Made-up data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole } from './helpers.mjs';
+import { startApp, openPage, setRole, assertShownInView } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -25,8 +25,11 @@ test('Edit map with a marked change: the guide says after and before apart, as t
   assert.ok(marked.length, 'the example has a map with a marked change');
   for (const m of marked) {
     await page.goto(`${env.appUrl}#/process/${m.id}`);
-    await page.waitForSelector('[data-test="walk-before-change"]');
-    const head = flat(await page.textContent('[data-test="walk-longest"]')); const before = flat(await page.textContent('[data-test="walk-before-change"]'));
+    await page.waitForSelector('[data-test="walk-longest"]');
+    const head = flat(await page.textContent('[data-test="walk-longest"]')); 
+    // One line for both sides when the same wait is the longest on every walk; otherwise the before side has its own line.
+    const own = page.locator('[data-test="walk-before-change"]'); const before = (await own.count()) ? flat(await own.textContent()) : '';
+    assert.ok(before || / before the change, .* after it$/.test(head), head);
     await page.goto(`${env.appUrl}#/process/${m.id}/edit`);
     await page.waitForSelector('[data-suggestion="walks-longest"]');
     const note = flat(await page.textContent('[data-suggestion="walks-longest"]'));
@@ -51,7 +54,8 @@ test('Task board: "Do this next" moves the job to the top group, on the screen; 
   await others.last().locator('[data-test="to-front"]').tap();
   await page.waitForSelector(`[data-test="board-first"] li[data-task="${id}"] [data-mark="do-next"]`);
   assert.equal(await page.locator('[data-test="board"] > section').first().getAttribute('data-area'), 'first');
-  await page.waitForFunction((t) => { const r = document.querySelector(`li[data-task="${t}"]`).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }, id);
+  await page.waitForTimeout(600); // the page follows the tapped job
+  await assertShownInView(page.locator(`li[data-task="${id}"]`), 'the tapped job');
   const counts = flat(await page.textContent('[data-test="team-counts"]'));
   assert.match(flat(await page.textContent(`[data-test="team-counts"] [data-team="${team}"]`)), /· 1 marked do next/);
   assert.doesNotMatch(flat(await page.textContent('.sup')), /first in line/);

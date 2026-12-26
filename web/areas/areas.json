@@ -1710,6 +1710,11 @@
    "E1"
   ],
   "notFor": "Not a building management or SCADA control system; it never switches plant. Does not score staff.",
+  "worksElsewhere": {
+   "text": "Report a building fault and follow its repair job, on the app’s",
+   "link": "Engineering page",
+   "route": "engineering"
+  },
   "works": [
    "Log generator tests, fuel, stored water and medical gas checks by tapping",
    "See which checks are done, due or missed",

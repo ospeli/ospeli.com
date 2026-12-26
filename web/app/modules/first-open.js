@@ -131,12 +131,13 @@ export function linkWants(win, have) {
 // so, with the way back. True when this link's page cannot be shown from what the phone holds: shape is the
 // kind of site it holds (example-site.js siteShape), maps the ids of the example's own maps it holds.
 export const LOOK_STORE = 'ospeli-look';
-export function needsLook(win, { shape, maps = [], notUsed }) {
+export function needsLook(win, { shape, maps = [], notUsed, empty = false }) {
   if (!fromPublicPage(win)) return false;
   const page = pageOf(win.location.hash);
   const map = /^#\/process\/(map-[^/?#]+)/.exec(win.location.hash)?.[1];
   if (map) return shape !== LINK_OPEN.process.example || !maps.includes(map);
-  return !!(shape && notUsed?.[shape]?.[page]);
+  if (/^#\/process\/walk/.test(win.location.hash)) return false;
+  return empty || !!(shape && notUsed?.[shape]?.[page]); // empty: its data was deleted, so there is nothing to show
 }
 
 // A plain first open: no page asked for in the address.

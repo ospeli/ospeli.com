@@ -304,13 +304,18 @@ export function changeHeadline({ list, records, rg, afterWalk }) {
     same = vals.length ? `“${top.name}” before the change: ${sideWords(spanOf(vals))} (${vals.length < bk.length ? `on ${vals.length} of ${sides}` : sides}).`
       : `“${top.name}” was not on the ${sides} before the change.`;
   }
+  // The same wait is the longest on every walk of both sides, with walks enough: one line says both (reviews of 26 Dec).
+  const b0 = loB.longest[0];
+  if (!few && loB.longest.length === 1 && lo.longest.length === 1 && b0 && keyOf(b0) === keyOf(top) && !b0.after && !top.after && b0.walks.length === bk.length && top.walks.length === ak.length) {
+    return { lead: `Longest wait, before “${top.name}”: `, text: `${longestTimeOf(loB, b0)} before the change, ${longestTimeOf(lo, top)} after it`, both: true, few, before: null, same, reason: lo.reason };
+  }
   return { lead: 'Longest wait after the change: ', text: lw.text, few, before, same, reason: lo.reason };
 }
 
 // The guide's longest-wait note (core/walk.js suggestWalks) while a change is marked with walks on both
 // sides: the headline's own two lines, never one range across the change. split: changeHeadline's answer.
 export const guideAfterChange = (split) => ({ said: true, title: split.none ? split.text : `${split.lead}${split.text}`,
-  text: `${split.before}${split.none ? '' : ` ${ASK_WAITING_FOR}`}` });
+  text: [split.before, split.none ? '' : ASK_WAITING_FOR].filter(Boolean).join(' ') });
 
 // ---- before and after a change (#189 item 6) ----
 // A person marks "we changed how this works after walk N" (ospeli_maps_change_set). Walks 1 to N are

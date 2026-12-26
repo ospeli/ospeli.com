@@ -67,7 +67,7 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
     assert.equal(chart.mark, 1, 'the change is marked');
     assert.equal(chart.markLabel, 'We changed something here');
     assert.ok(chart.after >= 6 && chart.ringed >= 6, `${chart.after} after, ${chart.ringed} meet the rule`);
-    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A signal worth a closer look: \d+ of the \d+ walks sit outside the other side's range; the walks after the mark took less time\./);
+    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A signal worth a closer look: every walk after the mark took less time than every walk before it\./);
     // Dated over four weeks: the first walk is 3 weeks or more before the last.
     // Each list line names the walk's time of day since #390 ("Walk 1, 2 Nov, morning: ..."), exactly one of the four.
     const dates = chart.list.map((x) => /Walk \d+, (\d{1,2} \w{3}), (?:morning|midday|afternoon|evening):/.exec(x)[1]);

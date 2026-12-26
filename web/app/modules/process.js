@@ -388,8 +388,9 @@ export async function render(el, ctx) {
           split.few ? h('p', { class: 'wa-line wa-few', 'data-test': 'walk-few' }, split.few) : null,
           // The sides name different steps: the after-side step's own wait before the change (review fix 1).
           split.same ? h('p', { class: 'wa-line wa-same', 'data-test': 'walk-before-same' }, split.same) : null,
-          sideTot(true).n ? h('p', { class: 'wa-big', 'data-test': 'walk-range', 'data-sec': `${sideTot(true).min}-${sideTot(true).max}` }, h('b', {}, rangeWords(sideTot(true))), ` start to finish after the change${sideCount(sideTot(true))}`) : null,
-          sideTot(false).n ? h('p', { class: 'wa-line', 'data-test': 'walk-range-before' }, `Before the change: ${rangeWords(sideTot(false))} start to finish${sideCount(sideTot(false))}.`) : null,
+          split.both && sideTot(true).n && sideTot(false).n ? h('p', { class: 'wa-line', 'data-test': 'walk-range', 'data-sec': `${sideTot(true).min}-${sideTot(true).max}` }, h('b', {}, 'Start to finish: '), `${rangeWords(sideTot(false))} before${sideCount(sideTot(false))}, ${rangeWords(sideTot(true))} after${sideCount(sideTot(true))}`) : null,
+          split.both ? null : sideTot(true).n ? h('p', { class: 'wa-big', 'data-test': 'walk-range', 'data-sec': `${sideTot(true).min}-${sideTot(true).max}` }, h('b', {}, rangeWords(sideTot(true))), ` start to finish after the change${sideCount(sideTot(true))}`) : null,
+          !split.both && sideTot(false).n ? h('p', { class: 'wa-line', 'data-test': 'walk-range-before' }, `Before the change: ${rangeWords(sideTot(false))} start to finish${sideCount(sideTot(false))}.`) : null,
         ] : [headline(lw, NO_LONG_WAIT(true, most, { planned: plannedLong }), null, lo?.reason)]),
         split ? null : tot.elapsed.n ? h('p', { class: 'wa-big', 'data-test': 'walk-range', 'data-sec': `${tot.elapsed.min}-${tot.elapsed.max}` }, h('b', {}, rangeWords(tot.elapsed)), ` start to finish${partOf(tot.elapsed)}`)
           : h('p', { class: 'wa-line', 'data-test': 'walk-range' }, 'No walk has been walked to the end of the list yet, so there is no start-to-finish time.'),
@@ -617,12 +618,20 @@ export async function render(el, ctx) {
       const pts = records ? chartPoints(model) : [];
       const real = pts.length >= CHART_FROM && runChart(pts, markAt(model)).verdict === 'signal';
       const wayCard = await ourWayCard({ ctx, m, version: 'proposed', button: 'Make Proposed our agreed way', label: wayLabel, offer: real, testId: 'our-way-offer', redraw: drawMap });
-      panel.append(...[stats, multi ? null : againBtn, bars, actionCard, wayCard,
-        // Demand beside the map (#330): arrivals an hour from Clinics and the steps slower than that pace.
-        records ? paceCard({ ctx, core, m, records, list: m.today.steps }) : null,
+      // Demand beside the map (#330): arrivals an hour from Clinics and the steps slower than that pace.
+      const pace = records ? paceCard({ ctx, core, m, records, list: m.today.steps }) : null;
+      const table = !records ? null : model.compare?.both ? compareCard(model, extrasCard(model)) : tableCard(model, extrasCard(model));
+      // With the before and after picture (result-view.js pairPicture) the page is the answer, the picture, the dated
+      // chart and the actions; the table, the agreed way and the demand are each one tap away, open on paper as before.
+      const brief = !!bars.querySelector('[data-test="pair"]');
+      const folded = (name, test, ...kids) => { const k = kids.filter(Boolean); return k.length ? h('details', { class: 'result-extras card-fold', 'data-test': test }, h('summary', {}, h('b', {}, name)), k) : null; };
+      panel.append(...[stats, multi ? null : againBtn, bars, brief ? folded('Every step, before and after', 'fold-table', table) : null, actionCard,
+        ...(brief ? [folded('Agree this as our way', 'fold-way', wayCard), folded('Demand beside the map', 'fold-pace', pace)] : [wayCard, pace]),
         actionsRow({ ctx, model, list: m.today.steps, records: records || [], department: dept, again: multi ? againBtn : null, text: summary }),
         !records ? h('p', { class: 'card meta', 'data-test': 'result-table' }, 'The walks\' step times could not be read on this device.')
-          : model.compare?.both ? compareCard(model, extrasCard(model)) : tableCard(model, extrasCard(model)),
+          : brief ? null : table,
+        // The made-up example says where to go next (reviews of 26 Dec); not on a site's own server, where there is no public site beside it.
+        records?.[0]?.example && synthetic && !ctx.site ? h('p', { class: 'result-next no-print', 'data-test': 'example-next' }, 'This is a made-up example. ', h('a', { href: '#/process/walk' }, 'Time a visit yourself'), h('a', { href: '../#pilot' }, 'Ask about a pilot')) : null,
         h('p', { class: 'print-only print-foot', 'data-test': 'print-foot' }, `${synthetic ? 'Made-up data · no real patients or sites · ' : ''}Printed `, h('span', { class: 'print-date' }, new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })))].filter(Boolean));
       body.replaceChildren(head, panel);
       // The bars' step numbers are placed now, on the finished layout, before any frame (#354).

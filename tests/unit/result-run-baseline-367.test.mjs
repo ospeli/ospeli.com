@@ -44,7 +44,7 @@ test('5 walks before the mark (the minimum) and the same 6 lower walks after: a 
   assert.equal(c.before, 5);
   assert.equal(c.verdict, 'signal');
   assert.equal(c.dir, 'down');
-  assert.match(runWords(c), /^A signal worth a closer look: 11 of the 11 walks sit outside the other side's range/);
+  assert.match(runWords(c), /^A signal worth a closer look: every walk after the mark took less time than every walk before it/);
 });
 
 test('a rising run after the mark with 2 before: too few, however steep', () => {

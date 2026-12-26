@@ -187,6 +187,10 @@ function pairPicture(model, key) {
   if (!model.compare?.both || model.walks.length < FOLD_FROM) return null;
   const pair = [middleWalk(model.walks.filter((w) => w.n <= model.afterWalk)), middleWalk(model.walks.filter((w) => w.n > model.afterWalk))];
   if (!pair[0] || !pair[1]) return null;
+  // Paused time, a step done again, a call inside the longest wait or a step that stood still need words of their own:
+  // then the bars, which have them, stay as they were.
+  const odd = (w) => w.notSeen > 0 || w.inside.length > 0 || w.stoodPos.length > 0 || w.items.some((x) => x.marked || x.again || x.stoppedSec > 0) || new Set(w.items.map((x) => x.stepId || x.name)).size < w.items.length;
+  if (pair.some(odd)) return null;
   const steps = [];
   pair.forEach((w, side) => {
     for (const x of w.items) {
@@ -194,7 +198,7 @@ function pairPicture(model, key) {
       let st = steps.find((y) => y.id === id);
       if (!st) { st = { id, name: x.name, num: Number(x.num) || 99, at: [null, null] }; steps.push(st); }
       const t = st.at[side] || (st.at[side] = { wait: 0, work: 0, hot: false });
-      t.wait += x.waitSec + x.waitNotSeenSec; t.work += x.workSec + x.workNotSeenSec; t.hot = t.hot || w.pos.includes(x.p);
+      t.wait += x.waitSec; t.work += x.workSec; t.hot = t.hot || w.pos.includes(x.p);
     }
   });
   const shown = steps.filter((st) => st.at.some((t) => t && t.wait + t.work > 0)).sort((a, b) => a.num - b.num);

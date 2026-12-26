@@ -38,8 +38,15 @@ test('the example result: site time, the answer first, a finished comparison tha
   // hour of the week this example has 5 walks or more on each side, so the answer and its before come first,
   // with no "too few" anywhere, and the chart says what sits apart and that it is no proof.
   assert.equal(await page.locator('[data-test="walk-few"]').count(), 0, 'enough walks on each side');
-  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-test="walk-answer"] > *')].slice(0, 3).map((e) => e.dataset.test)), ['walk-longest', 'walk-changed', 'walk-before-change']);
-  assert.match((await page.textContent('[data-test="run-verdict"]')).replace(/\s+/g, ' ').trim(), /^A signal worth a closer look: (1[01]) of the \1 walks sit outside the other side's range; the walks after the mark took less time\. It does not say the change worked:/);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-test="walk-answer"] > *')].slice(0, 3).map((e) => e.dataset.test)), ['walk-longest', 'walk-changed', 'walk-range'])
+  assert.match((await page.textContent('[data-test="walk-longest"]')).replace(/\s+/g, ' '), /^Longest wait, before “Seen by a doctor”: 28 to 31 min before the change, 10 to 13 min after it$/);
+  // The table, the agreed way and the demand are one tap away; the foot says where to go next.
+  assert.deepEqual(await page.locator('.card-fold').evaluateAll((l) => l.map((d) => [d.dataset.test, d.open])), [['fold-table', false], ['fold-way', false], ['fold-pace', false]]);
+  assert.deepEqual(await page.locator('[data-test="example-next"] a').evaluateAll((l) => l.map((a) => a.getAttribute('href'))), ['#/process/walk', '../#pilot']);
+  // "Skip to content" stays on the page that is open.
+  await page.locator('.skip').focus(); await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => `${location.hash} ${document.activeElement.id}`), '#/process/map-002 main');;
+  assert.match((await page.textContent('[data-test="run-verdict"]')).replace(/\s+/g, ' ').trim(), /^A signal worth a closer look: every walk after the mark took less time than every walk before it\. It does not say the change worked:/);
   assert.doesNotMatch(await page.textContent('#main'), /too few walks/i);
   // One picture first: a middle walk from each side, step by step; every walk's bar is one tap away.
   assert.match((await page.textContent('[data-test="walk-changed"]')), /^What was changed: Give each patient their own arrival time/);

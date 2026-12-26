@@ -94,5 +94,6 @@ test('the same seed and end time give the same month; Example General Hospital i
   // example data (feedback.followed-up); nothing else moves (41855 and 50a874d8... before it).
   assert.equal(h.events.length, 41857);
   assert.equal(h.events.filter((e) => e.type === 'feedback.followed-up').length, 2);
-  assert.equal(createHash('sha1').update(JSON.stringify(h)).digest('hex'), '24ece3dd74e82e7d34038073f6a73e5162ad6edd');
+  // 26 Dec 2026 (intended): two bed elevator faults read "high", not "routine"; nothing else moves (24ece3dd... before it).
+  assert.equal(createHash('sha1').update(JSON.stringify(h)).digest('hex'), 'f23ead47a9d4ecf461ba522932d01b1048ddab33');
 });

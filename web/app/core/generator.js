@@ -155,6 +155,9 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
       const asset = r.pick(assets);
       const [title, trade] = FAULTS[asset.kind];
       const priority = r.weighted([['urgent', 2], ['high', 4], ['routine', 10]]);
+      // A bed elevator out of service is never logged as routine. Only the word is raised: the times keep
+      // the draw above, so nothing else in the example moves.
+      const logged = asset.kind === 'lift' && priority === 'routine' ? 'high' : priority;
       let reported = startMs + day * DAY + (7 + r.next() * 13) * HOUR;
       const woId = `wo-${pad(++wo, 5)}`;
       const reporter = asset.parentId.startsWith('ward-') ? 'ward-nurse' : 'estates-tech';
@@ -169,7 +172,7 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
       const assigned = reported + respond;
       const done = assigned + fix;
       woSpans.set(asset.id, [...busy, [reported, done]]);
-      push(reported, 'asset.fault-reported', asset.id, reporter, { workOrder: woId, title, trade, priority });
+      push(reported, 'asset.fault-reported', asset.id, reporter, { workOrder: woId, title, trade, priority: logged });
       push(assigned, 'workorder.assigned', woId, 'estates-tech', { asset: asset.id, trade });
       push(done, 'workorder.completed', woId, 'estates-tech', { asset: asset.id, outcome: r.chance(0.9) ? 'fixed' : 'escalated' });
     }

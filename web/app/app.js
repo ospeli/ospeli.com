@@ -866,7 +866,7 @@ function setLook(on) { try { if (on) sessionStorage.setItem(LOOK_KEY, '1'); else
 function leaveLook(hash) { setLook(false); history.replaceState(null, '', hash); location.reload(); }
 // Timing a visit, setting up a clinic, and export, import or reset are always about the phone's own data,
 // never the example's: these pages open there, whichever way they are reached.
-const OWN_ONLY = /^#\/(process\/walk|welcome|data)(\/|$)/;
+const OWN_ONLY = /^#\/?(process\/walk|welcome|data)(?=[/?]|$)/;
 function leaveToWalk(ctx) {
   if (!ctx.look || !OWN_ONLY.test(location.hash)) return false;
   leaveLook(location.hash);
@@ -910,7 +910,7 @@ async function boot() {
   let looked = await onlyOpened(core, unfinished, made); let remake = false;
   if (!look && !looked && !unfinished && adapter.kind === 'indexeddb' && fromPublicPage(window)
     && (made || await core.getMeta('firstRunDone')) // a phone with nothing on it yet gets the example as its own first open
-    && needsLook(window, { shape: await siteShape(core), maps: ((await core.getMeta('process-maps', null))?.maps || []).filter((m) => m.example === true).map((m) => m.id), notUsed: NOT_AT_EXAMPLE })) {
+    && needsLook(window, { shape: await siteShape(core), maps: ((await core.getMeta('process-maps', null))?.maps || []).filter((m) => m.example === true).map((m) => m.id), notUsed: NOT_AT_EXAMPLE, empty: !(await core.listEntities('site')).length })) {
     const own = adapter; core.channel?.close(); // this tab stops following the phone's own data
     adapter = await openStorage(LOOK_STORE); core = await Core.open({ adapter });
     if (adapter.kind === 'indexeddb') {
@@ -939,7 +939,7 @@ async function boot() {
   // So does a link followed while an earlier first open was still being set up and was left: that one is
   // started again, on the example this link needs. A phone still to be asked where it works is asked, and
   // one that already has a job keeps it on a plain reload.
-  const again = unfinished && !firstAskPending() && (fromPublicPage(window) || !(await core.getMeta('role', null)));
+  const again = unfinished && (look || !firstAskPending()) && (fromPublicPage(window) || !(await core.getMeta('role', null)));
   const example = emptyStore || again ? firstExample(window, NOT_AT_EXAMPLE) : firstExample(window);
   // A plain new phone opens on the example's own first page (#324), not under the department sheet.
   // A device whose browser cleared its data gets the same first open, whatever page the reload was on
@@ -1116,6 +1116,8 @@ async function boot() {
   ctx.storageText = () => storageText;
   const lostShown = await showDataLost(core, { then: () => askDepartment(ctx, { first: !!firstAsk }) });
   buildShell(ctx);
+  // "Skip to content" goes to the page that is open: its address (#main) is not a page of the app.
+  $('.skip')?.addEventListener('click', (e) => { e.preventDefault(); const m = $('#main'); m.setAttribute('tabindex', '-1'); m.focus(); m.scrollIntoView(); });
   window.addEventListener('hashchange', () => { if (!leaveToWalk(ctx)) route(ctx); });
   mark('shell-drawn');
   await route(ctx);

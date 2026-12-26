@@ -249,7 +249,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
   const card = h('section', { class: `result-action${items.length ? ' card' : ''}`, 'aria-label': 'Actions from these walks', 'data-test': 'result-action', ...(items.length ? {} : { hidden: true }) },
     items.length ? h('h3', {}, 'Actions from these walks') : null);
   // The one action done from these walks, for the answer at the top (process.js): what was changed.
-  const done = found.filter(({ a, stepId }) => { const ba = beforeAfter(model, a, stepId); return a.status === 'done' && ba.mark && !ba.afterHeld; });
+  const done = found.filter(({ a, stepId }) => { const ba = beforeAfter(model, a, stepId); return a.status === 'done' && ba.mark && !ba.afterHeld && model.walks.some((w) => w.rec?.startedAt > a.doneAt); });
   if (done.length === 1) card.changed = done[0].a.title;
   if (items.length) card.append(h('ul', { class: 'ra-list' }, items));
   if (!showOffer) return items.length ? card : null;

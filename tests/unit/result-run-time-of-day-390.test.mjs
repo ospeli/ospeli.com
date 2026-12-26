@@ -37,7 +37,7 @@ test('all before-walks in the morning, all after-walks in the afternoon: the ver
   assert.equal(c.verdict, 'signal');
   assert.equal(c.timesDiffer, true);
   const w = runWords(c);
-  assert.match(w, /^A signal worth a closer look: 12 of the 12 walks sit outside the other side's range; the walks after the mark took less time/);
+  assert.match(w, /^A signal worth a closer look: every walk after the mark took less time than every walk before it/);
   assert.ok(w.includes(`${LINE}: the walks before the mark in the morning, the walks after it in the afternoon.`), w);
 });
 

@@ -106,6 +106,7 @@ function verdictWords(c) {
   if (c.verdict === 'no-mark') return `No change marked. Mark a change when you change the way this works; from ${walksN(SIDE_MIN)} on each side of it the chart says whether the two sides sit apart.`;
   if (c.verdict === 'no-before') return 'There is no walk before the mark, so there is nothing to read the later walks against.';
   if (c.verdict === 'too-few') return `Too few walks to compare: ${needWords(c)}. ${RULE_WORDS}`;
+  if (c.verdict === 'signal' && c.count === n) return `A signal worth a closer look: every walk after the mark took ${c.dir === 'down' ? 'less' : 'more'} time than every walk before it. ${CAUTION}`;
   if (c.verdict === 'signal') return `A signal worth a closer look: ${c.count} of the ${n} walks sit outside the other side's range; the walks after the mark took ${c.dir === 'down' ? 'less' : 'more'} time. ${CAUTION}`;
   if (!c.dir) return `No clear difference: ${NEITHER_APART}.`;
   return `No clear difference: ${c.count} of the ${n} walks sit outside the other side's range; a signal needs ${END_COUNT}.`;

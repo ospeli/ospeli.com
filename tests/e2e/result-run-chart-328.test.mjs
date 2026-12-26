@@ -91,7 +91,7 @@ for (const [width, height] of [[360, 800], [1280, 800]]) {
     assert.equal(chart.list[0], 'Walk 1, 2 Nov, morning: 30 min, before the change');
     assert.equal(chart.list[5], 'Walk 6, 7 Nov, midday: 32 min, before the change');
     assert.equal(chart.list[6], 'Walk 7, 8 Nov, midday: 22 min, after the change');
-    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A signal worth a closer look: 12 of the 12 walks sit outside the other side's range; the walks after the mark took less time\. It does not say the change worked/);
+    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A signal worth a closer look: every walk after the mark took less time than every walk before it\. It does not say the change worked/);
     // Walks 1 to 6 and 7 to 12 share midday, so no time-of-day line (ospeli/ospeli#390).
     assert.doesNotMatch(flat(await page.textContent('[data-test="run-verdict"]')), /different times of day/);
 

@@ -295,7 +295,7 @@ export async function render(el, ctx) {
         mayStart ? h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': 'ospeli_workorders_start', onclick: () => { dialog.close(); act('ospeli_workorders_start', w); } }, 'Start job') : null,
         mayAssign ? h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': 'ospeli_workorders_assign', onclick: () => { dialog.close(); act('ospeli_workorders_assign', w, { team: teamSel.value }); } }, 'Assign') : null,
         mayClose ? h('button', { class: 'btn', type: 'button', 'data-cmd': 'ospeli_workorders_complete', onclick: () => { dialog.close(); act('ospeli_workorders_complete', w, { outcome: outSel.value }); } }, 'Close work order') : null,
-        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => dialog.close() }, 'Close')));
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => dialog.close() }, 'Back')));
     dialog.showModal();
   }
 

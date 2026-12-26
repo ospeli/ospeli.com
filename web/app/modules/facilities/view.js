@@ -4,7 +4,7 @@
 //   facilities technician and assistant (phone): open outages with one big "Outage ended" button,
 //     then six big tiles to log a check or an outage, picks only, saved in a few taps
 //   facilities manager, operations manager and others: what needs attention first (missed checks,
-//     open outages), the guide, this week's checks, outage hours, measures, the faults card, levels
+//     open outages), the log's tiles, the faults card, the guide, this week's checks, measures, levels
 // Building and plant faults are Engineering's work orders: this page shows the next one only and
 // links there. Not a building management or control system: it switches nothing.
 import { exampleDataNotice } from '../kpi-tiles.js';
@@ -567,14 +567,15 @@ export async function render(el, ctx) {
     } else {
       setKids(root, head(), props.el,
         attention(),
+        logs ? logSection() : null, // what this page is opened to do, before the reading
+        faultsCard(),
         guideCard(),
         checksSection(),
         readingsSection(),
         wasteCard(),
         measures(),
-        faultsCard(),
         levelsCard(),
-        logSection(),
+        logs ? null : logSection(),
         recent(),
         footer({ measures: true, guide: data.ov.guide?.on ?? false }));
     }

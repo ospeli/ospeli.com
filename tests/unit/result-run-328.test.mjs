@@ -29,7 +29,7 @@ test('12 walks, a step change after the mark (6 before at about 30 min, 6 after 
   assert.equal(c.count, 12);
   assert.deepEqual(c.run, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   assert.deepEqual(c.points.map((p) => p.side), ['before', 'before', 'before', 'before', 'before', 'before', 'after', 'after', 'after', 'after', 'after', 'after']);
-  assert.match(runWords(c), /^A signal worth a closer look: 12 of the 12 walks sit outside the other side's range; the walks after the mark took less time\./);
+  assert.match(runWords(c), /^A signal worth a closer look: every walk after the mark took less time than every walk before it\./);
 });
 
 test('12 walks of noise around a flat level: no clear difference, nothing picked out', () => {
@@ -55,7 +55,7 @@ test('5 walks after the mark all going up from a flat level: a signal only throu
   assert.equal(c.verdict, 'signal');
   assert.equal(c.dir, 'up');
   assert.equal(c.count, 11);
-  assert.match(runWords(c), /the walks after the mark took more time/);
+  assert.match(runWords(c), /every walk after the mark took more time than every walk before it/);
   assert.doesNotMatch(runWords(c), /each time/);
 });
 
