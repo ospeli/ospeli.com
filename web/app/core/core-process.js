@@ -14,6 +14,7 @@ import {
   WAIT_REASONS, WAIT_REASONS_BASIS, WAIT_REASON_MIN_SEC, setReason, reasonAsk,
   visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS, mapTitleOf,
 } from './walk.js';
+import { percentOf } from './durations.js';
 import { inStartOrder, markInStartOrder } from './walk-order.js';
 import { setHandsOn, HANDS_ON_KINDS } from './walk-hands-on.js';
 import { CommandError, ALL_ROLES, TIME, LIMIT, TOTAL, TRUNCATED, page } from './kit.js';
@@ -361,7 +362,7 @@ const MAP_COMMANDS = [
       const t = stats(map.today); const p = stats(map.proposed); const mine = version === 'today' ? t : p;
       const tops = map.walk ? topsOf(map[version]) : [];
       const worst = mine.biggestWaitStepId ? map[version].find((s) => s.id === mine.biggestWaitStepId) : null;
-      const share = (w) => (map.walk ? (mine.elapsedSec ? Math.round((100 * (w.waitSec ?? w.wait * 60)) / mine.elapsedSec) : null) : (mine.elapsed ? Math.round((100 * w.wait) / mine.elapsed) : null));
+      const share = (w) => (map.walk ? percentOf(w.waitSec ?? w.wait * 60, mine.elapsedSec) : percentOf(w.wait, mine.elapsed));
       const guideOn = store.guideOn !== false;
       const all = guideOn ? visibleSuggestions(map, map[version]) : [];
       return {

@@ -7,6 +7,7 @@
 // was checked before it was kept (commands.js). Measures are of the service and the process,
 // never of a person.
 
+import { percentOf } from '../../core/durations.js';
 import { median, DAY, MIN } from '../../core/kit.js';
 import { roleById } from '../../core/model.js';
 
@@ -313,10 +314,10 @@ export function followUpMeasure(records, { since = null, until = null, today }) 
     if (!state || !dayIn(r.followUpDate)) continue;
     if (state === 'done' || state === 'done-late') { due += 1; done += 1; if (state === 'done') onTime += 1; } else if (state === 'overdue') { due += 1; overdue += 1; }
   }
-  return { onTime, due, done, overdue, value: due >= 10 ? Math.round((100 * onTime) / due) : null };
+  return { onTime, due, done, overdue, value: due >= 10 ? percentOf(onTime, due) : null };
 }
 export const followUpText = ({ onTime, due }) => (!due ? 'No follow-up has fallen due yet'
-  : `${onTime} of ${due} follow-up${due === 1 ? '' : 's'} done by their date${due >= 10 ? ` (${Math.round((100 * onTime) / due)}%)` : ''}`);
+  : `${onTime} of ${due} follow-up${due === 1 ? '' : 's'} done by their date${due >= 10 ? ` (${percentOf(onTime, due)}%)` : ''}`);
 
 // Was the record with clinical review at this moment?
 export const withClinicalAt = (r, iso) => r.clinicalPeriods.some((p) => p.from <= iso && (!p.to || p.to > iso));
@@ -425,7 +426,7 @@ export function kpiResponsesOnTime(events, { since, until, now, offsetMinutes } 
   const withdrawn = fell.filter((r) => r.outcome === 'withdrawn' && !r.repliedAt);
   const due = fell.filter((r) => !withdrawn.includes(r));
   const onTime = (list) => list.filter((r) => r.repliedAt && r.repliedAt <= r.replyDueAt).length;
-  const share = (list) => (list.length ? Math.round((100 * onTime(list)) / list.length) : null);
+  const share = (list) => percentOf(onTime(list), list.length);
   const rest = due.filter((r) => !atClinical(r));
   const out = { value: share(due), numerator: onTime(due), denominator: due.length, leftOut: { withdrawn: withdrawn.length },
     withoutClinical: { marked: due.length - rest.length, value: share(rest), numerator: onTime(rest), denominator: rest.length } };
@@ -440,7 +441,7 @@ export function kpiActionsClosed(events, { since, until, now, offsetMinutes } = 
   const end = upTo(until, now);
   const acts = [...deriveRecords(events, { offsetMinutes }).values()].filter(isTimed).flatMap((r) => r.actions).filter((a) => inPeriod(a.dueAt, since, end));
   const ok = acts.filter((a) => a.closedAt && a.closedAt <= a.dueAt).length;
-  return { value: acts.length ? Math.round((100 * ok) / acts.length) : null, numerator: ok, denominator: acts.length, leftOut: {} };
+  return { value: percentOf(ok, acts.length), numerator: ok, denominator: acts.length, leftOut: {} };
 }
 // What the screen says beside a number about what was left out.
 export function leftOutText(leftOut = {}) {

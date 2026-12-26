@@ -44,7 +44,7 @@
 // Times are computed from the stored clock times in whole seconds and rounded only for display;
 // a timer on screen is never the record. One walk is one observation, not the process.
 
-import { stepTime, tiedWords } from './durations.js';
+import { percentOf, stepTime, tiedWords } from './durations.js';
 import { inStartOrder } from './walk-order.js';
 import { siteMinutes } from './site-clock.js';
 
@@ -770,7 +770,7 @@ export function walkTotals(walk, now = null) {
 
 // Share of the observed time that was waiting, as a whole percentage: waiting / (waiting + hands-on).
 // Time not seen is in neither part. Null when nothing was observed.
-export const waitShareOf = (waitSec, workSec) => (waitSec + workSec > 0 ? Math.round((100 * waitSec) / (waitSec + workSec)) : null);
+export const waitShareOf = (waitSec, workSec) => percentOf(waitSec, waitSec + workSec);
 
 // The steps of the map a finished walk becomes. Minutes are rounded for the map's own fields;
 // the seconds stay beside them and are what the screen and the totals use.
