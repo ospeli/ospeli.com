@@ -2,14 +2,18 @@
 // each day of a week (the data is dated back from today, so every weekday must work): both sites
 // have arrivals, patients seen, left before being seen, missed appointments and a late clinic start
 // in every one of the four weeks; arrivals are not all early (#378); actions and complaints exist;
-// and the walks read a signal after the mark in week 3 at Central (#446). The same seed and end time
-// give the same data. Example General Hospital is not changed. Synthetic data only.
+// and the walks read a signal after the mark in week 3 at both sites (#446; Riverside since 26 Dec 2026).
+// The same seed and end time give the same data. Example General Hospital is not changed. Synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { generateHospital, loadSyntheticHospital, UTC_OFFSET_MINUTES } from '../../web/app/core/generator.js';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
+import { walkPlans } from '../../web/app/core/example-month.js';
+import { PREMADE_REF } from '../../web/app/core/example-premade.js';
+import { DEFAULT_SEED } from '../../web/app/core/example-site.js';
+import { rng, hashOf } from '../../web/app/core/rng.js';
 import { runChart } from '../../web/app/modules/result-run.js';
 import { monthFacts } from '../polyclinic-month-facts.mjs';
 
@@ -32,7 +36,7 @@ for (const end of ENDS) {
   });
 }
 
-test('the walks: Central reads a signal after the week-3 mark (#446 end count, 5 or more walks a side); Riverside walked too', async () => {
+test('the walks: both sites read a signal after the week-3 mark (#446 end count, 5 or more walks a side)', async () => {
   for (const end of ENDS.slice(0, 3)) {
     const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(end) });
     await loadSyntheticHospital(core, { end, example: 'polyclinic' });
@@ -40,7 +44,7 @@ test('the walks: Central reads a signal after the week-3 mark (#446 end count, 5
     assert.deepEqual(maps.map((m) => m.title), ['Clinic visit (Central)', 'Clinic visit (Riverside)']);
     const [central, riverside] = maps;
     const pts = (m) => m.walks.map((w) => ({ at: w.startedAt, sec: (Date.parse(w.finishedAt) - Date.parse(w.startedAt)) / 1000 }));
-    assert.ok(central.walks.length >= 12 && riverside.walks.length >= 8, `${central.walks.length} and ${riverside.walks.length} walks`);
+    assert.ok(central.walks.length >= 12 && riverside.walks.length >= 10, `${central.walks.length} and ${riverside.walks.length} walks`);
     const span = Date.parse(central.walks.at(-1).startedAt) - Date.parse(central.walks[0].startedAt);
     assert.ok(span > 20 * 864e5, 'the walks span the four weeks');
     const after = central.walks[central.changeAfterWalk].startedAt;
@@ -49,12 +53,34 @@ test('the walks: Central reads a signal after the week-3 mark (#446 end count, 5
     assert.ok(c.before >= 5 && c.after >= 5 && c.count >= 7, `${c.before} before, ${c.after} after, ${c.count} outside`);
     assert.equal(c.dir, 'down');
     assert.ok(Date.parse(after) >= Date.parse(end) - 14 * 864e5 && Date.parse(after) < Date.parse(end) - 7 * 864e5, 'the first walk after the change is in week 3');
+    // Riverside too: the example the public site opens ends in a finished comparison (26 Dec 2026).
+    const rv = runChart(pts(riverside), riverside.walks[riverside.changeAfterWalk].startedAt);
+    assert.equal(rv.verdict, 'signal', JSON.stringify(rv.points.map((p) => p.sec)));
+    assert.ok(rv.before === 5 && rv.after >= 5 && rv.dir === 'down', `${rv.before} before, ${rv.after} after, ${rv.dir}`);
     // The walk store goes with the maps, so a person's next walk gets a new id.
     const store = await core.getMeta('process-walks');
     assert.equal(store.walks.length, central.walks.length + riverside.walks.length);
     // An action raised from Central's walk names its step.
     const acts = (await core.events({ type: 'action.created' })).filter((e) => e.data.sourceKind === 'walk');
     assert.ok(acts.some((e) => e.data.sourceId.startsWith('map001-')), JSON.stringify(acts.map((e) => e.data)));
+  }
+});
+
+// The page "See an example" opens (map-002) must never stop at "Too few walks to compare yet": a new phone
+// can open at any hour, from the pre-made story (which ends on a Monday at midnight at the site and is
+// cut at now) or from one made to end at now.
+test('Riverside has 5 walks before the change and 5 or 6 after it at every hour of the week, one after the other', () => {
+  const HOUR = 3600e3; const ref = Date.parse(PREMADE_REF);
+  const plans = (endMs, cutMs) => walkPlans({ r: rng((DEFAULT_SEED ^ hashOf('example-walks')) >>> 0), endMs, offsetMinutes: UTC_OFFSET_MINUTES, cutMs });
+  for (let h = 0; h < 7 * 24; h += 1) {
+    const now = ref - h * HOUR;
+    for (const [how, sites] of [['cut at now', plans(ref, now)], ['made to end at now', plans(now, now)]]) {
+      const { title, walks } = sites[1];
+      assert.equal(title, 'Clinic visit (Riverside)');
+      const before = walks.filter((w) => !w.after).length; const after = walks.length - before;
+      assert.ok(before === 5 && (after === 5 || after === 6), `${h} hours before the end, ${how}: ${before} before, ${after} after`);
+      for (const site of sites) site.walks.forEach((w, i) => assert.ok(!i || w.at - site.walks[i - 1].at >= 4 * HOUR, `${site.title}, ${h} hours before the end, ${how}: walk ${i + 1} is well after walk ${i}`));
+    }
   }
 });
 

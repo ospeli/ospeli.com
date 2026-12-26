@@ -1,5 +1,5 @@
-// ospeli/ospeli#331 (pilot pack P8): hands-on time is split into the part that helps the patient and
-// "other work (forms, searching)". The person walking marks each step that had hands-on time with one
+// ospeli/ospeli#331 (pilot pack P8): hands-on time is split into the part that moves the visit on and
+// "forms, searching or similar". The person walking marks each step that had hands-on time with one
 // tap; nothing is guessed, so a step nobody marked stays unmarked. The Result shows both totals per
 // walk. A walk saved before the split (no mark on any step) reads "not recorded" for both, never zero.
 // The mark is an optional field: old walks and maps load, finish and show as before. Synthetic walks;
@@ -46,7 +46,7 @@ test('the Result shows both totals: helps the patient and other work, from the m
   const split = handsOnSplit(itemsOf(m));
   assert.deepEqual(split, { recorded: true, helpsSec: 540, otherSec: 135, notMarkedSec: 0 });
   const words = handsOnWords(split);
-  assert.equal(words, 'Hands-on: helps the patient 9 min · other work (forms, searching) 2 min 15 s', 'minutes and seconds under 10 minutes, as every Result time (result-data.js secWords, #430)');
+  assert.equal(words, 'Hands-on: moves the visit on 9 min · forms, searching or similar 2 min 15 s', 'minutes and seconds under 10 minutes, as every Result time (result-data.js secWords, #430)');
   // The first walk's record (made again when the map is walked a second time) keeps the marks too.
   assert.deepEqual(recordFromMap(m).steps.map((s) => s.handsOn), ['helps', 'other', 'helps', 'other']);
 });
@@ -58,7 +58,7 @@ test('a step nobody marked is said apart, never counted in either total', async 
   const done = await x.tap('ospeli_walks_finish');
   const split = handsOnSplit(itemsOf(await mapOf(x, done.mapId)));
   assert.deepEqual(split, { recorded: true, helpsSec: 120, otherSec: 0, notMarkedSec: 60 });
-  assert.equal(handsOnWords(split), 'Hands-on: helps the patient 2 min · other work (forms, searching) 0 s · not marked 1 min');
+  assert.equal(handsOnWords(split), 'Hands-on: moves the visit on 2 min · forms, searching or similar 0 s · not marked 1 min');
 });
 
 test('an old walk (saved before the split, no mark on any step) reads "not recorded" for both, never zero', async () => {
@@ -70,7 +70,7 @@ test('an old walk (saved before the split, no mark on any step) reads "not recor
   const split = handsOnSplit(itemsOf(m));
   assert.equal(split.recorded, false);
   const words = handsOnWords(split);
-  assert.equal(words, 'Helps the patient · other work: not recorded');
+  assert.equal(words, 'Moves the visit on · forms, searching or similar: not recorded');
   assert.doesNotMatch(words, /\b0 s\b|\b0 min\b/);
   // A map stored in the old shape, read by hand as a stored record would be.
   const old = { id: 'map-009', today: [{ id: 'map-009-s1', name: 'Registered', role: 'Reception', wait: 1, work: 4, waitSec: 60, workSec: 240, msg: false, par: false }],

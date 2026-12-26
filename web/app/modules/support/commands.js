@@ -166,7 +166,7 @@ async function overview(core, input, wards) {
     suggestions = [
       ...ruleCleansFirst({ openCleans, patientsWaiting, freeBeds, wardName }),
       ...ruleTeamBusy(teams),
-      ...ruleAuditFailedTwice(audits, (pid) => nameOf(map, pid)),
+      ...ruleAuditFailedTwice(audits, (pid) => nameOf(map, pid), offsetMinutes),
       ...ruleLinenTwoCounts(events, { stock: linen, now, isArea, placeName: (pid) => nameOf(map, pid), itemName: (iid) => linen.items.get(iid)?.name || iid }),
       ...ruleMealsReturned(meals, { toDate: today, see: isArea, placeName: (pid) => nameOf(map, pid) }),
     ];

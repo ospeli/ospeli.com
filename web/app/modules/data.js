@@ -16,6 +16,7 @@ import { ownerExport, monthPeriod } from '../core/owner-export.js';
 import { lateStartsAt } from '../core/clinic-measures.js';
 import { monthChoices, defaultMonth } from '../core/month-report-actions.js';
 import { download, saveBackupFile } from '../core/backup-save.js';
+import { siteDate } from '../core/site-clock.js';
 import { readReminder, setReminder, reminderChangeWords, REMINDER_ACTION } from '../core/backup-age.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
 // #452: walks and maps live in the settings store and are not in the JSON export (core exportData); the
@@ -170,7 +171,7 @@ const SHEET_FILE = /^ospeli-export-\d{4}-\d\d-\d\d\.ospeli-locked$/;
 const SHEET_MARK = /^\d{1,9} [0-9a-f]{4}(?:-[0-9a-f]{4}){4}$/;
 export function recoverySheet({ fileName, madeAt, mark } = {}) {
   const at = typeof madeAt === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(madeAt) && !Number.isNaN(Date.parse(madeAt)) ? new Date(madeAt) : null;
-  const when = at ? at.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
+  const when = at ? siteDate(at, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
   const hasMark = typeof mark === 'string' && SHEET_MARK.test(mark);
   return {
     title: 'Recovery sheet for a locked Ospeli export',
@@ -288,7 +289,7 @@ export async function render(el, ctx) {
       chainNote.textContent = 'The self-check found an entry that does not match its check code.';
     } else if (res.replaced) {
       chain.className = 'pill';
-      chain.textContent = `History replaced on ${new Date(res.replaced.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+      chain.textContent = `History replaced on ${siteDate(res.replaced.at, { day: 'numeric', month: 'short', year: 'numeric' })}`;
       chainNote.textContent = `The earlier history on this device was replaced ${res.replaced.by === 'storage-cleared' ? 'after the browser cleared this device\'s storage. Nobody chose it' : res.replaced.by === 'import' ? 'by an import' : 'by a reset or a fresh copy'}. ${eventsCheckedWords(res.replaced)}${res.entries ? `Self-check passed on the ${n} here now. ` : ''}${NO_COPY}`;
     } else if (!res.entries) {
       chain.className = 'pill';
@@ -304,11 +305,11 @@ export async function render(el, ctx) {
     await drawReminder();
     const exported = log.filter((e) => e.action === 'data.exported').at(-1);
     if (!exported) {
-      lastExport.textContent = 'This data has not been exported yet. An export is the only backup.';
+      lastExport.textContent = 'This data has not been exported yet.';
       lastExport.dataset.old = 'false';
     } else {
       const days = Math.floor((Date.parse(core.now()) - Date.parse(exported.at)) / 864e5);
-      const when = new Date(exported.at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const when = siteDate(exported.at, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
       lastExport.dataset.old = String(days >= NUDGE_DAYS);
       lastExport.textContent = days >= NUDGE_DAYS ? `Last export: ${when}, ${days} days ago. Export a new backup.` : `Last export: ${when}.`;
     }
@@ -439,7 +440,7 @@ export async function render(el, ctx) {
   Promise.resolve().then(() => navigator.storage?.persisted?.()).catch(() => null).then((kept) => {
     storageKept.dataset.kept = kept === true ? 'true' : kept === false ? 'false' : 'unknown';
     storageKept.textContent = kept === true
-      ? 'Kept on this device: the browser has agreed to keep Ospeli\'s data, so it will not clear it to free space. An export is still the only copy off this device.'
+      ? 'Kept on this device: the browser has agreed to keep Ospeli\'s data, so it will not clear it to free space. The files you save are the only copies off this device.'
       : kept === false
         ? 'The browser has not agreed to keep Ospeli\'s data: it may clear it if the device runs short of space. Export a copy at the close of each clinic day.'
         : 'This browser does not say whether it keeps Ospeli\'s data. Export a copy at the close of each clinic day.';
@@ -571,7 +572,7 @@ export async function render(el, ctx) {
     const agentsOn = await core.agentAccessInUse();
     if (!confirm(`Delete all Ospeli data on this device?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data. ${WALKS_NOT_IN_EXPORT}`)) return;
     await core.reset(ctx.role);
-    if (!ctx.look) forgetTyped();
+    forgetTyped();
     await core.record(ctx.role, 'data.reset');
     genLine?.remove(); // nothing is loaded now (issue #7)
     ctx.toast(agentsOn ? 'Device data cleared. Agents are off.' : 'Device data cleared');
@@ -589,7 +590,7 @@ export async function render(el, ctx) {
       if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data. ${WALKS_NOT_IN_EXPORT}`)) return;
       btn.disabled = true;
       await core.reset(ctx.role);
-      if (!ctx.look) forgetTyped();
+      forgetTyped();
       const res = await loadSyntheticHospital(core, { end: currentHour(), example });
       await core.record(ctx.role, 'data.synthetic-loaded', null, { seed: res.meta.seed, end: res.meta.end, ...(res.meta.example ? { example: res.meta.example } : {}) });
       ctx.toast(`${name} loaded`);
@@ -636,7 +637,7 @@ export async function render(el, ctx) {
         clinicTapsCard(ctx, () => refresh())),
       h('div', { class: 'card' },
         h('h2', {}, 'Export'),
-        h('p', { 'data-test': 'export-what' }, 'Download one JSON file: the site’s set-up, the event log and the audit trail. Walks are not in this export; use the walks file or Download CSV.'),
+        h('p', { 'data-test': 'export-what' }, 'Download one JSON file: the site’s set-up, the event log and the audit trail. Walks are not in it. Save both: the weekly file for walks, the export for the rest.'),
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
         canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
         lastExport, storageKept, reminderBox),

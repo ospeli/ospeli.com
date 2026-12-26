@@ -123,7 +123,7 @@ for (const width of [360, 1280]) {
     const { context, page, errors } = await openPage(env, { width, height: phone ? 780 : 860, path: '#/data', clock: CLOCK, timezoneId: 'UTC', touch: phone, locale: 'en-GB' });
     const line = page.locator('[data-test="last-export"]');
     await line.waitFor();
-    assert.equal(await line.innerText(), 'This data has not been exported yet. An export is the only backup.');
+    assert.equal(await line.innerText(), 'This data has not been exported yet.');
     assert.ok(await line.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)) >= 15);
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('button:has-text("Export JSON")').click()]);
     assert.match(download.suggestedFilename(), /^ospeli-export-/);

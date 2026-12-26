@@ -24,6 +24,7 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
 for (const width of [360, 390, 1280]) {
   test(`support tasks renders every role at ${width}px with no sideways scroll`, async () => {
     const { context, page, errors } = await open(width);
+    assert.deepEqual(await page.locator('.roles button').evaluateAll((b) => [b[0].id, ...b.filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => x.id)]), ['r-supervisor', 'r-supervisor'], 'Supervisor is first and open');
     assert.equal(await page.locator('#kpis .stat').count(), 4);
     assert.ok(await page.locator('.sugg').count() >= 2, 'guide shows suggestions');
     for (const role of ['porter', 'cleaner', 'supervisor', 'ward']) {

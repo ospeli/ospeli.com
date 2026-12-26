@@ -3,7 +3,7 @@
 // number; it lays the records out by step, walk by walk, for the table, the bars, the CSV and the
 // plain-text summary. Steps and roles only: no person is named, timed or ranked.
 import { minWords, atLeastWords, SECONDS_UNDER, spanOf, stoodWords, longestWalks, longestTimeOf, waitWords, atLeastWait, shareOfShown, shareShort, notedWords } from './result-words.js';
-import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, afterName } from '../core/walk.js';
+import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, afterName, ASK_WAITING_FOR } from '../core/walk.js';
 import { endCount, SIDE_MIN, END_COUNT, NEITHER_APART } from './result-run.js';
 import { listNumber, listNumberWord } from '../core/walk-order.js';
 import { stepTime } from '../core/durations.js';
@@ -196,21 +196,22 @@ export function scaleTicks(maxSec) {
 // came before it. On a walk where it was done again, its longest single wait (the one a walk's
 // longest wait is named from) and all its hands-on time. A wait the walk was paused during is the
 // least it can have been. usable: per walk, false when its clock moved back (left out).
-// Returns Map stepId -> { stepId, wait, work (spans as result-words.js spanOf), happened, of }.
+// Returns Map stepId -> { stepId, wait, work (spans as result-words.js spanOf), happened, of, again? }.
 export function stepSpans(list, records, usable = null) {
   const ok = records.map((r, k) => (usable ? usable[k] !== false : !r.clockMoved));
   const per = records.map((r, k) => (ok[k] ? walkItems(list, r) : null));
   const of = ok.filter(Boolean).length;
   return new Map(list.map((st) => {
-    const waits = []; const works = [];
+    const waits = []; const works = []; let again = 0;
     per.forEach((items) => {
       const at = items ? items.filter((x) => x.stepId === st.id) : [];
       if (!at.length) return;
+      if (at.length > 1) again += 1;
       const top = at.reduce((a, x) => (x.waitSec > a.waitSec ? x : a), at[0]);
       waits.push([top.waitSec, top.waitNotSeenSec > 0]);
       works.push([at.reduce((n, x) => n + x.workSec, 0), at.some((x) => x.workNotSeenSec > 0)]);
     });
-    return [st.id, { stepId: st.id, wait: spanOf(waits), work: spanOf(works), happened: waits.length, of }];
+    return [st.id, { stepId: st.id, wait: spanOf(waits), work: spanOf(works), happened: waits.length, of, ...(again ? { again } : {}) }];
   }));
 }
 
@@ -305,6 +306,11 @@ export function changeHeadline({ list, records, rg, afterWalk }) {
   }
   return { lead: 'Longest wait after the change: ', text: lw.text, few, before, same, reason: lo.reason };
 }
+
+// The guide's longest-wait note (core/walk.js suggestWalks) while a change is marked with walks on both
+// sides: the headline's own two lines, never one range across the change. split: changeHeadline's answer.
+export const guideAfterChange = (split) => ({ said: true, title: split.none ? split.text : `${split.lead}${split.text}`,
+  text: `${split.before}${split.none ? '' : ` ${ASK_WAITING_FOR}`}` });
 
 // ---- before and after a change (#189 item 6) ----
 // A person marks "we changed how this works after walk N" (ospeli_maps_change_set). Walks 1 to N are

@@ -15,6 +15,7 @@ import { TASK_RULES, auditsLeftOutWords, defaultPriority, urgentWords } from './
 import { CHECK_TIMES } from '../../core/kit.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { phoneOnItsOwn } from '../../core/site.js';
+import { siteDate } from '../../core/site-clock.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
@@ -340,7 +341,12 @@ function boardScreen(ctx, { names }) {
         mayDo ? h('button', { class: `btn btn-small${t.state === 'started' ? ' sup-done' : ''}`, type: 'button', 'data-cmd': t.state === 'started' ? 'ospeli_tasks_complete' : 'ospeli_tasks_start',
           onclick: () => (t.state === 'started' ? act('ospeli_tasks_complete', t, {}, t.doneLabel) : act('ospeli_tasks_start', t, {}, t.startLabel)) }, t.state === 'started' ? t.doneLabel : t.startLabel) : null,
         mayLead ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_tasks_set_priority', 'data-test': 'to-front',
-          onclick: () => act('ospeli_tasks_set_priority', t, { priority: mark === 'do-next' ? 'routine' : 'urgent' }, mark === 'do-next' ? 'Back to its place' : 'Do this next') },
+          // The job moves to the top group (or back under its area), so the screen goes with it: the tap is seen to do something.
+          onclick: async () => {
+            const out = await act('ospeli_tasks_set_priority', t, { priority: mark === 'do-next' ? 'routine' : 'urgent' }, mark === 'do-next' ? 'Back to its place' : 'Do this next');
+            const li = out && box.querySelector(`li[data-task="${t.id}"]`);
+            if (li) { li.scrollIntoView({ block: 'center' }); li.querySelector('[data-test="to-front"]')?.focus({ preventScroll: true }); }
+          } },
         mark === 'do-next' ? 'Undo: back to its place' : 'Do this next') : null,
         mayDo && t.state === 'started' ? handBack(t, data.kinds.releaseReasons, act, { label: 'Hand back' }) : null,
         mayCancel ? h('details', { class: 'sup-cancel' }, h('summary', {}, 'Cancel'),
@@ -353,9 +359,13 @@ function boardScreen(ctx, { names }) {
     const now = list.asOf;
     const info = { marks: ov.marks, demand: demandMap(ov) };
     const shown = list.tasks.filter((t) => ui.team === 'all' || t.team === ui.team);
-    // By area (a bed's ward, or the department), the area with the oldest job first; oldest first inside.
+    // Urgent and "Do this next" jobs are on top, in the order the team works them (the list's own order). The rest
+    // by area (a bed's ward, or the department), the area with the oldest job first; oldest first inside.
+    const first = shown.filter((t) => ov.marks[t.id]);
+    const marked = (team, mark) => list.tasks.filter((t) => t.team === team && ov.marks[t.id] === mark).length;
+    const markedWords = (team) => [[marked(team, 'asked-urgent'), 'urgent'], [marked(team, 'do-next'), 'marked do next']].filter(([n]) => n).map(([n, w]) => ` · ${n} ${w}`).join('');
     const groups = new Map();
-    for (const t of [...shown].sort((a, b) => (a.requestedAt < b.requestedAt ? -1 : 1))) {
+    for (const t of shown.filter((x) => !ov.marks[x.id]).sort((a, b) => (a.requestedAt < b.requestedAt ? -1 : 1))) {
       const area = t.wardId || t.locationId;
       if (!groups.has(area)) groups.set(area, []);
       groups.get(area).push(t);
@@ -366,14 +376,15 @@ function boardScreen(ctx, { names }) {
       props.el,
       h('div', { class: 'stats sup-teams', 'data-test': 'team-counts' }, ov.teams.map((t) => h('div', { class: 'stat', 'data-team': t.id },
         h('span', {}, t.name), h('b', {}, `${t.waiting} waiting`),
-        h('span', {}, `${t.inProgress} in progress${t.longestWaitMinutes ? ` · longest ${fmtWait(t.longestWaitMinutes)}` : ''}${t.urgent ? ` · ${t.urgent} first in line` : ''}`)))),
+        h('span', {}, `${t.inProgress} in progress${t.longestWaitMinutes ? ` · longest ${fmtWait(t.longestWaitMinutes)}` : ''}${markedWords(t.id)}`)))),
       h('section', { class: 'section', 'aria-labelledby': 'sup-open-h' },
         h('h2', { id: 'sup-open-h' }, `Open jobs (${shown.length})`),
         h('div', { class: 'chips', role: 'group', 'aria-label': 'Show jobs for' }, [['all', 'All teams'], ...data.kinds.teams.map((x) => [x.id, x.name])].map(([id, label]) => h('button', {
           class: 'chip-btn', type: 'button', 'aria-pressed': String(ui.team === id), 'data-filter': id, onclick: () => { ui.team = id; draw(); box.querySelector(`[data-filter="${id}"]`)?.focus(); } }, label))),
-        actsHere ? h('p', { class: 'meta' }, 'Grouped by area, the oldest job first. "Do this next" puts a job first in its team\'s queue; it starts or assigns nothing. "Urgent" is how the ward asked.')
-          : h('p', { class: 'meta', 'data-test': 'read-only' }, `${roleById(ctx.role).name} can see the board. Jobs are done by ${roleNames(doers)}; put first in line by Support services supervisor or Patient flow coordinator.`),
-        groups.size ? h('div', { class: 'sup-groups', 'data-test': 'board' }, [...groups].map(([area, items]) => h('section', { class: 'sup-group', 'data-area': area },
+        actsHere ? h('p', { class: 'meta' }, 'Urgent and "Do this next" jobs are on top, then the rest by area, the oldest first. "Do this next" puts a job first in its team\'s queue; it starts or assigns nothing. "Urgent" is how the ward asked.')
+          : h('p', { class: 'meta', 'data-test': 'read-only' }, `${roleById(ctx.role).name} can see the board. Jobs are done by ${roleNames(doers)}; marked "Do this next" by Support services supervisor or Patient flow coordinator.`),
+        shown.length ? h('div', { class: 'sup-groups', 'data-test': 'board' }, first.length ? h('section', { class: 'sup-group', 'data-area': 'first', 'data-test': 'board-first' },
+          h('h3', {}, 'Urgent and do next', h('span', {}, ` ${first.length}`)), h('ul', {}, first.map((t) => row(t, now, info)))) : null, [...groups].map(([area, items]) => h('section', { class: 'sup-group', 'data-area': area },
           h('h3', {}, names.get(area) || items[0].locationName, h('span', {}, ` ${items.length}`)), h('ul', {}, items.map((t) => row(t, now, info))))))
           : h('p', { class: 'empty-state', 'data-test': 'board-empty' }, `All clear: no open job for ${ui.team === 'all' ? 'any team' : data.kinds.teams.find((x) => x.id === ui.team)?.name || 'this team'}. A new job shows here as soon as it is asked for.`)),
       // After the jobs, in reading and tab order too: the work comes first, on every width.
@@ -679,7 +690,7 @@ function auditScreen(ctx, { places, names }) {
   });
 
   const history = h('section', { class: 'section', 'aria-labelledby': 'aud-hist-h' });
-  const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const day = (iso) => siteDate(iso, { day: 'numeric', month: 'short' }); // the site's day, as the header (#370)
   function drawHistory() {
     const { areas, audits } = data.audits;
     setKids(history, h('h2', { id: 'aud-hist-h' }, 'Results by area'),

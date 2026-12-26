@@ -1,3 +1,5 @@
+import { siteClock } from '../core/site-clock.js';
+
 // Tiny DOM helper. Text is always set as text, never as HTML.
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -57,7 +59,8 @@ export function redrawOnChange(ctx, reload, { kinds = ['event', 'events', 'reset
 // so a line never mixes "Dec 9, 2026" (a US-English device) with the app's "9 Dec".
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const ymdDay = (ymd) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd || ''); return m ? `${Number(m[3])} ${SHORT_MONTHS[Number(m[2]) - 1]} ${m[1]}` : ''; };
-export const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+// On the site's clock, the one the top bar shows (core/site-clock.js, #370).
+export const fmtTime = (iso) => { const off = siteClock(); return new Date(+new Date(iso) + (off ?? 0) * 60e3).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', ...(off == null ? {} : { timeZone: 'UTC' }) }); };
 
 // A module's own stylesheet (modules/<id>/style.css), added to the page once, the first time the
 // module is opened. Its rules must all start with the module's own class (.mod-<id>), so one

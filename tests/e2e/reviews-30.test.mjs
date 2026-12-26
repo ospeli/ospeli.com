@@ -3,7 +3,8 @@
 //   - a walk's times are on the clock the top bar shows, whatever time zone the phone is in
 //   - "Undo tap" stays until the next tap
 //   - on a short screen (a phone sideways, a page at 400%) the walk's main button is always in reach
-//   - the example's results agree with themselves, and say when there are too few walks to compare
+//   - the example's results agree with themselves, and end in a finished comparison that never says the change
+//     worked (26 Dec 2026; a result with too few walks: result-too-few-445, on its own walks)
 // Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,12 +31,25 @@ test('closing "Where do you work?" on a new phone puts the focus on the page, no
   await context.close();
 });
 
-test('the example result: site time, the answer first with its limit in the same card, and every open action has not had its effect', async () => {
+test('the example result: site time, the answer first, a finished comparison that claims nothing, and every open action has not had its effect', async () => {
   const { context, page, errors } = await open({ path: '#/process/map-002' });
   await page.waitForSelector('[data-test="walk-answer"]');
-  assert.match(await page.textContent('[data-test="walk-few"]'), /^Too few walks to compare yet\.$/);
-  // 12 fresh checkers: opening on "Too few walks" read as broken. The answer comes first, its before next, its limit right under.
-  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-test="walk-answer"] > *')].slice(0, 3).map((e) => e.dataset.test)), ['walk-longest', 'walk-before-change', 'walk-few']);
+  // Reviewers read "Too few walks to compare yet" here as an unfinished demonstration (26 Dec 2026): at every
+  // hour of the week this example has 5 walks or more on each side, so the answer and its before come first,
+  // with no "too few" anywhere, and the chart says what sits apart and that it is no proof.
+  assert.equal(await page.locator('[data-test="walk-few"]').count(), 0, 'enough walks on each side');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-test="walk-answer"] > *')].slice(0, 3).map((e) => e.dataset.test)), ['walk-longest', 'walk-changed', 'walk-before-change']);
+  assert.match((await page.textContent('[data-test="run-verdict"]')).replace(/\s+/g, ' ').trim(), /^A signal worth a closer look: (1[01]) of the \1 walks sit outside the other side's range; the walks after the mark took less time\. It does not say the change worked:/);
+  assert.doesNotMatch(await page.textContent('#main'), /too few walks/i);
+  // One picture first: a middle walk from each side, step by step; every walk's bar is one tap away.
+  assert.match((await page.textContent('[data-test="walk-changed"]')), /^What was changed: Give each patient their own arrival time/);
+  const pair = page.locator('[data-test="pair"]');
+  assert.deepEqual(await pair.locator('.pair-name').allTextContents(), ['Checked in at reception', 'Seen by a nurse', 'Seen by a doctor', 'Next visit booked', 'Left']);
+  assert.match((await pair.locator('li').nth(2).innerText()).replace(/\s+/g, ' '), /Before 3\d \+ 1\d min.*After 1\d \+ 1\d min/);
+  assert.equal(await page.locator('[data-test="bar-walk"]').first().isVisible(), false);
+  await page.locator('[data-test="bars-all"] > summary').tap();
+  assert.equal(await page.locator('[data-test="bar-walk"]').first().isVisible(), true);
+  await page.waitForFunction(() => [...document.querySelectorAll('.rnums')].every((r) => Number(r.dataset.placed) > 50), null, { timeout: 5000 });
   const top = await page.textContent('#top-time .top-clock');
   assert.equal(await page.evaluate(() => { const d = new Date(Date.now() - 4 * 3600e3); return d.toISOString().slice(11, 13); }), top.slice(0, 2), 'the top bar is on the site clock');
   // The clinic's walks start in its opening hours; on the phone's own zone (UTC) they read four hours later.
@@ -43,12 +57,14 @@ test('the example result: site time, the answer first with its limit in the same
   const starts = [...text.matchAll(/Walk \d+ · [^·]*?(\d\d):\d\d/g)].map((m) => Number(m[1]));
   assert.ok(starts.length >= 6, `the bars name their start (${starts})`);
   assert.ok(starts.every((x) => x >= 8 && x <= 15), `site hours: ${starts}`);
-  assert.match(text, /Give each patient their own arrival time at Riverside too/);
+  assert.match(text, /Give each patient their own arrival time at Riverside/);
   assert.doesNotMatch(text, /No after yet/, 'the action behind the change is done, with its after');
   assert.equal((await page.textContent('[data-test="synthetic-badge"]')).trim(), 'Made-up data');
   await page.evaluate(() => { location.hash = '#/process/map-001'; });
   await page.waitForFunction(() => /Clinic visit \(Central\)/.test(document.querySelector('#main').textContent) && document.querySelector('[data-test="walk-answer"]'));
-  assert.equal(await page.locator('[data-test="walk-few"]').count(), 0, 'Central has enough walks on each side');
+  // Central has 6 walks before and 4 to 8 after, by the hour of the week this runs at (4 early in the week): said exactly when a side has under 5.
+  const sides = await page.evaluate(async () => { const m = (await window.ospeli.core.getMeta('process-maps')).maps.find((x) => x.id === 'map-001'); return [m.changeAfterWalk, m.walks.length - m.changeAfterWalk]; });
+  assert.equal(await page.locator('[data-test="walk-few"]').count(), Math.min(...sides) < 5 ? 1 : 0, `Central: ${sides.join(' before, ')} after`);
   assert.deepEqual(errors, []);
   await context.close();
 });

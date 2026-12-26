@@ -57,18 +57,18 @@ test('done_when (#410, #411 report bullet): before and after, never mixed; first
   assert.match(p2, /“Seen by a doctor”: wait \d+ to \d+ min before, \d+ to \d+ min after; a signal worth a closer look: 14 of the 14 walks sit outside the other side's range; the waits after the change were shorter\./); // #445
   // 25 Dec 2026, 30 reviews: the example's open action is on a wait the change does not touch, and Riverside's action is on its longest wait.
   assert.match(p2, /“Next visit booked”: wait .* before, .* after; no clear difference/, 'the open action\'s step');
-  assert.match(p2, /“Seen by a doctor”: wait 28 to 31 min before, 10 to 13 min after; too few walks to compare/, 'Riverside\'s action step');
+  assert.match(p2, /“Seen by a doctor”: wait 28 to 31 min before, 10 to 13 min after; a signal worth a closer look: 11 of the 11 walks sit outside the other side's range; the waits after the change were shorter\./, 'Riverside\'s action step (5 walks before and 6 after since 26 Dec 2026)');
   // #411: the clinic's wait to be seen before → after the change, per site and both.
   const cw = await page.innerText('[data-test="mr-clinic-wait"]');
   const w = (m) => `${Math.round(m.waitToBeSeenMedianSec / 60)} min`;
   assert.match(cw, new RegExp(`Both sites ${w(want.clinicWait.before.both)} → ${w(want.clinicWait.after.both)}`));
   // Changed by #422: each row now says its own dates (each site splits at its own map's change), so the
   // one shared "Before: up to 13 Jan; after: from 16 Jan" sentence became one per row; each date is
-  // still checked exactly (Central's last walk before the mark 13 Jan, Riverside's 12 Jan, both first after 16 Jan).
+  // still checked exactly (Central's last walk before the mark 13 Jan, Riverside's too since its 5th walk before the change, 26 Dec 2026, both first after 16 Jan).
   // #446 adds what the clinic days say, inside the same brackets, once a side has 10 or more clinic days
   // ("; no signal over 27 clinic days"); the dates are still checked exactly.
   const sig = '(?:; [^)]*clinic days)?';
-  assert.match(cw, new RegExp(`Central site \\d+ min → \\d+ min \\(before: up to 13 Jan; after: from 16 Jan${sig}\\) · Riverside site \\d+ min → \\d+ min \\(before: up to 12 Jan; after: from 16 Jan${sig}\\) · Both sites \\d+ min → \\d+ min \\(before: up to 12 Jan; after: from 16 Jan${sig}\\)\\.`));
+  assert.match(cw, new RegExp(`Central site \\d+ min → \\d+ min \\(before: up to 13 Jan; after: from 16 Jan${sig}\\) · Riverside site \\d+ min → \\d+ min \\(before: up to 13 Jan; after: from 16 Jan${sig}\\) · Both sites \\d+ min → \\d+ min \\(before: up to 13 Jan; after: from 16 Jan${sig}\\)\\.`));
   assert.match(cw, /The days between the last walk before a change and the first walk after it are left out\./);
 
   // AI helpers off (the default); the report needs none of them.

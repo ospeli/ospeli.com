@@ -33,7 +33,8 @@ test('#452: the export card, the reset question and the own set-up confirm all s
     await page.evaluate(() => { location.hash = '#/data'; });
     await page.waitForSelector('#main [data-test="export-what"]');
     const card = (await page.textContent('#main [data-test="export-what"]')).replace(/\s+/g, ' ');
-    assert.ok(card.includes(WORDS), `export card: ${card}`);
+    assert.ok(card.includes('Walks are not in it. Save both: the weekly file for walks, the export for the rest.'), `export card: ${card}`);
+    assert.doesNotMatch(await page.textContent('#main'), /only backup|only copy off/, 'the page never says one file is the only backup');
     assert.doesNotMatch(card, /Download everything/, 'the export is not everything');
 
     // 2. The reset question (dismissed: nothing is deleted).

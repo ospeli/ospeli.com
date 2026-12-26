@@ -61,6 +61,7 @@ test('#481 item 5 at 390: people 0, -2 or 999999 is refused in words and the sav
   await page.goto(`${env.appUrl}#/process/map-001`);
   await page.waitForSelector('[data-test="pace-card"][data-state="ready"]');
   const box = '[data-test="pace-people"][data-role="Doctor"]';
+  await page.locator('[data-test="pace-staff"] summary').tap(); // folded until wanted; it stays open while the card is drawn again
   const saved = () => page.evaluate(async () => (await window.ospeli.core.getMeta('pace-staff', null))?.['map-001']?.Doctor ?? null);
   for (const typed of ['0', '-2', '999999']) {
     await page.fill(box, typed);

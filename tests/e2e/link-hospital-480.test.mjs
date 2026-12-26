@@ -177,7 +177,7 @@ test('a phone with its own work: "See an example" shows the finished example bes
   await v.page.waitForFunction(() => document.documentElement.dataset.role === 'pharmacist');
   await v.go('#/process/map-002');
   assert.match(await mainText(v.page), /Clinic visit \(Riverside\)/, 'the finished example');
-  assert.match(await v.page.textContent('[data-test="look-bar"]'), /An example\. What you saved on this phone is not changed\./);
+  assert.match(await v.page.textContent('[data-test="look-bar"]'), /An example\. Your own data is unchanged\./);
   assert.equal(await v.page.locator('dialog[open]').count(), 0, 'nothing asked first');
   // Still the example after a reload, and for the next public link.
   await v.page.reload(); await v.page.waitForSelector('html[data-ready="true"]', { timeout: 40000 });
@@ -193,5 +193,37 @@ test('a phone with its own work: "See an example" shows the finished example bes
   // A page the phone's own site has opens there, not in the example.
   await v.go('#/pharmacy');
   assert.equal(await v.page.locator('[data-test="look-bar"]').count(), 0);
+  await v.context.close();
+});
+
+test('the example kept apart: a new phone has none; timing, set-up and the data page always open the phone\'s own', async () => {
+  // A phone with nothing on it: the example is its own first open, with no line about saved data.
+  const n = await visit();
+  await n.go('#/process/map-002');
+  assert.equal(await n.page.locator('[data-test="look-bar"]').count(), 0);
+  await n.context.close();
+  const v = await visit();
+  await v.page.goto(`${env.appUrl}#/beds`);
+  await v.page.waitForSelector('html[data-ready="true"]', { timeout: 40000 });
+  await v.page.evaluate(() => { location.hash = '#/me'; });
+  await v.page.waitForFunction(() => document.documentElement.dataset.route === '#/me');
+  await v.page.locator('#main select').first().selectOption('pharmacist'); // in use now: a job is picked
+  await v.page.waitForFunction(() => document.documentElement.dataset.role === 'pharmacist');
+  // Its own map with the example's id is not the example.
+  await v.page.evaluate(() => new Promise((done, fail) => {
+    const r = indexedDB.open('ospeli');
+    r.onerror = fail;
+    r.onsuccess = () => { const tx = r.result.transaction('meta', 'readwrite'); tx.objectStore('meta').put({ id: 'process-maps', value: { maps: [{ id: 'map-002', title: 'My second map' }] } }); tx.oncomplete = () => { r.result.close(); done(); }; };
+  }));
+  for (const hash of ['#/process/walk', '#/data', '#/welcome']) {
+    await v.go('#/process/map-002');
+    assert.equal(await v.page.locator('[data-test="look-bar"]').count(), 1, 'the example, beside the phone\'s own');
+    // Straight to the page by its address, as a bookmark is, not by a tap inside the app.
+    await v.page.goto(`${env.base}/areas/`);
+    await v.page.goto(`${env.appUrl}${hash}`);
+    await v.page.waitForSelector('html[data-ready="true"]', { timeout: 40000 });
+    assert.equal(await v.page.locator('[data-test="look-bar"]').count(), 0, hash);
+    assert.equal(await v.site(), 'Example General Hospital', hash);
+  }
   await v.context.close();
 });

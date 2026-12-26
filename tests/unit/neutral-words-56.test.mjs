@@ -26,7 +26,7 @@ test('#56: the module page, the demo and the Modules list use "operating rooms" 
   assert.deepEqual(all(area, /<h1>(.*?)<\/h1>/g), [FIRST]);
   assert.match(area, /href="\.\.\/\.\.\/demo\/theatres\/">Open the operating rooms preview</, 'the link keeps its URL');
   const demo = web('demo/theatres/index.html');
-  assert.deepEqual(all(demo, /<title>([^<]*)<\/title>/g), [`${FIRST} demo · Ospeli`]);
+  assert.deepEqual(all(demo, /<title>([^<]*)<\/title>/g), [`${FIRST}: preview of the full plan · Ospeli`]);
   assert.deepEqual(all(demo, /<h1>(.*?)<\/h1>/g), [FIRST]);
   for (const h of all(demo, /<h[1-3][^>]*>(.*?)<\/h[1-3]>/g)) assert.doesNotMatch(h, /^(?!.*\(theatres\)).*\btheatres?\b/i, h);
   for (const h of all(demo, /'h3', \{ class: 'sec', text: '([^']*)'/g)) assert.doesNotMatch(h, OLD, h);

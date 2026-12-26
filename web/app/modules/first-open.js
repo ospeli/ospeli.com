@@ -61,7 +61,7 @@ export const FIRST_STORE = { polyclinic: 5 };
 // for with the example's file and not after its own code arrives: by hours before the story's end
 // (the reference hour plus whole weeks), from that many hours on. The unit test keeps it equal to
 // walkCounts at every hour of the week.
-export const FIRST_WALKS = { polyclinic: { ref: '2026-11-02T04:00:00.000Z', from: [[156, '10-6'], [132, '11-6'], [106, '11-7'], [79, '12-7'], [58, '13-7'], [35, '13-8'], [0, '14-8']] } };
+export const FIRST_WALKS = { polyclinic: { ref: '2026-11-02T04:00:00.000Z', from: [[156, '10-10'], [108, '11-10'], [106, '11-11'], [79, '12-11'], [35, '13-11'], [0, '14-11']] } };
 export function firstWalksFile(example, end) {
   const w = FIRST_WALKS[example];
   if (!w) return null;
@@ -129,7 +129,7 @@ export function linkWants(win, have) {
 // and a phone already in use may hold another site, or its own. Then the example opens from a store of its
 // own, LOOK_STORE, beside what the phone holds, which is neither read nor changed; a line on every page says
 // so, with the way back. True when this link's page cannot be shown from what the phone holds: shape is the
-// kind of site it holds (example-site.js siteShape), maps its maps' ids.
+// kind of site it holds (example-site.js siteShape), maps the ids of the example's own maps it holds.
 export const LOOK_STORE = 'ospeli-look';
 export function needsLook(win, { shape, maps = [], notUsed }) {
   if (!fromPublicPage(win)) return false;

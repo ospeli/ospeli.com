@@ -33,9 +33,10 @@ for (const locale of ['en-US', 'de-DE', 'en-GB']) {
     await line.waitFor();
     await Promise.all([page.waitForEvent('download'), page.locator('button:has-text("Export JSON")').click()]);
     await page.waitForFunction(() => /^Last export: /.test(document.querySelector('[data-test="last-export"]').innerText));
-    const want = await page.evaluate(() => new Date().toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+    // The words follow the device; the clock is the site's (UTC-4 in the example, #370), as the top bar shows it.
+    const want = await page.evaluate(() => new Date(Date.now() - 240 * 60000).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
     assert.equal(await line.innerText(), `Last export: ${want}.`);
-    if (locale === 'en-US') assert.match(want, /PM/, 'a US device shows a 12-hour clock');
+    if (locale === 'en-US') assert.match(want, /AM/, 'a US device shows a 12-hour clock');
 
     // A walk made as a person, then its map.
     await page.evaluate(async () => {

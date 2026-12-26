@@ -9,8 +9,10 @@
 // wait; the outpatient manager raises an action at each site ("Give each patient their own arrival
 // time") and both are done on the first day of week 3. From week 3 patients come near their own booked time at both
 // sites, and the walks after the change are shorter: at Central the chart's end count (#446) reads a
-// signal worth a closer look, from 6 walks before and 8 after; at Riverside, walked less often, there
-// are not yet enough walks on each side to say so.
+// signal worth a closer look, from 6 walks before and up to 8 after (only 4 for the first day of the last week);
+// at Riverside, from 5 walks before and 5 or 6 after: week 3 there has 5 walks, so both sides have
+// the 5 walks a comparison needs at every hour of the week. A signal says the two sides sit apart; the
+// app never says the change is why.
 //
 // Walks are made the way a person makes them: the real walk commands' own code, run on a scratch
 // core in memory on a clock moved by this file, so a seeded walk has exactly the shape of a walked
@@ -48,7 +50,7 @@ const STARTS = ['08:40', '10:20', '13:15', '09:30', '11:10', '14:05'];
 export const SITE_WALKS = [
   // map title, the site it is walked at (#422: the report splits each site's clinic wait at its own map's change), walks per week
   { title: 'Clinic visit (Central)', siteId: 'site-central', perWeek: [3, 3, 4, 4], scale: 1 },
-  { title: 'Clinic visit (Riverside)', siteId: 'site-riverside', perWeek: [2, 2, 2, 2], scale: 0.85 },
+  { title: 'Clinic visit (Riverside)', siteId: 'site-riverside', perWeek: [2, 3, 5, 1], scale: 0.85 },
 ];
 
 const ME = { type: 'human', role: 'outpatient-manager' };
@@ -68,7 +70,9 @@ export function walkPlans({ r, endMs, offsetMinutes, cutMs = endMs }) {
         // Spread through the week, never on the first or the last half day of it.
         const day = localMidnight(weekStart + DAY * (0.6 + (i * 6) / n + r.next() * (5 / n) * 0.6));
         const [hh, mm] = STARTS[(w * 2 + i) % STARTS.length].split(':').map(Number);
-        const at = Math.max(weekStart + HOUR, day + (hh * 60 + mm + r.int(0, 20)) * MIN);
+        let at = Math.max(weekStart + HOUR, day + (hh * 60 + mm + r.int(0, 20)) * MIN);
+        // Walks follow each other: one that would start before the last one is well over goes to the next day.
+        while (walks.length && at < walks[walks.length - 1].at + 4 * HOUR) at += DAY;
         const after = at >= change;
         const steps = VISIT.map(([listStep, moment, before, aft, work]) => {
           const base = (after ? aft : before) * site.scale;
@@ -151,7 +155,7 @@ export function monthActions({ endMs, offsetMinutes }) {
   push(endMs - 9 * DAY, 'action.created', 'act-00002', 'outpatient-manager', { title: 'Book the next visit in the consulting room, not back at the desk', ownerRole: 'clinic-receptionist', sourceKind: 'walk', sourceId: 'map001-5', dueDate: date(endMs + 5 * DAY), placeId: 'dept-central-front-desk' });
   push(endMs - 8 * DAY, 'action.status', 'act-00002', 'clinic-receptionist', { status: 'in-progress' });
   // 3. Riverside, the same change on the same day.
-  push(changeDay - 2 * DAY + 11 * HOUR, 'action.created', 'act-00003', 'outpatient-manager', { title: 'Give each patient their own arrival time at Riverside too', ownerRole: 'outpatient-manager', sourceKind: 'walk', sourceId: 'map002-4', dueDate: date(change), placeId: 'dept-riverside-consulting' });
+  push(changeDay - 2 * DAY + 11 * HOUR, 'action.created', 'act-00003', 'outpatient-manager', { title: 'Give each patient their own arrival time at Riverside', ownerRole: 'outpatient-manager', sourceKind: 'walk', sourceId: 'map002-4', dueDate: date(change), placeId: 'dept-riverside-consulting' });
   push(changeDay - DAY + 9 * HOUR + 5 * MIN, 'action.status', 'act-00003', 'outpatient-manager', { status: 'in-progress' });
   push(changeDay + 8 * HOUR + 10 * MIN, 'action.status', 'act-00003', 'outpatient-manager', { status: 'done' });
   return out.filter((e) => e.t < endMs);

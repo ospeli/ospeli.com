@@ -1233,6 +1233,7 @@ export const RANGE_BASIS = {
   compare: 'Local definition: the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list; time the step stood still after an interruption is not in it. A step\'s hands-on time on a walk is the sum of the times it was done on that walk. A walk that stopped early or whose clock moved back is left out.',
   when: 'Practice, no published source: walks at one hour of one day show that hour, not the service.',
 };
+export const ASK_WAITING_FOR = 'Ask what it was waiting for: a person, information, a room, equipment or supplies, transport, a decision, or a queue. A wait belongs to the process, not to the role that comes next.';
 export function suggestWalks(list, ranges, { sameHour = false } = {}) {
   const out = [];
   const name = (l) => `“${l.name}”`;
@@ -1244,7 +1245,7 @@ export function suggestWalks(list, ranges, { sameHour = false } = {}) {
     out.push({ id: 'walks-longest', kind: 'ask', ...(top[0].stepId ? { stepId: top[0].stepId } : {}),
       title: stays ? `The longest wait was before ${name(top[0])} on ${of === 2 ? 'both' : `all ${of}`} walks`
         : moved ? 'The longest wait moved on each walk' : `The longest wait was before ${name(top[0])} on ${top[0].walks.length} of ${of} walks`,
-      text: stays ? 'Ask what it was waiting for: a person, information, a room, equipment or supplies, transport, a decision, or a queue. A wait belongs to the process, not to the role that comes next.'
+      text: stays ? ASK_WAITING_FOR
         : `${top.map((l) => `Before ${name(l)} on walk ${l.walks.join(' and ')}`).join('. ')}. When the longest wait moves, ask what was different on each visit before changing anything.`,
       why: `Each walk's own longest wait, from its tap times. Waits under ${MIN_LONGEST_WAIT_SEC} seconds and waits marked planned or required are left out.`, basis: WALK_BASIS.longestWait });
   }

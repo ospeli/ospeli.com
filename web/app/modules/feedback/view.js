@@ -12,6 +12,7 @@ import { commandByName } from '../../core/command-registry.js';
 import { proposalsCard } from '../proposals.js';
 import { roleLabel, FOLLOW_UP_HOW, followUpDefault, CLINICAL_VIEW_ROLES } from './logic.js';
 import { phoneOnItsOwn } from '../../core/site.js';
+import { siteDate } from '../../core/site-clock.js';
 
 const C = {
   log: 'ospeli_experience_complaint_log', queue: 'ospeli_experience_queue_list', get: 'ospeli_experience_record_get',
@@ -23,7 +24,7 @@ const whoCan = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)
 const FIRST = { receptionist: 'quick', 'clinic-receptionist': 'quick', 'patient-liaison': 'queue', 'ward-nurse': 'queue', 'quality-lead': 'themes', 'ops-manager': 'queue', coo: 'themes' };
 const PARTS = [['quick', 'Quick feedback', C.log], ['queue', 'Complaints queue', C.queue], ['themes', 'Themes board', C.themes]];
 const ref = (id) => id.toUpperCase();
-const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const day = (iso) => siteDate(iso, { day: 'numeric', month: 'short' }); // the site's day (#370)
 // A site local day ('2026-12-14') in words, without moving it across midnight.
 const dayOf = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -710,7 +711,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       const check = () => { btn.disabled = !how.value || !when.value; btn.textContent = !how.value ? 'Choose how it went' : !when.value ? 'Choose the day' : 'Record follow-up'; };
       how.addEventListener('change', check);
       for (const type of ['input', 'change']) when.addEventListener(type, check);
-      contact.push(h('div', { class: 'fb-step fb-followup' }, h('p', {}, h('b', {}, 'Followed up?'), ` Agreed for ${day(`${r.followUpDate}T12:00:00`)}, by ${r.followUpName}.`),
+      contact.push(h('div', { class: 'fb-step fb-followup' }, h('p', {}, h('b', {}, 'Followed up?'), ` Agreed for ${dayOf(r.followUpDate)}, by ${r.followUpName}.`),
         h('div', { class: 'fb-field' }, h('label', { for: 'fb-followup-how' }, 'How it went'), how),
         h('div', { class: 'fb-field' }, h('label', { for: 'fb-followup-on' }, 'Day'), when), btn));
     }
@@ -755,7 +756,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
           row('Received', fmtTime(r.receivedAt)), row('Outcome', r.outcome ? opt.outcomes.find((o) => o.id === r.outcome)?.name : null),
           // #340: a closed complaint's follow-up, and what was done on the spot; "Not recorded" on older records.
           r.kind === 'complaint' && r.stage === 'closed' && r.outcome !== 'withdrawn' ? h('div', { class: 'def-row', 'data-test': 'record-followup' }, h('dt', {}, 'Follow-up'),
-            h('dd', {}, r.followUpDate ? `${day(`${r.followUpDate}T12:00:00`)} · ${r.followUpName}${FOLLOW_STATE[r.followUpState] ? ` · ${FOLLOW_STATE[r.followUpState](r)}` : ''}` : 'Not recorded')) : null,
+            h('dd', {}, r.followUpDate ? `${dayOf(r.followUpDate)} · ${r.followUpName}${FOLLOW_STATE[r.followUpState] ? ` · ${FOLLOW_STATE[r.followUpState](r)}` : ''}` : 'Not recorded')) : null,
           r.onTheSpot ? h('div', { class: 'def-row', 'data-test': 'record-done' }, h('dt', {}, 'What was done'), h('dd', {}, r.whatWasDone || 'Not recorded')) : null,
           // #382: a concern kept open because the person did not leave satisfied says what was tried.
           !r.onTheSpot && r.whatWasDone ? h('div', { class: 'def-row', 'data-test': 'record-tried' }, h('dt', {}, 'Tried on the spot'), h('dd', {}, r.whatWasDone)) : null,

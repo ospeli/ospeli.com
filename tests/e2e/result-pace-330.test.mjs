@@ -61,6 +61,13 @@ test('done_when: with synthetic arrivals (10 an hour), the 9-min step is flagged
   // Nobody entered yet: a plain prompt, nothing flagged.
   assert.equal(await page.locator('[data-test="pace-slower"]').count(), 0);
   assert.match(flat(await page.textContent('[data-test="pace-prompt"]')), /^Say how many people work in each role/);
+  // The boxes are folded until they are wanted, with one line on what they are about; the arrivals stay in sight.
+  assert.equal(await page.locator('[data-test="pace-staff"]').getAttribute('open'), null, 'closed');
+  assert.equal(await page.locator('[data-test="pace-people"]').first().isVisible(), false);
+  assert.equal(await page.locator('[data-test="pace-line"]').isVisible(), true);
+  assert.equal(await page.textContent('[data-test="pace-staff"] summary'), 'Compare each step with the pace (optional)');
+  await page.locator('[data-test="pace-staff"] summary').tap();
+  assert.equal(await page.locator('[data-test="pace-about"]').innerText(), 'This is about whether a step keeps up with arrivals, never about a person or how many staff to have.');
   await page.fill('[data-test="pace-people"][data-role="Reception"]', '1');
   await page.locator('[data-test="pace-people"][data-role="Reception"]').dispatchEvent('change');
   await page.fill('[data-test="pace-people"][data-role="Doctor"]', '1');
@@ -73,7 +80,8 @@ test('done_when: with synthetic arrivals (10 an hour), the 9-min step is flagged
   assert.equal(await page.locator('[data-test="pace-prompt"]').count(), 0);
   // People, kept per map on this device; a role, never a name. Kept after a reload.
   assert.deepEqual((await page.evaluate(() => window.ospeli.core.getMeta('pace-staff')))['map-001'], { Reception: 1, Doctor: 1 });
-  await goMap(page);
+  assert.notEqual(await page.locator('[data-test="pace-staff"]').getAttribute('open'), null, 'stays open while the numbers are typed');
+  await page.reload(); await page.waitForSelector('[data-test="pace-card"][data-state="ready"]');
   assert.equal(await page.locator('[data-test="pace-slower"]').count(), 1);
   // Two doctors: the 9-min step keeps up with one patient every 6 min.
   await page.locator('[data-test="pace-staff"] summary').tap();

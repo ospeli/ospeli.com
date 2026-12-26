@@ -248,12 +248,16 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
   // With no action yet the card itself stays hidden until the form opens.
   const card = h('section', { class: `result-action${items.length ? ' card' : ''}`, 'aria-label': 'Actions from these walks', 'data-test': 'result-action', ...(items.length ? {} : { hidden: true }) },
     items.length ? h('h3', {}, 'Actions from these walks') : null);
+  // The one action done from these walks, for the answer at the top (process.js): what was changed.
+  const done = found.filter(({ a, stepId }) => { const ba = beforeAfter(model, a, stepId); return a.status === 'done' && ba.mark && !ba.afterHeld; });
+  if (done.length === 1) card.changed = done[0].a.title;
   if (items.length) card.append(h('ul', { class: 'ra-list' }, items));
   if (!showOffer) return items.length ? card : null;
 
   const line = offerLine(all);
   const lines = bars ? bars.querySelectorAll('[data-test="bar-longest"]') : [];
-  const onBar = lines[lines.length - 1] || null;
+  // Folded bars (result-view.js, 8 walks or more with a change marked): a button in the card, never a tap nobody can see.
+  const onBar = bars?.querySelector('[data-test="bars-all"]') ? null : lines[lines.length - 1] || null;
   let opener;
   if (onBar) {
     opener = h('button', { type: 'button', class: 'ra-longest', 'data-test': 'result-action-open', 'aria-label': `${onBar.textContent} Make it an action.`, onclick: () => openForm() });

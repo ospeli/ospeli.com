@@ -45,3 +45,16 @@ test('a walk is read on the site clock: its time of day, minutes and dates', () 
     assert.match(range, /\b1\b/); assert.match(range, /\b25\b/); assert.doesNotMatch(range, /26,|26 /);
   } finally { setSiteClock(null); }
 });
+
+test('the shared "when" text and the re-audit day use the site\'s day too, not the device\'s or the UTC day (reviewers, 26 Dec 2026)', async () => {
+  const { fmtTime } = await import('../../web/app/modules/ui.js');
+  const { ruleAuditFailedTwice } = await import('../../web/app/modules/support/logic.js');
+  const evening = '2026-12-26T02:30:00Z'; // 22:30 on 25 Dec at the site
+  setSiteClock(-240);
+  assert.equal(fmtTime(evening), new Date('2026-12-25T22:30:00Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }));
+  setSiteClock(null);
+  assert.equal(fmtTime(evening), new Date(evening).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), 'no site clock: the device\'s own, as before');
+  const audit = (id, at) => ({ id, at, locationId: 'w', score: 50, failed: [] });
+  const [s] = ruleAuditFailedTwice([audit('a', '2026-12-20T15:00:00Z'), audit('b', evening)], () => 'Ward', -240);
+  assert.deepEqual([s.reauditBy, s.text], ['2027-01-01', 'Re-audit Ward by 1 Jan 2027.'], '7 days after 25 Dec');
+});

@@ -853,6 +853,7 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .practice-bar { order: 8; flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin: 0;
   padding: 6px 6px 6px 12px; background: var(--mango); color: var(--navy); border-radius: 8px; font-weight: 800; font-size: 1rem; line-height: 1.35; }
 .practice-bar[hidden] { display: none; }
+.practice-bar.look-bar { background: var(--sand); border: 0; } /* a quiet line: mango is kept for waiting and for practice */
 .practice-bar .practice-leave { min-height: 44px; padding: 8px 14px; }
 @media (max-width: 420px) { .practice-bar .practice-word { display: none; } } /* "Leave" beside the line on one row on a phone */
 /* #381: the list of things to try, under the practice line. Navy on white; each item a 44 px link. */
@@ -1383,6 +1384,18 @@ div.walk-rowbtn.is-own { cursor: default; }
 .result-extras[open] > summary { margin-bottom: 4px; }
 .result-extras ul { margin: 0 0 6px; padding-left: 20px; display: grid; gap: 4px; }
 .result-extras h3 { margin: 0 0 6px; }
+/* Before and after, step by step: one middle walk from each side (result-view.js pairPicture). */
+.pair-head { margin: 0 0 10px; }
+.pair-steps { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; }
+.pair-name { display: block; color: var(--navy); }
+.pair-row { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) 6.2rem; gap: 8px; align-items: center; min-height: 24px; }
+.pair-when { font-size: .9375rem; }
+.pair-lane { display: flex; height: 16px; border-radius: 4px; overflow: hidden; }
+.pair-lane i { display: block; height: 100%; flex: none; min-width: 2px; }
+.pair-lane i.w { background: repeating-linear-gradient(135deg, var(--mango) 0 4px, #F8CB70 4px 8px); }
+.pair-lane i.k { background: var(--sea); }
+.pair-lane i.is-longest { outline: 2.5px solid var(--coral); outline-offset: -2.5px; }
+.pair-min { font-size: .9375rem; text-align: right; white-space: nowrap; }
 /* Actions: "Walk the next patient" first and widest, then Print, Copy as text, Download CSV, Share. */
 .result-actions { display: grid; gap: 8px; }
 /* Rename a finished walk's map (#484): beside "All maps", never on paper. */
@@ -1430,6 +1443,7 @@ div.walk-rowbtn.is-own { cursor: default; }
   .rtable.rcompare thead tr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; padding: 0; border: 0; }
   .rtable.rcompare th[scope="row"], .rtable.rcompare td { display: block; font-size: .9375rem; line-height: 1.4; padding: 1px 0; }
   .rtable.rcompare td::before { content: attr(data-label) ": "; font-weight: 800; }
+  .rtable.rcompare td.rc-diff[data-dir="ranges"] { display: none; } /* the caption says it once */
   .rtable.rcompare tr.is-total > * { border-top: 0; }
   .rtable.rcompare tr.is-total { border-top: 2px solid var(--line-strong); }
 }
@@ -1671,7 +1685,9 @@ div.walk-rowbtn.is-own { cursor: default; }
      page. A month with no mistakes leaves the line off paper (it stays on screen); the small per-site
      lines print smaller. */
   .mr-mistakes[data-none="true"] { display: none; }
-  .mr-sheet .meta:is(.mr-never, .mr-mistakes) { font-size: 8.5pt; line-height: 1.2; margin: 0; }
+  /* The definitions too, and less space between the walked maps: two maps with a finished before and after stay on one page. */
+  .mr-sheet .meta:is(.mr-never, .mr-mistakes, .mr-foot) { font-size: 8.5pt; line-height: 1.2; margin: 0; }
+  .mr-sheet .mr-list { gap: 3pt; }
 }
 /* #442: the weekly files added on the combining phone; a file older than the last clinic day in mango. */
 .week-files { list-style: none; margin: 8px 0; padding: 0; }

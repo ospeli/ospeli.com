@@ -1,15 +1,19 @@
 // On the walk screen (ospeli/ospeli#331, pilot pack P8): once a step with hands-on time has ended, one
 // row asks what that time was for (in the step list under that step's row; above the buttons on a
-// walk with no list), with two plain answers, one tap each: "Helps the patient" (or "Moves the sample
-// on" on an item walk) and "Other work (forms, searching)". Nothing is chosen until a person taps (the
-// record is never guessed); a second tap on the chosen answer takes it away. The row goes once the
-// next step starts; the walk is the same without an answer.
+// walk with no list), with two plain answers, one tap each: "Moves the visit on" (or "Moves the sample
+// on" on an item walk) and "Forms, searching or similar". The words are about the step, never the person
+// doing it, and the row is folded under "Add a detail (optional)" until it is wanted (reviewers, 26 Dec
+// 2026). Nothing is chosen until a person taps (the record is never guessed); a second tap on the chosen
+// answer takes it away. The row goes once the next step starts; the walk is the same without an answer.
 import { h } from './ui.js';
 import { helpsWord, OTHER_WORD } from './result-hands-on.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // Two answers side by side, each 44 px or more, words wrapped inside the button rather than cut.
 const ROW = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 10px;border-radius:12px;background:var(--surface);border:1.5px solid var(--line)';
+const SUM = 'min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:800;padding:0 10px;color:var(--sea-ink)';
+// The step whose row a person opened: it stays open while the screen is drawn again, and the next step starts folded.
+let openFor = null;
 const WORD = 'flex:1 0 100%;font-weight:800;font-size:.9375rem;overflow-wrap:anywhere';
 const BTN = 'flex:1 1 0;min-width:0;min-height:44px;white-space:normal;line-height:1.2;padding:6px 8px;font-size:.9375rem';
 
@@ -42,7 +46,10 @@ export function handsOnRow(w, { thing, tap, say, draw }) {
         draw();
       } }, text);
   };
-  return h('div', { class: 'walk-hands-on', role: 'group', style: ROW, 'aria-label': `What was the hands-on time of ${which} for? You can leave this.`, 'data-test': 'walk-hands-on', 'data-step': String(s.n) },
-    h('span', { style: WORD, 'aria-hidden': 'true' }, `${which}, hands-on time:`),
-    answer('helps', cap(helpsWord(thing))), answer('other', cap(OTHER_WORD)));
+  const key = `${w.id}:${s.n}`;
+  return h('details', { class: 'walk-detail', 'data-test': 'walk-detail', ...(openFor === key ? { open: true } : {}), ontoggle: (e) => { if (e.target.open) openFor = key; else if (openFor === key) openFor = null; } },
+    h('summary', { style: SUM }, 'Add a detail (optional)'),
+    h('div', { class: 'walk-hands-on', role: 'group', style: ROW, 'aria-label': `What kind of step was ${which}? About the step, not the person. You can leave this.`, 'data-test': 'walk-hands-on', 'data-step': String(s.n) },
+      h('span', { style: WORD, 'aria-hidden': 'true' }, `What kind of step was ${which}? About the step, not the person.`),
+      answer('helps', cap(helpsWord(thing))), answer('other', cap(OTHER_WORD))));
 }

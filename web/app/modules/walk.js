@@ -616,7 +616,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     const room = (pinned ? bar.getBoundingClientRect().top : window.innerHeight) - fixed - 16;
     const from = rows[Math.max(0, i - 1)]; const to = rows[Math.min(rows.length - 1, i + 1)];
     // The question about the hands-on time of the step just done (#331) sits just above the present row: kept in sight with it.
-    const ho = box.querySelector('[data-test="walk-list"] [data-test="walk-hands-on"]'); const hoOn = ho && ho.getBoundingClientRect().top < rows[i].getBoundingClientRect().top && rows[i].getBoundingClientRect().bottom - ho.getBoundingClientRect().top <= room;
+    const ho = box.querySelector('[data-test="walk-list"] [data-test="walk-detail"]'); const hoOn = ho && ho.getBoundingClientRect().top < rows[i].getBoundingClientRect().top && rows[i].getBoundingClientRect().bottom - ho.getBoundingClientRect().top <= room;
     const first = i > 0 && to.getBoundingClientRect().bottom - from.getBoundingClientRect().top <= room ? from : hoOn ? ho : rows[i];
     window.scrollBy(0, first.getBoundingClientRect().top - fixed - 8);
   }

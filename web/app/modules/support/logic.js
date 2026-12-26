@@ -300,7 +300,7 @@ export function ruleTeamBusy(teams) {
 // Rule 3. audits: from deriveAudits, oldest first; placeName(id) -> name.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayText = (ms) => { const d = new Date(ms); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
-export function ruleAuditFailedTwice(audits, placeName) {
+export function ruleAuditFailedTwice(audits, placeName, offsetMinutes = 0) {
   const byPlace = new Map();
   for (const a of audits) byPlace.set(a.locationId, [...(byPlace.get(a.locationId) || []), a]);
   const out = [];
@@ -308,7 +308,7 @@ export function ruleAuditFailedTwice(audits, placeName) {
     const [a, b] = list.slice(-2);
     if (!b || a.score >= PASS_MARK || b.score >= PASS_MARK) continue;
     const both = b.failed.filter((x) => a.failed.includes(x)).map((x) => ELEMENT_NAME[x]);
-    const by = Date.parse(b.at) + REAUDIT_DAYS * 864e5;
+    const by = Date.parse(b.at) + REAUDIT_DAYS * 864e5 + offsetMinutes * 60e3; // the site's day, not the UTC day
     out.push({
       rule: 'audit-failed-twice', id: `audit-failed-twice:${place}:${b.id}`, reauditBy: new Date(by).toISOString().slice(0, 10),
       text: `Re-audit ${placeName(place)} by ${dayText(by)}.`,

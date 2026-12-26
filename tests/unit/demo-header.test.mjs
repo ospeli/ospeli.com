@@ -23,11 +23,24 @@ test('every preview has the public site\'s header, in the same style', () => {
   }
 });
 
-test('every preview says it is one, and links back to its module\'s page', () => {
+// Built in the app: their previews are pictures of something that works, not of a plan.
+const IN_APP = ['bed-board', 'process-map'];
+test('every preview says it is one, in its badge and its title, and links back to its module\'s page', () => {
   for (const id of ids) {
-    const main = read(`demo/${id}/index.html`).split('<main class="wrap">')[1].slice(0, 600);
+    const html = read(`demo/${id}/index.html`), main = html.split('<main class="wrap">')[1].slice(0, 600);
     const [, slug] = main.match(/<a class="crumb" href="\.\.\/\.\.\/areas\/([a-z-]+)\/">Back to [^<]+<\/a>/) || [];
     assert.ok(slug && existsSync(new URL(`areas/${slug}/index.html`, web)), `${id}: link back`);
-    assert.ok(main.includes('<span class="badge">Preview, not built yet · Made-up data</span>'), `${id}: badge`);
+    const built = IN_APP.includes(id);
+    assert.ok(main.includes(`<span class="badge">${built ? 'Preview' : 'Preview of the full plan, not built yet'} · Made-up data</span>`), `${id}: badge`);
+    assert.match(html, built ? /<title>[^<]*\bdemo\b[^<]*<\/title>/ : /<title>[^<]+: preview of the full plan · Ospeli<\/title>/, `${id}: title`);
+  }
+});
+
+test('a rounded switch draws the keyboard focus ring inside itself, where it is not cut off', () => {
+  for (const id of ids) {
+    const html = read(`demo/${id}/index.html`);
+    for (const [, sw] of html.matchAll(/^\.(roles|seg|shelves) \{[^}]*overflow: hidden/gm)) {
+      assert.match(html, new RegExp(`\\.${sw} button:focus-visible[^{]*\\{ outline-offset: -5px; border-radius: inherit; \\}`), `${id}: .${sw}`);
+    }
   }
 });

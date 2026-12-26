@@ -87,7 +87,11 @@ test('done_when 2 (#410): Part 2 gives the wait of the step an action names, bef
   assert.equal(doc.dir, 'signal');
   // Riverside's action names its step 4, its longest wait (25 Dec 2026, 30 reviews: it named step 3).
   const rv = r.beforeAfter.find((x) => x.map === 'Clinic visit (Riverside)');
-  assert.ok(rv.steps.some((s) => s.step === 'Seen by a doctor' && s.before.n === 4 && s.after.n === 4));
+  // 26 Dec 2026: 5 walks before and 6 after (4 and 4 before it), so its step is read with the end count too.
+  const rs = rv.steps.find((s) => s.step === 'Seen by a doctor');
+  assert.deepEqual([rs.before.n, rs.after.n], [5, 6]);
+  assert.match(rs.words, /; a signal worth a closer look: 11 of the 11 walks sit outside the other side's range; the waits after the change were shorter$/);
+  assert.equal(rs.dir, 'signal');
 });
 
 test('done_when 3 (#410): "changed on" never prints the next walk\'s date as the day of the change', async () => {

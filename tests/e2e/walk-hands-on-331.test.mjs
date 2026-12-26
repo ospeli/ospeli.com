@@ -1,5 +1,5 @@
-// ospeli/ospeli#331 (pilot pack P8): split hands-on time into "helps the patient" and "other work
-// (forms, searching)". On the walk screen, once a step with hands-on time ends, one row asks what that
+// ospeli/ospeli#331 (pilot pack P8): split hands-on time into "moves the visit on" and "forms,
+// searching or similar" (words about the step, folded under "Add a detail (optional)"). On the walk screen, once a step with hands-on time ends, one row asks what that
 // time was for: two plain answers, one tap each, 44 px, nothing chosen until a person taps. The Result
 // shows both totals under each walk's bar; a walk saved before the split reads "not recorded" for
 // both, never zero. Synthetic imaging visits at no real site; the page's clock is pinned and moved.
@@ -37,6 +37,16 @@ const look = (page) => page.evaluate(() => {
 });
 // The list follows each tap with a scroll: wait until the page stands still before measuring.
 const settle = (page) => page.waitForFunction(() => new Promise((ok) => { const y = window.scrollY; requestAnimationFrame(() => requestAnimationFrame(() => ok(window.scrollY === y))); }));
+// The optional row starts folded (one 44 px line, whole on the screen) and opens with one tap.
+async function openDetail(page, press) {
+  await page.waitForSelector('[data-test="walk-detail"]');
+  assert.equal(await page.locator('[data-test="walk-hands-on"]').isVisible(), false, 'folded until it is wanted');
+  assert.equal(await page.textContent('[data-test="walk-detail"] summary'), 'Add a detail (optional)');
+  await settle(page);
+  assert.ok(await page.locator('[data-test="walk-detail"] summary').evaluate((e) => { const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.height >= 44 && (hit === e || e.contains(hit)); }), 'the summary is 44 px and tappable');
+  await press('[data-test="walk-detail"] summary');
+  await page.waitForSelector('[data-test="walk-hands-on"]');
+}
 const bad = (rows) => rows.filter((r) => inViewWhy(r) || !r.hit || r.h < 44 || r.w < 44);
 
 for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
@@ -56,12 +66,12 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
     assert.equal(await page.locator('[data-test="walk-hands-on"]').count(), 0, 'not while the step runs');
     await page.clock.fastForward(240 * 1000);
     await press('[data-test="walk-main"]'); // Registered done
-    await page.waitForSelector('[data-test="walk-hands-on"]');
+    await openDetail(page, press);
     await settle(page);
     let rows = await look(page);
-    assert.deepEqual(rows.map((r) => [r.text, r.pressed]), [['Helps the patient', 'false'], ['Other work (forms, searching)', 'false']], 'two plain answers, neither chosen');
+    assert.deepEqual(rows.map((r) => [r.text, r.pressed]), [['Moves the visit on', 'false'], ['Forms, searching or similar', 'false']], 'two plain answers, neither chosen');
     assert.deepEqual(bad(rows), [], `both answers whole on the screen, 44 px, tappable (${JSON.stringify(rows)})`);
-    assert.match(await page.textContent('[data-test="walk-hands-on"]'), /“Registered”, hands-on time:/);
+    assert.match(await page.textContent('[data-test="walk-hands-on"]'), /What kind of step was “Registered”\? About the step, not the person\./);
     assert.equal((await stored(page)).steps[1].handsOn, undefined, 'nothing is guessed');
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
     await page.screenshot({ path: `${SHOTS}/step-sheet-${width}.png` });
@@ -84,7 +94,8 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
     await page.waitForSelector('[data-test="walk"][data-state="step"]');
     await page.clock.fastForward(30 * 1000);
     await press('[data-test="walk-main"]'); // Safety questions done
-    await page.waitForSelector('[data-test="walk-hands-on"][data-step="3"]');
+    await page.waitForSelector('[data-test="walk-hands-on"][data-step="3"]', { state: 'attached' });
+    await openDetail(page, press);
     await settle(page);
     rows = await look(page);
     assert.deepEqual(rows.map((r) => r.pressed), ['false', 'false'], 'the next step\'s question starts unset too');
@@ -101,7 +112,7 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
     await page.waitForSelector('[data-test="bar-hands-on"]');
     const line = (await page.textContent('[data-test="bar-hands-on"]')).replace(/\s+/g, ' ').trim();
     // Both totals, in the Result's own minute words (result-data.js secWords); the seconds are in data-sec.
-    assert.match(line, /^Hands-on: helps the patient 4 min · other work \(forms, searching\) \d+ min( \d+ s)?$/);
+    assert.match(line, /^Hands-on: moves the visit on 4 min · forms, searching or similar \d+ min( \d+ s)?$/);
     // The page's clock runs on between the moves the test makes, so a slow machine adds a second or two to a tap.
     const [helps, other, unmarked] = (await page.getAttribute('[data-test="bar-hands-on"]', 'data-sec')).split(',').map(Number);
     assert.ok(helps >= 240 && helps < 250 && other >= 90 && other < 100 && unmarked === 0, `seconds: ${helps}, ${other}, ${unmarked}`);
@@ -125,7 +136,7 @@ for (const [width, height] of [[360, 640], [1280, 800]]) {
     const el = page.locator('[data-test="read-this"] [data-test="bar-hands-on"]');
     assert.ok(await el.isVisible(), 'seen once "How to read this" is open');
     const line = (await el.textContent()).replace(/\s+/g, ' ').trim();
-    assert.equal(line, 'Helps the patient · other work: not recorded on this walk.');
+    assert.equal(line, 'Moves the visit on · forms, searching or similar: not recorded on this walk.');
     assert.equal(await page.locator('[data-test="bar-hands-on"]').count(), 1);
     assert.equal(await el.getAttribute('data-recorded'), 'false');
     assert.doesNotMatch(line, /\b0 s\b|\b0 min\b/);
@@ -151,7 +162,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.waitForSelector('[data-test="walk-sheet"]');
     assert.equal(await page.locator('[data-test="walk-hands-on"]').count(), 0, 'never beside the naming sheet');
     await page.locator('[data-test="walk-later"]').tap();
-    await page.waitForSelector('[data-test="walk-bar"] [data-test="walk-hands-on"]');
+    await page.waitForSelector('[data-test="walk-bar"] [data-test="walk-detail"]');
+    await openDetail(page, (sel) => page.locator(sel).tap());
     await settle(page);
     const rows = await look(page);
     assert.deepEqual(rows.map((r) => r.pressed), ['false', 'false'], 'nothing chosen');
@@ -175,7 +187,7 @@ test('360x640: two walks saved before the split: "not recorded" is said once, in
   await page.goto(`${env.appUrl}#/process/map-001`);
   await page.waitForSelector('[data-test="read-this"] [data-test="bar-hands-on"]', { state: 'attached' });
   const lines = await page.evaluate(() => [...document.querySelectorAll('[data-test="bar-hands-on"]')].map((e) => ({ text: e.textContent, all: e.dataset.walks, inRead: !!e.closest('[data-test="read-this"]') })));
-  assert.deepEqual(lines, [{ text: 'Helps the patient · other work: not recorded on these walks.', all: 'all', inRead: true }]);
+  assert.deepEqual(lines, [{ text: 'Moves the visit on · forms, searching or similar: not recorded on these walks.', all: 'all', inRead: true }]);
   assert.deepEqual(errors, []);
   await context.close();
 });

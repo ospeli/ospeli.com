@@ -864,17 +864,19 @@ function lookOn() { try { return sessionStorage.getItem(LOOK_KEY) === '1'; } cat
 function setLook(on) { try { if (on) sessionStorage.setItem(LOOK_KEY, '1'); else sessionStorage.removeItem(LOOK_KEY); } catch { /* blocked: a reload opens the phone's own data */ } }
 // Back to what this phone holds. replace(): the example is not a step to go back to.
 function leaveLook(hash) { setLook(false); history.replaceState(null, '', hash); location.reload(); }
-// Timing a visit is always kept with the phone's own data, never in the example.
+// Timing a visit, setting up a clinic, and export, import or reset are always about the phone's own data,
+// never the example's: these pages open there, whichever way they are reached.
+const OWN_ONLY = /^#\/(process\/walk|welcome|data)(\/|$)/;
 function leaveToWalk(ctx) {
-  if (!ctx.look || !/^#\/process\/walk(\/|$)/.test(location.hash)) return false;
-  leaveLook('#/process/walk');
+  if (!ctx.look || !OWN_ONLY.test(location.hash)) return false;
+  leaveLook(location.hash);
   return true;
 }
 function showLook(ctx) {
   if (!ctx.look) return;
   $('.topbar').append(h('div', { class: 'practice-bar look-bar', 'data-test': 'look-bar' },
-    h('span', { role: 'status' }, 'An example. What you saved on this phone is not changed.'),
-    h('button', { type: 'button', class: 'btn btn-ghost practice-leave', 'data-test': 'look-leave', onclick: () => leaveLook('#/home') }, 'Go to mine')));
+    h('span', { role: 'status' }, 'An example. Your own data is unchanged.'),
+    h('button', { type: 'button', class: 'btn btn-ghost practice-leave', 'data-test': 'look-leave', 'aria-label': 'Leave the example', onclick: () => leaveLook('#/home') }, 'Leave')));
   fitTop();
 }
 // Nobody has done anything on this phone's example but open it by a public link (first-open.js onlyLooked).
@@ -896,7 +898,7 @@ async function boot() {
   if (asked) moduleById(parseRoute(location.hash).id)?.load?.().catch(() => { /* route() reports it */ });
   // This tab shows the example kept apart from the phone's own data (LOOK_STORE) until the person goes back
   // to their own, or follows another public link, which is judged again from the phone's own data.
-  let look = !fromPublicPage(window) && lookOn();
+  let look = !fromPublicPage(window) && lookOn() && !OWN_ONLY.test(location.hash);
   if (!look) setLook(false);
   let adapter = await openStorage(look ? LOOK_STORE : 'ospeli');
   let core = await Core.open({ adapter });
@@ -905,15 +907,19 @@ async function boot() {
   // If an earlier setup was interrupted, start it again so the site is never half loaded.
   let unfinished = await setupUnfinished(core);
   let made = await core.getMeta('generator', null);
-  let looked = await onlyOpened(core, unfinished, made);
+  let looked = await onlyOpened(core, unfinished, made); let remake = false;
   if (!look && !looked && !unfinished && adapter.kind === 'indexeddb' && fromPublicPage(window)
-    && needsLook(window, { shape: await siteShape(core), maps: ((await core.getMeta('process-maps', null))?.maps || []).map((m) => m.id), notUsed: NOT_AT_EXAMPLE })) {
+    && (made || await core.getMeta('firstRunDone')) // a phone with nothing on it yet gets the example as its own first open
+    && needsLook(window, { shape: await siteShape(core), maps: ((await core.getMeta('process-maps', null))?.maps || []).filter((m) => m.example === true).map((m) => m.id), notUsed: NOT_AT_EXAMPLE })) {
     const own = adapter; core.channel?.close(); // this tab stops following the phone's own data
     adapter = await openStorage(LOOK_STORE); core = await Core.open({ adapter });
     if (adapter.kind === 'indexeddb') {
       look = true; setLook(true); await own.close?.();
       unfinished = await setupUnfinished(core); made = await core.getMeta('generator', null);
       looked = !unfinished && !!made; // whatever was tapped in it is the example's, never the person's own
+      // Emptied, changed or more than a day old: a fresh example, so the link always shows what it promises.
+      const good = made && Date.parse(currentHour()) - Date.parse(made.end) < 24 * 3600e3 && onlyLooked(await core.auditLog());
+      if (!unfinished && !good) { await core.reset(); made = null; looked = false; remake = true; }
     } else { adapter = own; core = await Core.open({ adapter }); }
   }
   const firstRunDone = await core.getMeta('firstRunDone');
@@ -925,7 +931,7 @@ async function boot() {
   const jobHere = looked && !swap ? linkOpen(window, made.example || 'hospital') : null;
   const jobFor = jobHere && ((await core.getMeta('role')) !== jobHere.role || (await core.getMeta('department')) !== jobHere.department) ? jobHere : null;
   if (swap) await core.reset();
-  const emptyStore = swap || (!firstRunDone && (await core.listEntities('site')).length === 0);
+  const emptyStore = swap || remake || (!firstRunDone && (await core.listEntities('site')).length === 0);
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && !look && emptyStore && !swap && !unfinished ? await readMarker() : null;

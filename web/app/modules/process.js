@@ -25,7 +25,7 @@ import { resultActionCard } from './result-action.js';
 import { ourWayCard } from './our-way.js';
 import { runChart } from './result-run.js';
 import { chartPoints, markAt, CHART_FROM } from './result-chart.js';
-import { recordFromSteps, walkItems, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals, walkWaiting, walkWaitSec, visitItems, stoodTop, walksHoldUps, infoHandsOnLine } from './result-data.js';
+import { recordFromSteps, walkItems, walksDatesText, stepSpans, walksLongest, changeHeadline, guideAfterChange, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals, walkWaiting, walkWaitSec, visitItems, stoodTop, walksHoldUps, infoHandsOnLine } from './result-data.js';
 
 const ROLE_COLOURS = ['#0A9396', '#EE9B00', '#E0583E', '#0B2F4E', '#94D2BD', '#7A5C9E', '#3E7CB1', '#A0522D', '#5B8C5A', '#C2185B'];
 const SOURCE_TEXT = {
@@ -252,7 +252,14 @@ export async function render(el, ctx) {
     const clockAny = !!(records && records.some((r) => r.steps[0]?.moment && !(r.steps[0].waitSec > 0)));
     const momentWords = momentAny ? `A moment, such as “Arrived” or “Left department”, is one tap: it has no hands-on time, only the wait before it.${clockAny ? ' Where a walk began with the patient arriving, the clock started at that tap, so that row has no wait.' : ''}` : null;
     const againEl = () => (againLine ? h('p', { class: 'wa-line', 'data-test': 'result-again' }, againLine) : null);
-    spansOf = rangeView && records && records.length === rg.walks.length ? stepSpans(m.today.steps, records, rg.walks.map((w) => w.usable !== false)) : null;
+    // Once a change is marked with walks on both sides, no screen gives one range across it (#189 night 5
+    // item 1): Edit map's step ranges, ring and guide read the walks after the change, as the headline does.
+    const lo = rangeView && records && records.length === rg.walks.length ? walksLongest(m.today.steps, records, rg) : null;
+    const mark = rangeView && Number.isInteger(m.changeAfterWalk) && m.changeAfterWalk > 0 ? Math.min(m.changeAfterWalk, rg.count) : 0;
+    const split = mark && lo ? changeHeadline({ list: m.today.steps, records, rg, afterWalk: mark }) : null;
+    const inStep = (w) => w.usable !== false && (!split || w.n > mark);
+    spansOf = lo ? stepSpans(m.today.steps, records, rg.walks.map(inStep)) : null;
+    if (split) { rangeNow = walksLongest(m.today.steps, records, rg, rg.walks.filter(inStep).map((w) => w.n)); hotIds = rangeNow.longest.map((l) => l.stepId).filter(Boolean); }
     const dept = walked && m.walk.department ? departmentById(m.walk.department)?.name || null : null;
     // The header line of the Result tab: department, walks and dates, in the device's own format.
     const dates = (() => {
@@ -365,15 +372,12 @@ export async function render(el, ctx) {
     if (rangeView) {
       const tot = { elapsed: totalSpan(rg, 'elapsed'), wait: totalSpan(rg, 'wait'), work: totalSpan(rg, 'work') };
       // Each walk's longest wait by the wait before the step (#180 point 2), from the walks' records.
-      const lo = records && records.length === rg.walks.length ? walksLongest(m.today.steps, records, rg) : null;
       // A step that stood still at least as long as a walk's longest wait is named after it (#430).
       const lw = withWalksHoldUps(lo ? longestWalks(lo) : longestWalks(rg, records), lo ? walksHoldUps(m.today.steps, records, lo) : []);
       // The longest of the walks' waiting totals (#430): "No wait of 30 seconds" is never said beside 30 s or more without why.
       const most = { sec: Math.max(0, ...(records || []).map((r, k) => (rg.walks[k]?.usable === false ? 0 : walkWaiting(m.today.steps, r).sec))) };
       const plannedLong = (records || []).some((r) => visitItems(m.today.steps, r).some((x) => x.planned && x.waitBeforeSec >= 30));
       // Once a change is marked with walks on both sides, the answer never mixes them (#189 night 5 item 1).
-      const mark = Number.isInteger(m.changeAfterWalk) && m.changeAfterWalk > 0 ? Math.min(m.changeAfterWalk, rg.count) : 0;
-      const split = mark && lo ? changeHeadline({ list: m.today.steps, records, rg, afterWalk: mark }) : null;
       const sideTot = (after) => spanOf(rg.walks.filter((w) => w.complete && (w.n > mark) === after).map((w) => [w.elapsedSec, false]));
       const sideCount = (sp) => (sp.n ? ` (${sp.n} ${sp.n === 1 ? 'walk' : 'walks'})` : '');
       const partly = anyPartly(tot.wait) || anyPartly(tot.work) || rg.steps.some((x) => x.wait.maxAtLeast || x.work.maxAtLeast);
@@ -544,9 +548,9 @@ export async function render(el, ctx) {
       h('h3', { id: 'guide-h' }, 'Guide'),
       !sugg.guideOn ? h('p', { class: 'meta' }, 'The guide is off. The map, times and editing all work without it.')
         : [
-          h('p', { class: 'meta' }, `${rangeView ? 'The guide uses simple rules you can check, on this device. It reads the range across the walks, asks questions and offers no change to try.' : walked ? 'The guide uses simple rules you can check, on this device. It asks questions and offers no change to try.' : 'The guide uses simple rules you can check, on this device. Suggestions only change the Proposed version.'}${walked ? ' What one walk can show, and every definition, is under “How to read this” on the Result tab.' : ''}${sugg.hidden ? ` ${sugg.hidden} hidden.` : ''}`),
-          suggList(sugg.suggestions.map((sg) => h('li', { class: `sg ${sg.kind}`, 'data-suggestion': sg.id },
-            h('b', {}, walked ? guideTitle(sg, steps, rangeView ? rg : null, records) : sg.title), h('p', {}, sg.text), h('p', { class: 'why' }, `Why: ${sg.why}`), sg.basis ? h('p', { class: 'why basis', 'data-test': 'sg-basis' }, rangeView ? rangeBasisWords(sg.basis, rg) : sg.basis) : null,
+          h('p', { class: 'meta' }, `${rangeView ? `The guide uses simple rules you can check, on this device. It reads the range across the walks${split ? ' after the change' : ''}, asks questions and offers no change to try.` : walked ? 'The guide uses simple rules you can check, on this device. It asks questions and offers no change to try.' : 'The guide uses simple rules you can check, on this device. Suggestions only change the Proposed version.'}${walked ? ' What one walk can show, and every definition, is under “How to read this” on the Result tab.' : ''}${sugg.hidden ? ` ${sugg.hidden} hidden.` : ''}`),
+          suggList(sugg.suggestions.map((sg) => (split && sg.id === 'walks-longest' ? { ...sg, ...guideAfterChange(split) } : sg)).map((sg) => h('li', { class: `sg ${sg.kind}`, 'data-suggestion': sg.id },
+            h('b', {}, walked && !sg.said ? guideTitle(sg, steps, rangeView ? rg : null, records) : sg.title), h('p', {}, sg.text), h('p', { class: 'why' }, `Why: ${sg.why}`), sg.basis ? h('p', { class: 'why basis', 'data-test': 'sg-basis' }, rangeView ? rangeBasisWords(sg.basis, rg) : sg.basis) : null,
             h('div', { class: 'sg-actions' },
               sg.tryable ? h('button', { type: 'button', class: 'btn btn-small', 'data-cmd': 'ospeli_maps_try_suggestion', disabled: sg.tried && isP ? true : null,
                 onclick: async () => {
@@ -575,6 +579,7 @@ export async function render(el, ctx) {
         h('div', { class: 'chips', role: 'group', 'aria-label': 'View' },
           seg('view-list', 'List', ui.view === 'list', () => { ui.view = 'list'; drawMap(); }),
           seg('view-map', 'By role', ui.view === 'map', () => { ui.view = 'map'; drawMap(); }))),
+      split ? h('p', { class: 'meta', 'data-test': 'steps-after-change' }, `Each range here is from the walks after the change (after walk ${mark}). The Result tab has both sides.`) : null,
       !steps.length ? h('p', { class: 'card empty', 'data-test': 'steps-empty' }, 'Add the first step: what happens, and who does it. Rough times are fine; the guide points out missing ones.')
         : ui.view === 'map' ? lanes(steps, a, colour, m) : stepList(steps, a, colour, m));
 
@@ -607,6 +612,8 @@ export async function render(el, ctx) {
       const actionCard = await resultActionCard({ ctx, m, model, records, bars, redraw: drawMap });
       // Our way now (#389): once the dated chart reads a signal (#446: the end count, 5 or more walks a side), a person may make Proposed the
       // agreed way (one tap, with the owner role they pick). The agreed way shows here either way.
+      // What was changed, said under the headline and not only in the actions below (reviews of 26 Dec).
+      if (rangeAnswer && model.compare?.both && actionCard?.changed) rangeAnswer.querySelector('.wa-head')?.after(h('p', { class: 'wa-line', 'data-test': 'walk-changed' }, h('b', {}, 'What was changed: '), actionCard.changed));
       const pts = records ? chartPoints(model) : [];
       const real = pts.length >= CHART_FROM && runChart(pts, markAt(model)).verdict === 'signal';
       const wayCard = await ourWayCard({ ctx, m, version: 'proposed', button: 'Make Proposed our agreed way', label: wayLabel, offer: real, testId: 'our-way-offer', redraw: drawMap });
@@ -699,8 +706,8 @@ export async function render(el, ctx) {
   // A step's hands-on across walks keeps its seconds under 10 minutes, as each walk's own cell (P6; #430 point 4).
   const workOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.work, { fine: true }); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.work), { fine: true }) : walkedNow ? stepTime(s.work) : T(s.work); };
   const stoodOf = (s) => (walkedNow && !stepRange(s) && s.interruptedWaitSec > 0 ? ` · stood still ${stepTime(s.interruptedWaitSec)} after it started` : '');
-  const walksNote = (s) => { const r = stepRange(s); if (!r) return ''; const sp = spanAt(s); const n = sp ? sp.happened : r.happened; const of = sp ? sp.of : r.of;
-    return `${n < of ? ` · on ${n} of ${of} walks` : ''}${r.again ? ` · done again on ${r.again} ${r.again === 1 ? 'walk' : 'walks'}` : ''}`; };
+  const walksNote = (s) => { const r = stepRange(s); if (!r) return ''; const sp = spanAt(s); const n = sp ? sp.happened : r.happened; const of = sp ? sp.of : r.of; const again = sp ? sp.again || 0 : r.again;
+    return `${n < of ? ` · on ${n} of ${of} walks` : ''}${again ? ` · done again on ${again} ${again === 1 ? 'walk' : 'walks'}` : ''}`; };
   // The wait before a step. On a walked map it opens one choice: mark the wait as planned or
   // required (ospeli_maps_step_update with plannedWait). Two taps; the rule is shown with the choice.
   function waitLine(s, hot, m) {

@@ -153,7 +153,8 @@ const req = (r) => new Promise((resolve, reject) => {
 });
 
 export class IDBAdapter {
-  constructor(db) { this.kind = 'indexeddb'; this.db = db; this.name = db?.name || 'ospeli'; this._kept = new Map(); this.reads = { kept: 0, storage: 0 }; }
+  // Another page is deleting this store (a reset of the phone, modules/data.js): let it, never hold it up.
+  constructor(db) { this.kind = 'indexeddb'; this.db = db; if (db) db.onversionchange = () => db.close(); this.name = db?.name || 'ospeli'; this._kept = new Map(); this.reads = { kept: 0, storage: 0 }; }
   static open(name = 'ospeli', idb = globalThis.indexedDB) {
     return new Promise((resolve, reject) => {
       if (!idb) { reject(new Error('IndexedDB not available')); return; }

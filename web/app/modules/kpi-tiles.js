@@ -2,6 +2,7 @@
 import { h } from './ui.js';
 import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from '../core/kpi.js';
 import { roleById } from '../core/model.js';
+import { siteDate } from '../core/site-clock.js';
 
 const DAY = 864e5;
 // Example (synthetic) data is made once, up to the hour it was first opened (issue #3). When nothing
@@ -26,7 +27,7 @@ export async function kpiContext(core, { days = 7, until } = {}) {
 
 function staleNotice(kctx) {
   if (!kctx.staleUntil) return null;
-  const when = new Date(kctx.staleUntil).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const when = siteDate(kctx.staleUntil, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return h('p', { class: 'kpi-stale notice', role: 'note', 'data-test': 'kpi-stale' },
     `Example data up to ${when}. Nothing has been recorded since, so these numbers are as of then, not current. `
     + 'To see the example hospital as of now, make it again on the Data and audit page.');
@@ -41,7 +42,7 @@ export async function exampleDataNotice(core) {
   let last = 0;
   for (const e of events) { const t = Date.parse(e.at); if (t <= now && t > last) last = t; }
   if (!last || now - last <= STALE_AFTER) return null;
-  const when = new Date(last).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const when = siteDate(last, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return h('p', { class: 'kpi-stale notice', role: 'note', 'data-test': 'example-stale' },
     `Example data up to ${when}. Nothing has been recorded since, so the waits, late journeys and missed checks here have kept counting and are not real. `
     + 'To see the example hospital as of now, make it again on the Data and audit page.');

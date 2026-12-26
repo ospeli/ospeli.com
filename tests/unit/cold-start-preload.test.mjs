@@ -11,7 +11,7 @@
 // Synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -126,7 +126,11 @@ test('the pre-made walks are the walk commands\' own, at every hour of the week,
       assert.deepEqual(await P.premadeWalks({ end: e, cut }), await M.exampleWalks({ end: e, cut }), `${w} weeks on, ${h} hours before`);
     }
     for (const url of asked) assert.ok(sw.includes(`'${url}'`), `${url} is precached`);
-    assert.equal(asked.size, 7, 'seven walk files');
+    assert.equal(asked.size, 6, 'six walk files');
+    // No file the app never asks for is left behind, in the folder or in the service worker's list.
+    const named = [...sw.matchAll(/'(data\/example-walks-[\d-]+\.json)'/g)].map((m) => m[1]).sort();
+    assert.deepEqual(named, [...asked].sort(), 'the service worker names these files and no other');
+    assert.deepEqual(readdirSync(resolve(APP, 'data')).filter((f) => f.startsWith('example-walks-')).map((f) => `data/${f}`).sort(), named, 'the folder holds these files and no other');
     await assert.rejects(P.premadeWalks({ end: new Date(Date.parse(end) - 3600e3).toISOString() }), /no pre-made walks/, 'only for a story that ends whole weeks on');
   } finally { globalThis.fetch = realFetch; }
 });

@@ -67,7 +67,7 @@
     var at = now - (now % 3600e3);
     if (!(at >= ref)) return null;
     var hours = Math.round((ref + Math.ceil((at - ref) / week) * week - at) / 3600e3);
-    var from = [[156, '10-6'], [132, '11-6'], [106, '11-7'], [79, '12-7'], [58, '13-7'], [35, '13-8'], [0, '14-8']];
+    var from = [[156, '10-10'], [108, '11-10'], [106, '11-11'], [79, '12-11'], [35, '13-11'], [0, '14-11']];
     for (var i = 0; i < from.length; i++) if (hours >= from[i][0]) return 'data/example-walks-' + from[i][1] + '.json';
     return null;
   }

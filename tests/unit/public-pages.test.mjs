@@ -76,3 +76,13 @@ test('Data and privacy says today\'s limits plainly', () => {
     /Ospeli has no lock of its own yet/, /Anyone holding the phone can open Ospeli and pick any role/, /It cannot be undone/, /It cannot prove that nobody changed the record on purpose/,
     /Off until a person turns it on/, /get your organisation’s approval in writing/, /no real site uses Ospeli yet/, /Your own rules on privacy, consent and phones at work come first/]) assert.match(t, re);
 });
+
+test('the limit stands beside every "Works today": one device, phones share by file', () => {
+  const list = read('areas/index.html');
+  assert.match(list, /Works today\. [^<]*<br>On one device today\. Phones share by file; live sharing and sign-in are in development\.</);
+  assert.match(list, /Works today and [^<]*<br>On one device; phones share by file\.</);
+  for (const a of areas) {
+    const html = read(`areas/${a.slug}/index.html`);
+    assert.equal(/>Works today<\/h2><p class="meta"[^>]*>On one device; phones share by file\.<\/p>/.test(html), html.includes('>Works today</h2>'), a.slug);
+  }
+});

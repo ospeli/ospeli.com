@@ -170,6 +170,46 @@ function momentWords(items) {
 // segments; where two would touch, the number of the narrower step is left out, never the longest
 // wait's (#189 item 3, #198 point 3: a 50 s redo just before a 10-minute scan gives way to the scan).
 // Under the bars, a minutes scale from the start of the walk.
+//
+// 26 Dec 2026, second round of reviews: with walks on both sides of a change and FOLD_FROM walks or more,
+// the card opens on one picture, pairPicture below, and every walk's bar is one tap away ("All 10 walks").
+// On paper every bar is printed, as before.
+export const FOLD_FROM = 8;
+// The walk in the middle of a side, by its time start to finish (the shorter of the middle two): a real
+// walk, never an average. A walk whose clock moved, or that stopped early, is left out.
+export function middleWalk(walks) {
+  const s = walks.filter((w) => w.usable && w.elapsed > 0 && !w.rec?.stoppedEarly).sort((a, b) => a.elapsed - b.elapsed || a.n - b.n);
+  return s.length ? s[Math.floor((s.length - 1) / 2)] : null;
+}
+// Each step of the two middle walks: its name, then the wait and the hands-on time before and after, on one
+// scale. The longest wait of each walk is outlined, as on the bars.
+function pairPicture(model, key) {
+  if (!model.compare?.both || model.walks.length < FOLD_FROM) return null;
+  const pair = [middleWalk(model.walks.filter((w) => w.n <= model.afterWalk)), middleWalk(model.walks.filter((w) => w.n > model.afterWalk))];
+  if (!pair[0] || !pair[1]) return null;
+  const steps = [];
+  pair.forEach((w, side) => {
+    for (const x of w.items) {
+      const id = x.stepId || `off:${x.name}`;
+      let st = steps.find((y) => y.id === id);
+      if (!st) { st = { id, name: x.name, num: Number(x.num) || 99, at: [null, null] }; steps.push(st); }
+      const t = st.at[side] || (st.at[side] = { wait: 0, work: 0, hot: false });
+      t.wait += x.waitSec + x.waitNotSeenSec; t.work += x.workSec + x.workNotSeenSec; t.hot = t.hot || w.pos.includes(x.p);
+    }
+  });
+  const shown = steps.filter((st) => st.at.some((t) => t && t.wait + t.work > 0)).sort((a, b) => a.num - b.num);
+  const max = Math.max(1, ...shown.flatMap((st) => st.at.map((t) => (t ? t.wait + t.work : 0))));
+  const min = (sec) => (sec < 60 ? '<1' : String(Math.round(sec / 60)));
+  const lane = (t, word) => h('div', { class: 'pair-row' }, h('span', { class: 'pair-when' }, word),
+    t ? [h('span', { class: 'pair-lane', 'aria-hidden': 'true' }, t.wait ? h('i', { class: `w${t.hot ? ' is-longest' : ''}`, style: `width:${(100 * t.wait) / max}%` }) : null, t.work ? h('i', { class: 'k', style: `width:${(100 * t.work) / max}%` }) : null),
+      h('span', { class: 'pair-min', 'aria-hidden': 'true' }, t.hot ? h('b', {}, min(t.wait)) : min(t.wait), t.work ? ` + ${min(t.work)}` : '', ' min'),
+      h('span', { class: 'sr-only' }, `waited ${waitWords(t.wait)}${t.hot ? ', the longest wait' : ''}${t.work ? `, ${waitWords(t.work)} with staff` : ''}`)]
+      : h('span', { class: 'meta' }, 'not on this walk'));
+  return h('div', { class: 'pair no-print', 'data-test': 'pair' },
+    h('p', { class: 'pair-head' }, h('b', {}, 'The middle walk, before and after.'), ` Before: walk ${pair[0].n}, ${secWords(pair[0].elapsed)}. After: walk ${pair[1].n}, ${secWords(pair[1].elapsed)}. Shown as minutes waiting + with staff.`),
+    h('ul', { class: 'pair-steps' }, shown.map((st) => h('li', {}, h('b', { class: 'pair-name' }, st.name), lane(st.at[0], 'Before'), lane(st.at[1], 'After')))),
+    h('p', { class: 'legend meta' }, key('w', 'Waiting'), key('k', 'Hands-on: with staff'), key('w is-longest', 'Longest wait')));
+}
 export function barsCard(model, change = null, read = null) {
   const max = Math.max(1, ...model.walks.map((w) => w.elapsed));
   const any = (f) => model.walks.some((w) => w.items.some(f));
@@ -177,9 +217,13 @@ export function barsCard(model, change = null, read = null) {
   const ticks = scaleTicks(max);
   const scale = h('div', { class: 'rscale', 'data-test': 'bar-scale', role: 'img', 'aria-label': `Scale: minutes from the start of the walk, marks at ${ticks.map((t) => t.label).join(', ')}.` },
     ticks.map((t) => h('span', { class: 'rtick', 'data-test': 'bar-tick', 'data-sec': String(t.sec), style: `left:${(100 * t.sec) / max}%` }, h('span', { class: 'rtick-t' }, t.label))));
+  const picture = pairPicture(model, key);
+  // Every walk's bar with its scale and legend: folded under the picture, open where there is none.
+  const fold = (kids) => (picture ? h('details', { class: 'result-extras bars-all', 'data-test': 'bars-all' }, h('summary', {}, h('b', {}, `All ${model.walks.length} walks, one bar each`)), kids) : kids);
   const card = h('section', { class: 'card bars result-bars', 'aria-labelledby': 'bars-h', 'data-test': 'walk-bars' },
     h('h3', { id: 'bars-h' }, 'Where the time went'),
-    model.walks.map((w) => {
+    picture,
+    fold([model.walks.map((w) => {
       const total = w.elapsed || 1;
       // True width on the shared scale (#241): a 1-minute walk beside a 40-minute one is 2.5% wide, not
       // stretched to a floor that reads as more time; 3 px at least so a walk of a few seconds still shows.
@@ -229,7 +273,7 @@ export function barsCard(model, change = null, read = null) {
       any((x) => (x.marked || x.again) && x.workSec) ? h('span', { class: 'key' }, h('span', { class: 'rsw', style: AGAIN_STYLE }), 'Done again') : null,
       any((x) => x.waitNotSeenSec || x.workNotSeenSec) ? key('n', 'Not seen') : null, key('w is-longest', model.walks.some((w) => w.stoodPos?.length) ? 'Longest wait or hold-up' : 'Longest wait'),
       any((x) => x.moment && !x.workSec) ? h('span', { class: 'key', 'data-test': 'key-moment' }, h('span', { class: 'rsw m' }), 'Moment, one tap') : null,
-      h('span', { class: 'key' }, h('span', { class: 'rnum-key', 'aria-hidden': 'true' }, '1'), 'Step number, + not on the list')),
+      h('span', { class: 'key' }, h('span', { class: 'rnum-key', 'aria-hidden': 'true' }, '1'), 'Step number, + not on the list'))]),
     // Each walk start to finish by date, the change marked and the run-chart rules (#328).
     runChartCard(model),
     // "Mark a change" (or the mark already made, with "Remove the mark") at the foot of the bars it
@@ -372,11 +416,11 @@ export function compareCard(model, after = null) {
   const tds = (r) => [
     h('td', { role: 'cell', 'data-label': c.heads[0], ...(sec(r.before) ? { 'data-sec': sec(r.before) } : {}) }, r.beforeText),
     h('td', { role: 'cell', 'data-label': c.heads[1], ...(sec(r.after) ? { 'data-sec': sec(r.after) } : {}) }, r.afterText),
-    h('td', { role: 'cell', class: 'rc-diff', 'data-label': 'Difference', 'data-dir': r.diff.dir }, r.diff.text)];
+    h('td', { role: 'cell', class: 'rc-diff', 'data-label': 'Difference', 'data-dir': r.diff.dir }, r.diff.dir === 'ranges' ? 'ranges only' : r.diff.text)];
   return h('section', { class: 'card result-table-card', 'aria-label': 'Before and after', 'data-test': 'result-table' },
     namesLine(model),
     h('table', { class: 'rtable cols-3 rcompare', role: 'table' },
-      h('caption', {}, h('b', {}, 'Before and after'), h('span', {}, ` Changed after walk ${c.afterWalk}. Each cell: wait · hands-on, lowest to highest.`),
+      h('caption', {}, h('b', {}, 'Before and after'), h('span', {}, ` Changed after walk ${c.afterWalk}. Each cell: wait · hands-on, lowest to highest.${c.rows.some((r) => r.diff.dir === 'ranges') ? ' Only Start to finish is compared; the other rows show ranges.' : ''}`),
         // The mark's record (#445 point 5) on paper, in the caption's line; on screen the change box says it.
         c.record ? h('span', { class: 'print-only', 'data-test': 'change-record-print' }, ` ${c.record}`) : null),
       h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, h('th', { scope: 'col', role: 'columnheader', class: 'rt-stephead' }, 'Step'), c.heads.map((t) => h('th', { scope: 'col', role: 'columnheader' }, t)))),

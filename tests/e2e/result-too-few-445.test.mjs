@@ -29,6 +29,9 @@ for (const [width, height] of [[360, 640], [1280, 800]]) {
     await page.selectOption('[data-test="change-after"]', '2');
     await page.tap('[data-test="change-save"]');
     await page.waitForSelector('[data-test="change-remove"]');
+    // The answer card (30 reviews, 25 Dec 2026): the answer comes first, its before next, its limit right under.
+    assert.equal(flat(await page.textContent('[data-test="walk-few"]')), 'Too few walks to compare yet.');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-test="walk-answer"] > *')].slice(0, 3).map((e) => e.dataset.test)), ['walk-longest', 'walk-before-change', 'walk-few']);
     const heads = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] thead th')].filter((t) => t.checkVisibility()).map((t) => t.textContent.trim()));
     assert.deepEqual(heads.slice(-3), ['Before (2 walks)', 'After (2 walks)', 'Difference in the wait']);
     const diffs = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] td.rc-diff')].map((td) => [td.textContent.replace(/\s+/g, ' ').trim(), td.dataset.dir]));

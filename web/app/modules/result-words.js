@@ -110,6 +110,8 @@ export function spanOf(vals) {
 // fine: a longest wait, with its seconds under 10 minutes (waitWords).
 export function rangeWords(r, { of = null, fine = false } = {}) {
   if (!r || !r.n) return 'not timed';
+  // A range that ends at 10 minutes or more is in whole minutes at both ends: "10 to 13 min", never "9 min 48 s to 13 min".
+  if (fine && r.n > 1 && r.max >= SECONDS_UNDER && r.min >= 60) fine = false;
   const minWords = fine ? waitWords : minWordsOf; const atLeastWords = fine ? atLeastWait : atLeastOf;
   const count = of && r.n < of ? ` (${walksWords(r.n, of)})` : '';
   let partly = !!r.partly;

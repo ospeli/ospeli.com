@@ -246,9 +246,10 @@ async function fill({ ctx, core, m, records, list, card }) {
       p.leftOutLine ? h('p', { class: 'meta', 'data-test': 'pace-left-out', style: META }, p.leftOutLine) : null,
       p.enough && (flagged.length || together.length) ? h('ul', { class: 'pace-flags', 'data-test': 'pace-flags', style: 'margin:8px 0;padding-left:20px;display:grid;gap:6px;border-left:4px solid var(--mango);padding:4px 0 4px 24px' }, flagged, together) : null,
       p.enough && keeps.length ? h('p', { class: 'meta', 'data-test': 'pace-keeps', style: META }, `Keeps up with the pace: ${keeps.map((s) => `${s.order}. ${s.name}`).join(', ')}.`) : null,
-      p.enough && p.prompt ? h('p', { class: 'pace-prompt', 'data-test': 'pace-prompt', style: 'font-weight:700' }, p.prompt) : null,
-      p.enough && roles.length ? h('details', { class: 'pace-staff', 'data-test': 'pace-staff', ...(p.notSet.length ? { open: true } : {}) },
-        h('summary', { style: 'min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:800' }, 'People in each role'),
+      p.enough && roles.length ? h('details', { class: 'pace-staff', 'data-test': 'pace-staff', ...(ui.open ? { open: true } : {}), ontoggle: (e) => { ui.open = e.target.open; } },
+        h('summary', { style: 'min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:800;color:var(--sea-ink)' }, 'Compare each step with the pace (optional)'),
+        h('p', { class: 'meta', 'data-test': 'pace-about', style: META }, 'This is about whether a step keeps up with arrivals, never about a person or how many staff to have.'),
+        p.prompt ? h('p', { class: 'pace-prompt', 'data-test': 'pace-prompt', style: 'font-weight:700' }, p.prompt) : null,
         h('div', { class: 'pace-fields', style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));align-items:end;gap:10px;margin:4px 0 8px' }, roles.map(field)),
         h('p', { class: 'meta', style: META }, 'Saved on this device only. A role, never a name.')) : null,
       h('p', { class: 'meta', 'data-test': 'pace-note', style: META }, 'A suggestion to look at, not a finding: people decide. Step times are the hands-on times on these walks (the middle one when a step was walked more than once).')].filter(Boolean));
