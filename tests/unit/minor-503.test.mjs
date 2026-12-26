@@ -29,3 +29,12 @@ test('#503 item 4: at a site with no hospital an agent is not told about "this h
   assert.equal(refused.some((e) => /hospital/i.test(e.detail.why)), false, 'the trail says site too');
   assert.deepEqual(listCommands().filter((c) => /\bthis hospital\b/i.test(c.summary)).map((c) => c.name), []);
 });
+
+// #503 item 3: the app only knows taps, so when none were made it says so, and never "0 were spoken to",
+// which reads as a desk that spoke to nobody (the example month has no check-in taps at all).
+test('#503 item 3: no check-in taps reads "none recorded as spoken to", not "0 were spoken to"', async () => {
+  const { longWaitWords } = await import('../../web/app/core/clinic-measures.js');
+  assert.equal(longWaitWords({ pastLimit: 117, spokenTo: 0 }), '117 waited past the limit; none recorded as spoken to');
+  assert.doesNotMatch(longWaitWords({ pastLimit: 0, spokenTo: 0 }), /\b0 were spoken to/);
+  assert.equal(longWaitWords({ pastLimit: 9, spokenTo: 6 }), '9 waited past the limit; 6 were spoken to', 'a count above none is unchanged');
+});

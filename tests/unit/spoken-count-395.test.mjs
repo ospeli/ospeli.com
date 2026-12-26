@@ -59,7 +59,7 @@ test('done_when (#395): 9 waited past the limit and 6 were spoken to, per site a
   assert.equal(longWaitWords(c.both, c), '9 waited past the limit; 6 were spoken to');
   assert.equal(longWaitWords(c.bySite['site-a'], c), '5 waited past the limit; 3 were spoken to');
   assert.equal(longWaitWords({ pastLimit: 1, spokenTo: 1 }, c), '1 waited past the limit; 1 was spoken to');
-  assert.equal(longWaitWords({ pastLimit: 0, spokenTo: 0 }, c), '0 waited past the limit; 0 were spoken to');
+  assert.equal(longWaitWords({ pastLimit: 0, spokenTo: 0 }, c), '0 waited past the limit; none recorded as spoken to');
 });
 
 test('done_when (#395): no figure names, ranks or splits by a person or a role', () => {

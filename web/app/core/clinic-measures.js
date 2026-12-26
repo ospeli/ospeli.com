@@ -367,5 +367,7 @@ export function longWaitCount(events, { from, to, now = null, entities = [], off
 export function longWaitWords(c, of = {}) {
   if (of.off) return LONG_WAIT_OFF_WORDS;
   const n = c || { pastLimit: 0, spokenTo: 0 };
-  return `${n.pastLimit} waited past the limit; ${n.spokenTo} ${n.spokenTo === 1 ? 'was' : 'were'} spoken to${of.offPart ? '; the prompt was Off during some waits' : ''}`;
+  // The app only knows the taps: with none, it says none were recorded, never "0 were spoken to" (#503 item 3).
+  const spoken = n.spokenTo ? `${n.spokenTo} ${n.spokenTo === 1 ? 'was' : 'were'} spoken to` : 'none recorded as spoken to';
+  return `${n.pastLimit} waited past the limit; ${spoken}${of.offPart ? '; the prompt was Off during some waits' : ''}`;
 }
