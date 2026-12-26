@@ -22,7 +22,7 @@ const run = (page, name, input = {}) => page.evaluate(async ([n, i, me]) => {
   const { runCommand } = await import('./core/commands.js');
   return runCommand(window.ospeli.core, n, i, me);
 }, [name, input, ME]);
-const goMap = async (page) => { await page.goto(`${env.appUrl}#/process`); await page.waitForFunction(() => !document.querySelector('[data-test="result-panel"]')); await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]'); };
+const goMap = async (page) => { await page.goto(`${env.appUrl}#/process`); await page.waitForFunction(() => !document.querySelector('[data-test="result-panel"]')); await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' }); };
 // The wait before the scan (list step 5) on walks 1 to 11: 9 to 12 min up to walk 5, 6 to 8 min from walk 6.
 const SCAN = [600, 540, 660, 600, 720, 360, 420, 480, 360, 420, 360];
 const walkWith = (scan) => WALK1.map((s, i) => ({ wait: i === 4 ? scan : s.wait, work: s.work }));

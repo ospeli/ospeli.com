@@ -87,9 +87,9 @@ function draw(c, W) {
     mark = [svg('line', { x1: mx, x2: mx, y1: PAD.top - 8, y2: PAD.top + plotH, stroke: 'var(--coral)', 'stroke-width': 3, 'data-test': 'run-mark' }),
       svg('text', { x: lx, y: PAD.top - 14, 'text-anchor': 'start', 'font-size': FONT, 'font-weight': 800, fill: 'var(--navy)', 'data-test': 'run-mark-label' }, MARK)];
   }
-  const ring = new Set(c.run);
+  const ring = new Set(c.run); const all = c.run.length === pts.length; // every walk outside the other side's range: the words say it, and a ring on every dot says nothing
   const path = svg('polyline', { points: pts.map((p, i) => `${x(i)},${y(p.sec)}`).join(' '), fill: 'none', stroke: 'var(--sea)', 'stroke-width': 2 });
-  const dots = pts.map((p, i) => [ring.has(i) ? svg('circle', { cx: x(i), cy: y(p.sec), r: 10, fill: 'none', stroke: 'var(--coral)', 'stroke-width': 2.5 }) : null,
+  const dots = pts.map((p, i) => [ring.has(i) && !all ? svg('circle', { cx: x(i), cy: y(p.sec), r: 10, fill: 'none', stroke: 'var(--coral)', 'stroke-width': 2.5 }) : null,
     svg('circle', { cx: x(i), cy: y(p.sec), r: 5.5, fill: p.side === 'after' ? 'var(--sea)' : 'var(--surface)', stroke: 'var(--sea)', 'stroke-width': 2.5,
       'data-test': 'run-point', 'data-side': p.side, 'data-time-of-day': p.timeOfDay, ...(ring.has(i) ? { 'data-run': 'true' } : {}) },
     svg('title', {}, pointWords(p)))]);
@@ -118,7 +118,7 @@ export function runChartCard(model) {
       key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:22px;border-top:2px dashed var(--navy)' }), `Middle line${c.before && c.after ? ', before the change' : ''}: ${minWords(c.median)}`),
       c.verdict === 'no-mark' ? key(dot('background:var(--surface)'), 'A walk')
         : [key(dot('background:var(--surface)'), 'Before the change'), key(dot('background:var(--sea)'), 'After')],
-      c.run.length ? key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:16px;height:16px;border-radius:50%;border:2.5px solid var(--coral)' }), 'Outside the other side\'s range') : null),
+      c.run.length && c.run.length < pts.length ? key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:16px;height:16px;border-radius:50%;border:2.5px solid var(--coral)' }), 'Outside the other side\'s range') : null),
     h('p', { id: 'run-words', 'data-test': 'run-verdict', style: 'margin:8px 0 0;font-size:1rem' }, runWords(c)),
     h('details', { class: 'result-run-points', style: 'margin-top:4px' },
       h('summary', { style: 'min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700' }, 'The walks in the chart, in words'),

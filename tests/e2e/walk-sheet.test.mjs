@@ -112,7 +112,7 @@ test('360x640, out of order: a tapped row starts that step, its name is the pers
   await page.locator(row(3)).tap(); await state(page, 'step');
   assert.equal(await rowState(page, 3), 'running');
   // While it runs the other rows wait: only its own row (or the main button) ends it.
-  const others = await page.locator('[data-test="walk-list-row"]:not([data-n="3"]), [data-test="walk-list-other"]').evaluateAll((b) => b.map((x) => x.disabled));
+  const others = await page.locator('[data-test="walk-list-row"]:not([data-n="3"]), [data-test="walk-list-other"]').evaluateAll((b) => b.map((x) => x.getAttribute("aria-disabled") === "true"));
   assert.ok(others.length >= 8 && others.every(Boolean), 'the other rows are disabled while a step runs');
   assert.equal(await page.locator(row(3)).isDisabled(), false);
   assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Safety questions done');

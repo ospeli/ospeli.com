@@ -1153,19 +1153,19 @@ html[data-site="connect"] .layout { display: block; }
 .walk-rowbtn { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; width: 100%; min-height: 60px; padding: 8px 12px 8px 8px; text-align: left; font: inherit; color: var(--navy);
   background: var(--surface); border: 2px solid var(--line-strong); border-radius: 14px; cursor: pointer; }
 .walk-rowbtn:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
-.walk-rowbtn:disabled { cursor: default; color: var(--ink); border-color: var(--line); background: transparent; }
+.walk-rowbtn[aria-disabled="true"] { cursor: default; color: #5B6B7A; border-color: var(--line); background: transparent; }
 .walk-rowbtn .wl-n { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 2px solid currentColor; font-weight: 800; font-size: 1rem; }
 .walk-rowbtn .wl-what { display: grid; min-width: 0; }
 .walk-rowbtn .wl-what b { font-size: 1.1rem; line-height: 1.2; overflow-wrap: anywhere; }
 .walk-rowbtn .wl-role { font-size: .9375rem; color: var(--ink); overflow-wrap: anywhere; }
 .walk-rowbtn .wl-state { font-size: .9375rem; font-weight: 800; color: var(--ink); text-align: right; max-width: 132px; }
 .walk-rowbtn.is-next { border-color: #EE9B00; border-left-width: 8px; background: #FFF6E5; }
-.walk-rowbtn.is-running, .walk-rowbtn.is-running:disabled { border-color: #0A9396; border-left-width: 8px; background: #0B2F4E; color: #fff; }
+.walk-rowbtn.is-running, .walk-rowbtn.is-running[aria-disabled="true"] { border-color: #0A9396; border-left-width: 8px; background: #0B2F4E; color: #fff; }
 .walk-rowbtn.is-running .wl-role, .walk-rowbtn.is-running .wl-state { color: #fff; }
 .walk-rowbtn.is-timed .wl-n { background: var(--navy); color: #fff; border-color: var(--navy); }
 .walk-rowbtn.is-other { border-style: dashed; }
 /* While a step is timed, only its own row stands out: the row offered next is as quiet as the rest. */
-.walk-rowbtn.is-next:disabled { border-color: var(--line); border-left-width: 2px; background: transparent; }
+.walk-rowbtn.is-next[aria-disabled="true"] { border-color: var(--line); border-left-width: 2px; background: transparent; }
 /* Repeat walk: a list step marked "did not happen" is quiet and says so in words; it can still be started. */
 .walk-rowbtn.is-did-not-happen { border-style: dotted; background: transparent; }
 .walk-rowbtn.is-did-not-happen .wl-what b { font-weight: 600; }

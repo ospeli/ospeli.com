@@ -268,7 +268,7 @@ def area_page(a, by_id):
 
 # The limit beside every "Works today" (home page and privacy/ say the same: phones share by a saved file).
 LIMIT = "On one device; phones share by file."
-LIMIT_FULL = "On one device today. Phones share by file; live sharing and sign-in are in development."
+LIMIT_FULL = "Ready to try on one device, not to run a ward: phones share by file; live sharing and sign-in are in development."
 GROUPS = [
     ("app", "In the app", "In the app", f"Works today. Opens in the app with made-up data.<br>{LIMIT_FULL}", "group"),
     ("early", "Early version", "In the app, early version", f"Works today and is still being checked, so expect changes.<br>{LIMIT}", "group"),

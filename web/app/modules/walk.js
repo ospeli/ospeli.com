@@ -486,6 +486,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     // Every row gives its times as the saved line beside it and the Result do: with seconds under 10 min,
     // so one step never reads "2 min 30 s" in one place and "3 min" in another (Domain lead, 30 Nov 2026; #329).
     const dur = stepTime;
+    const endFirst = () => { say('End the step first.'); ctx.toast('End the step first.'); return null; };
     const row = (p) => {
       const running = p.state === 'running';
       const word = running ? 'Timing now' : p.state === 'next' && !step ? 'Next' : p.state === 'did-not-happen' ? 'Did not happen' : '';
@@ -495,9 +496,10 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
         : p.moment ? `${firstRow(p) ? 'the clock started here' : `waited ${dur(p.waitSec)}`}${p.times > 1 ? ` · tapped ${p.times} times` : ''}`
         : `${firstRow(p) ? 'the clock started here' : `waited ${dur(p.waitSec)}`} · ${dur(p.workSec)} ${p.role === 'Patient' ? 'patient step' : 'hands-on'}${p.times > 1 ? ` · done ${p.times} times` : ''}`;
       return h('li', {}, h('button', { type: 'button', class: `walk-rowbtn is-${p.state}`, 'data-test': 'walk-list-row', 'data-n': String(p.n), 'data-state': p.state, 'data-cmd': running ? 'ospeli_walks_step_done' : 'ospeli_walks_step_start',
-        disabled: step && !running ? true : null, ...(running ? { 'aria-current': 'step' } : {}),
+        ...(step && !running ? { 'aria-disabled': 'true' } : {}), ...(running ? { 'aria-current': 'step' } : {}),
         // A step already timed asks first: a slip of the thumb must not time it twice (#199 point 4).
-        onclick: () => { if (running) return done(); if (p.state === 'timed') { ui.askAgain = { n: p.n, name: p.savedAs || p.name }; ui.confirm = false; draw(); box.querySelector('[data-test="walk-again-no"]')?.focus({ preventScroll: true }); return null; } return starts({ fresh: true, list: rp ? { listStep: p.n } : { listStep: p.n, picked: true } }); } },
+        // While another step runs the row is greyed, and a tap says why, as "Finish walk" does (reviews of 26 Dec).
+        onclick: () => { if (running) return done(); if (step) return endFirst(); if (p.state === 'timed') { ui.askAgain = { n: p.n, name: p.savedAs || p.name }; ui.confirm = false; draw(); box.querySelector('[data-test="walk-again-no"]')?.focus({ preventScroll: true }); return null; } return starts({ fresh: true, list: rp ? { listStep: p.n } : { listStep: p.n, picked: true } }); } },
         h('span', { class: 'wl-n', 'aria-hidden': 'true' }, p.state === 'timed' ? '✓' : String(p.n)),
         h('span', { class: 'wl-what' }, h('b', {}, p.savedAs || p.name), p.role || timed ? h('span', { class: 'wl-role' }, [p.role, timed].filter(Boolean).join(' · ')) : null),
         word ? h('span', { class: 'wl-state' }, word) : null));
@@ -515,8 +517,8 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
         // Steps that happen once the patient or item has left: under their own heading, never offered as next.
         rows.some((p) => p.afterVisit) ? h('li', { class: 'walk-after-head', 'data-test': 'walk-after-head' }, h('b', {}, 'After the visit'), ' Not counted in the visit’s totals.') : null,
         rows.filter((p) => p.afterVisit).map((p) => [row(p), ownRows(p.n)]),
-        h('li', {}, h('button', { type: 'button', class: 'walk-rowbtn is-other', 'data-test': 'walk-list-other', 'data-cmd': 'ospeli_walks_step_start', disabled: step ? true : null,
-          onclick: () => starts({ fresh: true, list: rp ? { offList: true } : {} }) }, h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '+'), h('span', { class: 'wl-what' }, h('b', {}, 'Another step'), h('span', { class: 'wl-role' }, 'Not on this list. Name it after.')),
+        h('li', {}, h('button', { type: 'button', class: 'walk-rowbtn is-other', 'data-test': 'walk-list-other', 'data-cmd': 'ospeli_walks_step_start', ...(step ? { 'aria-disabled': 'true' } : {}),
+          onclick: () => step ? endFirst() : starts({ fresh: true, list: rp ? { offList: true } : {} }) }, h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '+'), h('span', { class: 'wl-what' }, h('b', {}, 'Another step'), h('span', { class: 'wl-role' }, 'Not on this list. Name it after.')),
           // A step that is not on the list is running: its row says so, and no list row reads as next.
           step && !w.running?.name ? h('span', { class: 'wl-state', 'data-test': 'walk-other-now' }, 'Timing now') : null)))); 
   }

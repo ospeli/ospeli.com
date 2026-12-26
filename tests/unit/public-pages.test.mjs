@@ -79,7 +79,7 @@ test('Data and privacy says today\'s limits plainly', () => {
 
 test('the limit stands beside every "Works today": one device, phones share by file', () => {
   const list = read('areas/index.html');
-  assert.match(list, /Works today\. [^<]*<br>On one device today\. Phones share by file; live sharing and sign-in are in development\.</);
+  assert.match(list, /Works today\. [^<]*<br>Ready to try on one device, not to run a ward: phones share by file; live sharing and sign-in are in development\.</);
   assert.match(list, /Works today and [^<]*<br>On one device; phones share by file\.</);
   for (const a of areas) {
     const html = read(`areas/${a.slug}/index.html`);
