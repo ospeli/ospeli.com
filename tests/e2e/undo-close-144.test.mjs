@@ -99,8 +99,11 @@ test('#144 at 390x844: a mistaken "Left before being seen" on the Clinic queue i
     await reloadAt(page, at(TUE, '08:30'));
     assert.deepEqual(await figures(MON), { left: 1, corrections: 1, undoCloses: [] });
     assert.equal((await desk('ospeli_clinics_queue', { sessionId })).patients.find((x) => x.appointmentId === id).mayUndo, false);
-    const refused = await desk('ospeli_slots_step_correct', { appointmentId: id, undo: 'left' }).then(() => null, (e) => e.code);
-    assert.equal(refused, 'conflict');
+    const refused = await page.evaluate(async (aid) => {
+      const { runCommand } = await import('/app/core/commands.js');
+      try { await runCommand(window.ospeli.core, 'ospeli_slots_step_correct', { appointmentId: aid, undo: 'left' }, { type: 'human', role: 'clinic-receptionist' }); return null; } catch (err) { return err.code; }
+    }, id);
+    assert.equal(refused, 'conflict', 'the next day the command refuses too');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
@@ -114,10 +117,12 @@ test('#144 at 390x844: on Clinic day the next morning, a "Seen, no times" tapped
     await go(page, `#/clinics/summary/${MON}`, `[data-test="close-out"] li[data-appointment="${id}"][data-state="arrived"]`);
     const row = `[data-test="close-out"] li[data-appointment="${id}"]`;
     await read(page); await page.locator(`${row} [data-test="seen-no-times"]`).tap();
-    await page.waitForSelector(`${row}[data-state="closed"] [data-test="undo-seen-no-times"]`, { timeout: 30000 });
+    await page.waitForSelector(`${row}[data-state="closed"] details[data-test="wrong-closed"]`, { timeout: 30000 });
+    // Behind "Closed by mistake?", so a second tap on the spot just closed undoes nothing.
+    await read(page); await page.locator(`${row} details[data-test="wrong-closed"] > summary`).tap();
     const undo = page.locator(`${row} [data-test="undo-seen-no-times"]`);
     assert.equal((await undo.textContent()).trim(), 'Undo Seen, no times');
-    assert.deepEqual(await tapsFit(page, `${row} [data-test="undo-seen-no-times"]`), { sw: 0, small: [] });
+    assert.deepEqual(await tapsFit(page, `${row} details[data-test="wrong-closed"] summary, ${row} [data-test="undo-seen-no-times"]`), { sw: 0, small: [] });
     await read(page); await undo.tap();
     await page.waitForSelector(`${row}[data-state="arrived"] [data-test="seen-no-times"]`, { timeout: 30000 });
     assert.deepEqual(await types(id), ['appointment.booked', 'appointment.arrived', 'appointment.seen-no-times', 'appointment.step-undone']);

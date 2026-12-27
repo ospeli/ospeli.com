@@ -935,9 +935,11 @@ function summaryScreen(ctx) {
     const undoClose = (a) => {
       const undo = a.closedWords === data.picks.leftReason ? 'left' : a.closedWords === data.picks.noTimesName ? 'seen-no-times' : null;
       if (!undo || !mayCorrect || !(c.undoCloses || []).includes(a.appointmentId)) return null;
-      return h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step_correct', 'data-undo': undo, 'data-test': `undo-${undo}`,
-        onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_slots_step_correct', { appointmentId: a.appointmentId, undo, expectedState: undo === 'left' ? 'cancelled' : 'finished' }, `${a.label}: close undone`, {
-          onDone: () => kept.delete(a.appointmentId), onError: (err) => { if (err.code === 'conflict') { ctx.toast(`Not undone: ${err.message}`); return true; } return false; } }); } }, `Undo ${a.closedWords}`);
+      // Behind "Closed by mistake?", as on the queue, so a second tap on the spot just closed undoes nothing.
+      return detailsBox('Closed by mistake?', 'wrong-closed', `unclose:${a.appointmentId}`,
+        h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step_correct', 'data-undo': undo, 'data-test': `undo-${undo}`,
+          onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_slots_step_correct', { appointmentId: a.appointmentId, undo, expectedState: undo === 'left' ? 'cancelled' : 'finished' }, `${a.label}: close undone`, {
+            onDone: () => { kept.delete(a.appointmentId); openPanels.delete(`unclose:${a.appointmentId}`); }, onError: (err) => { if (err.code === 'conflict') { ctx.toast(`Not undone: ${err.message}`); return true; } return false; } }); } }, `Undo ${a.closedWords}`));
     };
     const remember = (e, a, words) => { if (!ui.closed.has(c.sessionId)) ui.closed.set(c.sessionId, kept); kept.set(a.appointmentId, { ...a, closedWords: words, px: Math.round(e.currentTarget.closest('li')?.getBoundingClientRect().height || 0) }); };
     const step = (a, s, label, extra = {}) => h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step', 'data-step': s, ...extra.attrs,
