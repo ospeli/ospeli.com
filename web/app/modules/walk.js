@@ -918,7 +918,10 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     const openWait = !step && w.state === 'waiting' && w.steps.length > 0 && !w.ready && !allDone && !resume;
     if (!openWait) { ui.openAsk = false; ui.openChange = false; }
     // Chips show for a first reason, or while a person changes the one given (it is kept until another is picked).
-    const openChips = openWait && ui.openAsk && (!w.waitReason || ui.openChange) && !w.askReason && !ui.confirm && !showSheet;
+    // A repeat walk's saved line is one line, as a first walk's flash is, not a sheet: "Mark a moment" is offered
+    // beside it and its reasons open there (#219, #467 follow-on). "Change" still opens a sheet.
+    const sheetUp = showSheet && !(rp && ui.sheet === 'saved' && last?.listStep);
+    const openChips = openWait && ui.openAsk && (!w.waitReason || ui.openChange) && !w.askReason && !ui.confirm && !sheetUp;
     // Below this height the reasons need the saved line's room (360 by 740 and smaller): those "Mark a moment" opens,
     // and those asked after a long wait or "Step held up" (#467 item 1).
     const OPEN_CHIPS_TALL = 800;
@@ -979,7 +982,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
         // closes ("Name it later" or "Save step", one tap). A step is running, so Finish was off anyway.
         // Every reason row sits in two columns, so the top row (and Finish walk) stays, on a short phone too (#467 item 1).
         extraOpen && window.innerHeight <= 720 ? null : navRow(otherBtn, finishUp),
-        ui.askAgain ? againBox() : ui.confirm ? confirmBox() : extraOpen ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
+        ui.askAgain ? againBox() : ui.confirm ? confirmBox() : extraOpen ? extraSheet() : showSheet && !(!sheetUp && openChips && window.innerHeight <= OPEN_CHIPS_TALL) ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
           // On a short phone the reasons take the saved line's place until answered or left (#463, #467 item 1).
           : ui.flash && !((openChips || w.askReason) && window.innerHeight <= OPEN_CHIPS_TALL) ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
             // A list step: one short line (Adoption lead, 27 Nov), which says at the moment of saving what
@@ -995,14 +998,14 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
               onclick: () => { const f = ui.flash; resetSheet(); ui.sheet = true; ui.name = f.name || ''; ui.role = f.role || ''; ui.picked = { name: true, role: true }; ui.from = { name: f.nameFrom || null, role: f.roleFrom || null }; ui.typed = !!f.name && !data.stepChips.includes(f.name); ui.roleOnly = !!f.name && !f.role; ui.flash = null; draw(); } }, !ui.flash.name ? 'Name it' : !ui.flash.role ? 'Add role' : 'Change')) : null,
         // Never beside the naming sheet, the extra step's sheet or the finish question: those come first, and the
         // reasons for the wait are asked once the sheet closes (ospeli/ospeli#292: two panels squeezed the sheet).
-        !ui.confirm && !showSheet && !extraOpen ? (w.askReason ? reasonRow(w) : openWait && w.waitReason && !ui.openChange ? openReasonLine(w) : openWait && ui.openAsk ? reasonRow(w, 'open') : reasonLine(w)) : null,
+        !ui.confirm && !sheetUp && !extraOpen ? (w.askReason ? reasonRow(w) : openWait && w.waitReason && !ui.openChange ? openReasonLine(w) : openWait && ui.openAsk ? reasonRow(w, 'open') : reasonLine(w)) : null,
         // What the hands-on time of the step that just ended was for (#331): one tap, never asked for, never guessed.
         // Where the list is the page it is asked in the list, under that step's row, so the bar keeps its height.
         !listed && !rp && !ui.confirm && !showSheet && !extraOpen && !ui.askAgain ? handsOnRow(w, { thing: data.thing, tap, say, draw }) : null,
         // While something waits (#219): one tap beside the clock notes that something happened in this wait (a call,
         // a query). A time only, no words; the wait is not ended or split. Offered once a step is saved: before
         // that the screen keeps to its few words, and what waits is mostly the observer.
-        now(step ? 'Hands-on' : 'Waiting', w, allDone, !step && !ui.confirm && !showSheet && !w.askReason && w.steps.length > 0 && !w.ready && !allDone && !resume
+        now(step ? 'Hands-on' : 'Waiting', w, allDone, !step && !ui.confirm && !sheetUp && !w.askReason && w.steps.length > 0 && !w.ready && !allDone && !resume
           ? h('button', { type: 'button', class: 'btn btn-ghost walk-note-btn', 'data-test': 'walk-wait-note', 'data-cmd': 'ospeli_walks_wait_note',
             'aria-label': `Mark a moment: something happened during this wait, for example a call or a query. The wait carries on.${w.waitNotes ? ` ${w.waitNotes} ${w.waitNotes === 1 ? 'moment' : 'moments'} marked so far.` : ''}`,
             onclick: async () => { const out = await tap('ospeli_walks_wait_note'); if (out) { ui.openAsk = true; say('Moment marked. The wait carries on.'); showUndo(); draw(); } } },
