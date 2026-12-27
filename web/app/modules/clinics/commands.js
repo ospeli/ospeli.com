@@ -25,7 +25,7 @@ import { clockJumpsIn } from '../../core/clock-jump.js';
 import { clinicMeasures, clinicWeeks, LATE_TAP_WORDS, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf, inTimeOrder, LATE_STARTS_SET, LATE_STARTS_OFF, lateStartsOf, lateStartsDefault, longWaitCount, longWaitWords } from '../../core/clinic-measures.js';
 import { monthBounds } from '../../core/month-report-actions.js';
 import {
-  SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
+  SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, UNDO_CLOSES, closedAs, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, nextSessionId, nextAppointmentId, waitMinutes, noShowFromMs, templateOn, dueMs,
 } from '../../core/slots.js';
 import { CODE_EVENT_TYPES, deriveCodes, appointmentsByCode, codeLabel } from '../../core/codes.js';
@@ -213,10 +213,10 @@ const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label
   arrivedAfterBookedMinutes: { type: ['integer', 'null'], description: 'Arrived, called or finished: minutes the patient arrived after the booked time (0 when early or on time); null before arrival. About the patient\'s arrival, not the clinic running late.' },
   arrivedEarlierMin: { type: ['integer', 'null'], description: '#490: minutes a person at the desk said the patient came before the Arrived tap (5, 10 or 15); arrivedAt and the wait already use the earlier time. null when not said.' },
   recordedOffline: { type: ['object', 'null'], description: '#349: the steps (arrived, called, finished) tapped on a linked phone with no connection and sent later. "tapped": the time is the tap\'s own. "time-unsure": the phone\'s time could not be trusted, so the time is when it reached the site. null: none.' },
-  undone: { type: 'array', description: 'Each step a person undid as marked by mistake, oldest first: the step (arrived, called or no-show), its time and the undo\'s time at the site (HH:MM), the role that undid it, and the reason picked. The wrong step and the undo both stay in the log.',
+  undone: { type: 'array', description: 'Each step a person undid as marked by mistake, oldest first: the step (arrived, called, no-show, or #144 a close: left or seen-no-times), its time and the undo\'s time at the site (HH:MM), the role that undid it, and the reason picked. The wrong step and the undo both stay in the log.',
     items: { type: 'object', required: ['step', 'clock', 'byRole'], properties: { step: { type: 'string' }, stepClock: NULLABLE('string'), clock: NULLABLE('string'), byRole: NULLABLE('string'), reason: { type: 'string' } } } },
   noTimes: { type: 'boolean', description: 'true: closed as "Seen, no times": seen, but the call and finish were not tapped, so there is no call or finish time.' },
-  mayUndo: { type: 'boolean', description: 'true: the last step (arrived, called, or a missed appointment) may be undone with ospeli_slots_step_correct while the clinic is not yet finished (session state held).' },
+  mayUndo: { type: 'boolean', description: 'true: the last step (arrived, called, or a missed appointment) may be undone with ospeli_slots_step_correct while the clinic is not yet finished (session state held). #144: also a close ("Left before being seen", "Seen, no times") tapped today on this phone (undo left or seen-no-times).' },
   late: { type: 'boolean', description: 'pastBookedMinutes is 15 or more (an example setting, not a standard): not arrived 15 minutes past the booked time, or waiting 15 minutes past the later of arrival and the booked time.' },
   mayMarkMissed: { type: 'boolean', description: 'true: still booked after the booked time plus the grace, so "Missed appointment" may be recorded.' },
   elsewhere: { type: 'boolean', description: 'Queue and day summary close-out (#456): true when the visit was added on another phone and brought here by its weekly file. Only that phone closes it: ospeli_slots_cancel and ospeli_slots_step seen-no-times or no-show refuse it here (Arrived, Call in and Finished stay allowed, #426).' },
@@ -228,6 +228,7 @@ const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 
   sessionId: { type: 'string' }, service: { type: 'string' }, serviceWord: { type: 'string' }, name: { type: 'string', description: 'The clinic: a service at a place, never a person.' },
   placeId: NULLABLE('string'), siteName: { ...NULLABLE('string'), description: 'The site the clinic runs at, when the record holds more than one site; null otherwise.' }, date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'),
   runningNow: { type: 'boolean' }, counts: { type: 'object', description: 'toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting).' },
+  undoCloses: { type: 'array', items: { type: 'string' }, description: 'Day summary (#144): the visits of this clinic closed today on this phone as "Left before being seen" or "Seen, no times" that may still be undone (ospeli_slots_step_correct, undo left or seen-no-times) before the clinic is finished.' },
   elsewhereCount: { type: 'integer', description: 'Day summary (#456): of the visits still open (openCount), those added on another phone and brought here by its weekly file. Only that phone closes them; this one says "ask that desk".' },
   twoCloses: { type: 'array', description: 'Day summary (#475): visits closed one way on this phone and another way on another phone (a found phone and its restored replacement). The earliest close is kept and counted; the other is shown, never counted.',
     items: { type: 'object', required: ['appointmentId', 'label', 'kept', 'other'], properties: { appointmentId: { type: 'string' }, label: { type: 'string' }, kept: { type: 'string' }, keptClock: NULLABLE('string'), keptDate: NULLABLE('string'), other: { type: 'string' }, otherClock: NULLABLE('string'), otherDate: NULLABLE('string') } } },
@@ -256,6 +257,13 @@ function clinicOut(st, s) {
     counts: { toCome: day.toCome, waiting: day.waitingNow, withClinician: day.withClinician, finished: day.finished, missed: day.missed, empty: day.empty, longestWaitMinutes: waitMinutesOf(longestWaitSec), longestWaitSec,
       longestPastBookedMinutes: past.length ? Math.max(...past) : null } };
 }
+// #144: a close tapped here today by mistake ("left", "seen-no-times"), still undoable: the same rules as
+// ospeli_slots_step_correct (this phone added it, the close's site day is today, the clinic not finished).
+function undoCloseOf(st, a) {
+  const undo = Object.keys(UNDO_CLOSES).find((u) => closedAs(a, u));
+  const s = st.d.sessions.get(a.sessionId);
+  return undo && !st.elsewhere.has(a.id) && !a.rebookedBy && localDate(a.closedAt, st.offsetMinutes) === st.today && (s?.state === 'planned' || s?.state === 'reduced') ? undo : null;
+}
 function patientOut(st, { a }) {
   const from = noShowFromMs(st.d, a);
   const ci = checkInPrompt({ state: a.state, arrivedMs: arrivedMs(a), nowMs: Date.parse(st.now), limit: st.waitLimit, checks: st.checks.get(a.id) || [] });
@@ -264,7 +272,7 @@ function patientOut(st, { a }) {
   const waitSec = a.state === 'arrived' ? st.live.get(a.id)?.waitSec ?? null : visitWaitSec(a);
   return { appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, slotType: a.slotType, slotTypeWord: SLOT_TYPES[a.slotType] || a.slotType,
     state: a.state, stateName: a.state === 'cancelled' ? (a.arrivedAt ? LEFT_REASON : `${APPOINTMENT_STATES.cancelled.name}: ${a.cancelReason || 'no reason given'}`) : a.noTimes ? NO_TIMES_NAME : APPOINTMENT_STATES[a.state].name, noTimes: Boolean(a.noTimes),
-    mayUndo: a.state === 'arrived' || a.state === 'called' || (a.state === 'no-show' && !a.rebookedBy), arrivedAt: a.arrivedAt, arrivedEarlierMin: a.arrivedEarlierMin ?? null, recordedOffline: a.recordedOffline, calledAt: a.calledAt, finishedAt: a.finishedAt,
+    mayUndo: a.state === 'arrived' || a.state === 'called' || (a.state === 'no-show' && !a.rebookedBy) || Boolean(undoCloseOf(st, a)), arrivedAt: a.arrivedAt, arrivedEarlierMin: a.arrivedEarlierMin ?? null, recordedOffline: a.recordedOffline, calledAt: a.calledAt, finishedAt: a.finishedAt,
     clocks: { arrived: siteClock(st, a.arrivedAt), called: siteClock(st, a.calledAt), finished: siteClock(st, a.finishedAt) },
     // #146: each step a person undid, from the corrections the appointment already keeps (display only).
     undone: (a.corrections || []).map((x) => ({ step: x.undo, stepClock: siteClock(st, x.stepAt), clock: siteClock(st, x.at), byRole: x.byRole ?? null, reason: x.reason })),
@@ -467,7 +475,7 @@ async function daySummary(core, input) {
     // same service, never sooner than the notice and on or after the booking's own date.
     const moves = moveTargets(all, { service: s.service, exceptSessionId: s.id, bookings: open.filter((a) => a.state === 'booked'), nowMs, fromDate: s.date })
       .map((b) => ({ ...b, moveTo: b.moveTo ? { sessionId: b.moveTo.sessionId, slotTime: b.moveTo.slotTime, date: b.moveTo.date } : null }));
-    return { ...base, open, moves };
+    return { ...base, open, moves, undoCloses: s.appointments.filter((id) => undoCloseOf(st, st.d.appointments.get(id))) };
   });
   const on = guideOn(st.events);
   const words = { serviceWords: st.words, offsetMinutes: st.offsetMinutes };

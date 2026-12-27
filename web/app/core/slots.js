@@ -65,6 +65,11 @@ export const UNDO_REASONS = [UNDO_REASON_DEFAULT, 'Patient arrived late'];
 export const SESSION_CHANGE_REASONS = ['Staff short', 'Room or vehicle not available', 'Weather or access', 'Other'];
 // Once a patient has arrived, the only cancel is this one, by the patient: they left before being seen.
 export const LEFT_REASON = 'Left before being seen';
+// #144: a close tapped by mistake at the desk, undone by a person ("Left before being seen", "Seen, no
+// times"): on the site day the close was tapped, before the session is held, and (the command checks) on
+// the phone that added the visit. The visit goes back to called if it was called in, else to arrived.
+export const UNDO_CLOSES = { left: LEFT_REASON, 'seen-no-times': NO_TIMES_NAME };
+export const closedAs = (a, undo) => (undo === 'left' ? a.state === 'cancelled' && Boolean(a.arrivedAt) : undo === 'seen-no-times' && a.state === 'finished' && a.noTimes);
 // #402: the site's reason for taking off a walk-in added by mistake (one of the cancel reasons below).
 export const BOOKED_IN_ERROR = 'Booked in error';
 export const APPOINTMENT_CANCEL_REASONS = ['Patient asked to cancel', 'Session cancelled or reduced', 'Not reached: round ran out of time', 'Booked in error', LEFT_REASON, 'Other'];
@@ -331,6 +336,12 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
       // A step marked by mistake, undone by a person. An undo that does not fit the record is ignored.
       case 'appointment.step-undone': {
         const a = appointments.get(e.subject);
+        // #144: a close undone, only on the site day it was tapped and while the session is open.
+        if (a && closedAs(a, d.undo) && openSession(a.sessionId) && localDate(a.closedAt, offsetMinutes) === localDate(e.at, offsetMinutes)) {
+          a.corrections.push({ undo: d.undo, reason: UNDO_REASON_DEFAULT, at: e.at, byRole: e.actorRole, stepAt: a.closedAt });
+          Object.assign(a, { state: a.calledAt ? 'called' : 'arrived', closedAt: null, noTimes: false, attendedAt: null, cancelBy: null, cancelReason: null });
+          break;
+        }
         if (!a || a.state !== d.undo || !UNDO_STEPS[d.undo]) break;
         if (d.undo === 'no-show' && !openSession(a.sessionId)) break;
         if (d.undo === 'finished' && (a.noTimes || !undoFinishedFor(sessionTypes.get(a.sessionType)) || !openSession(a.sessionId))) break;

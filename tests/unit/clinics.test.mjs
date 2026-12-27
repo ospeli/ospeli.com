@@ -697,7 +697,8 @@ test('#144 on the module: a wrong Call in is undone, a patient seen but not tapp
   const full = await run('ospeli_clinics_queue', { sessionId: 'ses-00005' }, 'clinic-nurse');
   out('ospeli_clinics_queue', full);
   p = full.patients.find((x) => x.appointmentId === 'apt-00008');
-  assert.deepEqual([p.state, p.stateName, p.noTimes, p.mayUndo, p.finishedAt], ['finished', 'Seen, no times', true, false, null]);
+  // Panel decision 2026-12-27 item 1: a "Seen, no times" tapped today on this phone may be undone until the clinic is finished.
+  assert.deepEqual([p.state, p.stateName, p.noTimes, p.mayUndo, p.finishedAt], ['finished', 'Seen, no times', true, true, null]);
   const s = await run('ospeli_clinics_day_summary', { date: '2026-11-06' }, 'outpatient-manager');
   out('ospeli_clinics_day_summary', s);
   const c = s.clinics.find((x) => x.sessionId === 'ses-00005');
@@ -716,6 +717,7 @@ test('#144 on the module: a wrong Call in is undone, a patient seen but not tapp
   assert.match(s.kpis.find((k) => k.id === 'clinic-wait').leavesOut, /"Seen, no times"/);
   // Marked held: a clinic whose only patient was seen with no times is not "nobody called".
   await run('ospeli_slots_session_change', { sessionId: 'ses-00005', change: 'held', expectedState: 'planned' }, 'outpatient-manager');
+  assert.equal((await q()).mayUndo, false, 'once the clinic is finished the close stands');
   const sp = (await run('ospeli_clinics_day_summary', { date: '2026-11-06' }, 'outpatient-manager')).kpis.find((k) => k.id === 'clinic-start-punctuality');
   assert.deepEqual([sp.numerator, sp.denominator, sp.nobodyCalled, sp.noCallTimes, sp.lateMaybe], [2, 3, 0, 1, 0]);
 });
