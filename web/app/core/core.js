@@ -212,12 +212,16 @@ export async function upgradeStored(db, { target = EXPORT_VERSION, steps = UPGRA
   const r = await db.get('meta', DATA_VERSION);
   const from = r ? r.value : 1;
   if (Number.isInteger(from) && from > target) throw storedError(STORED_NEWER, `This phone's data was saved by a newer version of Ospeli (data version ${from}; this app reads up to ${target}). Update Ospeli on this phone, then open it again. Nothing was changed.`);
-  if (from === target) {
-    if (!r) await db.put('meta', { id: DATA_VERSION, value: target }); // every phone at version 1 today: only the mark is new
-    return { from, to: target };
+  // Marked already at this version; or a phone at version 1 today (only the mark is new); or a new
+  // phone with nothing stored yet, whose data is made at this version.
+  const empty = async () => !r && !(await db.count('entities')) && !(await db.count('events')) && !(await db.count('audit'));
+  if (from === target || (await empty())) {
+    if (!r) await db.put('meta', { id: DATA_VERSION, value: target });
+    return { from: target, to: target };
   }
   const stored = { format: EXPORT_FORMAT, version: from, entities: await db.getAll('entities'), events: await db.getAll('events'), audit: await db.getAll('audit') };
-  const up = upgradeExport(stored, target, steps);
+  let up;
+  try { up = upgradeExport(stored, target, steps); } catch (err) { up = { error: err }; } // a step that fails part way
   if (up.error) throw storedError(STORED_UNREADABLE, 'This phone\'s data could not be read by this version of Ospeli. Nothing was changed. Please report this.', up.error);
   await db.replaceAll({ entities: up.data.entities }, [{ id: DATA_VERSION, value: target }]);
   return { from, to: target };
