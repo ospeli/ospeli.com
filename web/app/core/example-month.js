@@ -112,6 +112,9 @@ export async function buildExampleWalks({ r, endMs, offsetMinutes, cutMs = endMs
         if (!s.moment) { t += s.work * 1000; await tap('ospeli_walks_step_done'); }
       }
       const out = await tap('ospeli_walks_finish', mapId ? {} : { namesConfirmed: true });
+      // The list steps the first walk did not tap stay on its map, not timed (#467 item 6): the example's
+      // first walk takes them off, as a person would in Edit map, so its later walks follow the steps walked.
+      if (!mapId) for (const st of (await tap('ospeli_maps_get', { mapId: out.mapId })).today.steps.filter((x) => x.waitSec == null)) for (const version of ['today', 'proposed']) await tap('ospeli_maps_step_remove', { mapId: out.mapId, version, stepId: st.id });
       mapId = out.mapId;
       if (!w.after) before += 1;
     }

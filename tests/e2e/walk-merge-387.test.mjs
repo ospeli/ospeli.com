@@ -32,8 +32,9 @@ async function walkVisit(tap, move, mapId = null) {
   await tap('ospeli_walks_start', mapId ? { mapId, guidanceSeen: true } : { title: TITLE, guidanceSeen: true, department: 'outpatients' });
   await move(30); await tap('ospeli_walks_step_start', { listStep: 1 });
   for (const n of [2, 3, 4]) { await move(90); await tap('ospeli_walks_step_start', { listStep: n }); await move(150); await tap('ospeli_walks_step_done'); }
-  await move(30); await tap('ospeli_walks_step_start', { listStep: mapId ? 5 : 8 });
-  return (await tap('ospeli_walks_finish')).mapId;
+  // "Left" is the list's 8 on every walk: walk 1's untapped list steps 5 to 7 stay on the map since #467 item 6 (#293), and do not happen on a repeat walk either.
+  await move(30); await tap('ospeli_walks_step_start', { listStep: 8 });
+  return (await tap('ospeli_walks_finish', mapId ? { leftover: 'did-not-happen' } : {})).mapId;
 }
 // A phone with no screen: two walks, and an action on its third step if asked; its walks file on disk.
 async function otherPhone(dir, name, start, { action = false } = {}) {

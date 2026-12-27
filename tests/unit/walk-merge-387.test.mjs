@@ -25,8 +25,9 @@ async function phone(start, role = 'ops-manager') {
     await tap('ospeli_walks_start', mapId ? { mapId, guidanceSeen: true } : { title, guidanceSeen: true, department: 'outpatients' });
     t += 30e3; await tap('ospeli_walks_step_start', { listStep: 1 });
     for (const n of [2, 3, 4]) { t += 90e3; await tap('ospeli_walks_step_start', { listStep: n }); t += 150e3; await tap('ospeli_walks_step_done'); }
-    t += 30e3; await tap('ospeli_walks_step_start', { listStep: mapId ? 5 : 8 });
-    return (await tap('ospeli_walks_finish')).mapId;
+    // "Left" is the list's 8 on every walk: walk 1's untapped list steps 5 to 7 stay on the map since #467 item 6 (#293), and do not happen on a repeat walk either.
+    t += 30e3; await tap('ospeli_walks_step_start', { listStep: 8 });
+    return (await tap('ospeli_walks_finish', mapId ? { leftover: 'did-not-happen' } : {})).mapId;
   };
   const maps = async () => (await core.getMeta('process-maps', null))?.maps || [];
   const named = async (title = TITLE) => (await maps()).filter((m) => m.title === title);
@@ -57,7 +58,8 @@ test('two fresh phones each walk Morning clinic visit and swap files: asked once
   const mA = await A.walk('2026-12-01T09:00:00.000Z'); await A.walk('2026-12-01T10:30:00.000Z', { mapId: mA });
   const C = await phone('2026-12-01T08:00:00.000Z');
   const mC = await C.walk('2026-12-01T12:15:00.000Z'); await C.walk('2026-12-01T15:00:00.000Z', { mapId: mC });
-  assert.deepEqual(stepNames((await A.named())[0]), ['Arrived', 'Checked in at reception', 'Seen by a nurse', 'Seen by a doctor', 'Left']);
+  // The list steps walk 1 never tapped stay on the map in their place since #467 item 6 (#293).
+  assert.deepEqual(stepNames((await A.named())[0]), ['Arrived', 'Checked in at reception', 'Seen by a nurse', 'Seen by a doctor', 'Test or scan done', 'Medicines collected', 'Next visit booked', 'Left']);
   const fileA = await A.save(); const fileC = await C.save();
 
   // A adds C's file: the name and steps are the same, so Ospeli asks; nothing is added yet.

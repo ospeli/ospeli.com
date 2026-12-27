@@ -772,9 +772,30 @@ export function walkTotals(walk, now = null) {
 // Time not seen is in neither part. Null when nothing was observed.
 export const waitShareOf = (waitSec, workSec) => percentOf(waitSec, waitSec + workSec);
 
+// A first walk on a department's list (#467 item 6, #293): the list steps not tapped before the last
+// one tapped, each with the id it gets on the map (after the walk's own steps). Not timed, never "did
+// not happen": a missed tap is not a step that did not happen. One after the last tapped was not reached.
+function firstWalkGaps(walk, mapId) {
+  const list = walkList(walk);
+  if (!list || !walk.steps.some((s) => s.listN != null)) return [];
+  const names = list.map((p) => p.name); const places = walk.steps.map((s) => listPlace(names, s));
+  const top = Math.max(-1, ...places.filter((x) => x >= 0 && !list[x].later));
+  return list.filter((p, i) => !p.later && i < top && !places.includes(i)).map((p, j) => ({ p, i: p.n - 1, id: `${mapId}-s${walk.steps.length + j + 1}`, places }));
+}
 // The steps of the map a finished walk becomes. Minutes are rounded for the map's own fields;
-// the seconds stay beside them and are what the screen and the totals use.
+// the seconds stay beside them and are what the screen and the totals use. A first walk's list step
+// not tapped (firstWalkGaps) sits in its list place with no time: right after the list step before it.
 export function mapStepsFromWalk(walk, mapId) {
+  const steps = mapStepsOfWalk(walk, mapId); const gaps = firstWalkGaps(walk, mapId);
+  const placeOf = new Map(gaps.length ? steps.map((s, n) => [s.id, gaps[0].places[n]]) : []);
+  for (const { p, i, id } of gaps) {
+    const k = steps.reduce((last, s, n) => (placeOf.get(s.id) >= 0 && placeOf.get(s.id) < i ? n : last), -1);
+    steps.splice(k + 1, 0, { id, name: p.name, role: p.role || ROLE_NOT_SET, wait: 0, work: 0, msg: false, par: false, ...(p.moment ? { moment: true } : {}) });
+    placeOf.set(id, i);
+  }
+  return steps;
+}
+function mapStepsOfWalk(walk, mapId) {
   return walkSteps(walk).map((s, i) => ({
     id: `${mapId}-s${i + 1}`, name: s.name, role: s.role, wait: Math.round(s.waitSec / 60), work: Math.round(s.workSec / 60),
     waitSec: s.waitSec, workSec: s.workSec, msg: s.msg, par: false, ...(s.interrupted ? { interrupted: true } : {}),
@@ -1130,6 +1151,8 @@ export function recordFromWalk(walk, { finishedAt, mapId = null, leftover = 'not
       // A step not on the list says itself whether it only passed on information; a list step's own tick is on the list.
       ...(walk.plan && s.planIndex == null && s.msg ? { msg: true } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}) })),
     ...(walk.plan ? { didNotHappen: [...(walk.skipped || []).map((i) => ids[i]), ...(leftover === 'did-not-happen' ? left : [])] } : {}),
+    // A first walk's list steps not tapped before the last one tapped (#467 item 6): not timed, in no total.
+    ...((gaps) => (gaps.length ? { notTimed: gaps.map((g) => g.id) } : {}))(!walk.plan && mapId ? firstWalkGaps(walk, mapId) : []),
     // List steps left when the walk was finished and not said to be missing: the person stopped early.
     ...(walk.plan && left.length && leftover !== 'did-not-happen' ? { stoppedEarly: true, notTimed: left } : {}),
     // A reason given for the wait under way when the walk was finished, waiting (#467 item 4): that wait's own.
