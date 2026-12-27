@@ -1,7 +1,7 @@
 // Ospeli app shell: storage, the department chip, the dock and routing (navigation v2:
 // ospeli/ospeli docs/design/navigation-v2.md). The role is set under Me (modules/me.js).
 import { keepClearOfDock } from './modules/dock-clear.js';
-import { Core } from './core/core.js';
+import { Core, STORED_NEWER, STORED_UNREADABLE } from './core/core.js';
 import { openStorage } from './core/db.js';
 import { roleById, POLYCLINIC_ROLES, PILOT_ROLES } from './core/model.js';
 import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE, notHereAt } from './modules/registry.js';
@@ -1179,6 +1179,13 @@ function startAgainOnce(err) {
 boot().catch((err) => {
   console.error(err);
   fontsNow();
+  // This phone's data was saved by a newer version of Ospeli, or cannot be read (#226): nothing was
+  // written, and the core's own words say what to do.
+  if (err?.name === STORED_NEWER || err?.name === STORED_UNREADABLE) {
+    main.innerHTML = `<div class="card notice" role="alert" data-test="stored-data"><h2>${err.name === STORED_NEWER ? 'Update Ospeli' : 'Ospeli could not start'}</h2><p></p></div>`;
+    main.querySelector('p').textContent = err.message;
+    return;
+  }
   if (startAgainOnce(err)) return;
   // With no connection on a first open, the app's files are not on the phone yet (#86 lead read).
   const why = navigator.onLine === false
