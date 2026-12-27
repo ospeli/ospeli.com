@@ -5,7 +5,7 @@ import { MemoryAdapter, PracticeAdapter, deepFreeze } from './db.js';
 import { ENTITY_TYPES, validateEntity, validateEvent, roleById } from './model.js';
 import { makeEntry, verifyChain, canonical, sha256 } from './audit.js';
 import { isIsoTime } from './schema.js';
-import { upgradeExport } from './migrate.js';
+import { upgradeExport, UPGRADE_STEPS } from './migrate.js';
 import { personalDetailIn, personNameIn, thingNameReadsAsPerson } from './processmap.js';
 import { CommandError, checkTypedText } from './kit.js';
 
@@ -195,6 +195,33 @@ export function proposalWhy(p) {
 }
 
 export const EXPORT_VERSION = 1;
+
+// The version mark on data saved on a device (ospeli/ospeli#226): meta 'data-version', the export
+// version the stored data is in. Data with no mark was saved before marks existed: version 1. At
+// start-up (Core.open) data below this app's version is run, in the shape of an export, through the
+// same steps as an import (core/migrate.js), which refuse a step that is not additive. The entities
+// are saved back with the new mark in one write; the events and the audit trail are never written
+// (the steps may not change them). Data marked by a newer app is not touched: start-up stops with
+// plain words (STORED_NEWER; STORED_UNREADABLE for a mark or a step it cannot use), writing nothing.
+// A step's new top-level fields belong to exports and are not stored.
+export const DATA_VERSION = 'data-version';
+export const STORED_NEWER = 'StoredDataNewer';
+export const STORED_UNREADABLE = 'StoredDataUnreadable';
+const storedError = (name, message, cause) => Object.assign(new Error(message, { cause }), { name });
+export async function upgradeStored(db, { target = EXPORT_VERSION, steps = UPGRADE_STEPS } = {}) {
+  const r = await db.get('meta', DATA_VERSION);
+  const from = r ? r.value : 1;
+  if (Number.isInteger(from) && from > target) throw storedError(STORED_NEWER, `This phone's data was saved by a newer version of Ospeli (data version ${from}; this app reads up to ${target}). Update Ospeli on this phone, then open it again. Nothing was changed.`);
+  if (from === target) {
+    if (!r) await db.put('meta', { id: DATA_VERSION, value: target }); // every phone at version 1 today: only the mark is new
+    return { from, to: target };
+  }
+  const stored = { format: EXPORT_FORMAT, version: from, entities: await db.getAll('entities'), events: await db.getAll('events'), audit: await db.getAll('audit') };
+  const up = upgradeExport(stored, target, steps);
+  if (up.error) throw storedError(STORED_UNREADABLE, 'This phone\'s data could not be read by this version of Ospeli. Nothing was changed. Please report this.', up.error);
+  await db.replaceAll({ entities: up.data.entities }, [{ id: DATA_VERSION, value: target }]);
+  return { from, to: target };
+}
 const EVENT_KEYS = new Set(['seq', 'type', 'subject', 'actorRole', 'at', 'recordedAt', 'offline', 'data']);
 // An event made on a linked phone with no connection and sent later (#349): 'tapped' when `at` is the
 // time of the tap (corrected for the phone's clock) and `recordedAt` the time it reached the site;
@@ -353,6 +380,8 @@ export class Core {
   }
 
   static async open({ adapter = new MemoryAdapter(), clock = () => new Date() } = {}) {
+    // Before anything reads the data (#226). A copy of a site server's data is the server's to upgrade.
+    if (adapter.kind !== 'site-copy') await upgradeStored(adapter);
     const core = new Core(adapter, clock);
     await core._loadTails();
     core._listenToOtherTabs();
