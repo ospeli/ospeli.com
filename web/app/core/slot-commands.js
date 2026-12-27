@@ -17,7 +17,7 @@ import {
 import { roleById, currentWords } from './model.js';
 import {
   TEMPLATE_ID_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, CODE_PATTERN, DATE_PATTERN, HHMM_PATTERN, AREA_PATTERN,
-  SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, BOOKED_IN_ERROR, NO_TIMES_NAME, UNDO_STEPS, undoFinishedFor, undoCancelledFor, UNDO_REASONS, UNDO_REASON_DEFAULT, ARRIVED_EARLIER_MINUTES, placedLate, localInstant, BOOKED_FROM, REMINDER_REPLIES, CANCEL_BY, MAX_SESSION_MINUTES, MAX_CAPACITY, SLOT_EVENT_TYPES,
+  SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, BOOKED_IN_ERROR, NO_TIMES_NAME, UNDO_STEPS, UNDO_CLOSES, closedAs, undoFinishedFor, undoCancelledFor, UNDO_REASONS, UNDO_REASON_DEFAULT, ARRIVED_EARLIER_MINUTES, placedLate, localInstant, BOOKED_FROM, REMINDER_REPLIES, CANCEL_BY, MAX_SESSION_MINUTES, MAX_CAPACITY, SLOT_EVENT_TYPES,
   slotCatalogue, deriveSlots, validDate, weekdayOf, localDate, addDays, slotGrid, slotTimes, capacityOf, holdsPlace, isOpenAppointment, templateOn,
   nextTemplateId, nextSessionId, nextAppointmentId, codeState, appointmentsOf, placeTaken, sessionFill, dueMs, noShowFromMs, waitMinutes,
 } from './slots.js';
@@ -492,15 +492,26 @@ export function slotCommands(packs = []) {
       const type = typeOf(a.sessionType);
       may(type, ['stepRoles'], role, 'correct a step in');
       const { undo } = input;
-      const back = UNDO_STEPS[undo];
+      const close = UNDO_CLOSES[undo]; // #144: undo a close ("Left before being seen", "Seen, no times")
+      const back = close ? (a.calledAt ? 'called' : 'arrived') : UNDO_STEPS[undo];
+      const from = close ? (undo === 'left' ? 'cancelled' : 'finished') : undo; // the state the undo starts from
       const reason = input.reason ?? UNDO_REASON_DEFAULT;
       if (reason !== UNDO_REASON_DEFAULT && undo !== 'no-show') throw invalid(`"${reason}" is for undoing a missed appointment. Do not give a reason here.`, { reasons: [UNDO_REASON_DEFAULT] });
       // The same undo again (a double tap) answers done and writes nothing.
       if (a.state === back && a.corrections.at(-1)?.undo === undo && !input.expectedState) return { out: { appointmentId: a.id, state: a.state }, events: [] };
-      if (a.state === back && a.corrections.at(-1)?.undo === undo && input.expectedState === undo) return { out: { appointmentId: a.id, state: a.state }, events: [] };
+      if (a.state === back && a.corrections.at(-1)?.undo === undo && input.expectedState === from) return { out: { appointmentId: a.id, state: a.state }, events: [] };
       if (input.expectedState && a.state !== input.expectedState) throw conflict('This appointment changed since you opened it.', { state: a.state });
       const s = c.d.sessions.get(a.sessionId);
       if (!s || (s.state !== 'planned' && s.state !== 'reduced')) throw conflict(`This session is marked as ${SESSION_STATES[s?.state]?.name.toLowerCase() || 'closed'}: its steps can no longer be corrected. If a step is wrong, tell the person who runs this session.`, { sessionState: s?.state ?? null });
+      if (close) {
+        notAddedHere(c, a); // only the phone that added the visit closes it, so only that phone undoes a close
+        if (!closedAs(a, undo)) throw conflict(`This patient is not closed as "${close}", so there is nothing to undo.`, { state: a.state });
+        const closedOn = localDate(a.closedAt, c.offsetMinutes);
+        if (closedOn !== localDate(c.now, c.offsetMinutes)) throw conflict(`"${close}" can be undone only on the day it was tapped (${closedOn}). It stands now.`, { closedOn });
+        if (a.rebookedBy) throw conflict(`This visit was already booked again as ${a.rebookedBy}. Use that appointment.`, { existing: a.rebookedBy });
+        return { out: { appointmentId: a.id, state: back }, events: [ev('appointment.step-undone', a.id, role, c.now, { undo, reason })],
+          audit: ['appointment.step-undone', a.id, { sessionId: a.sessionId, undo, reason }] };
+      }
       if (undo === 'cancelled' && !undoCancelledFor(type)) throw conflict(`A cancelled ${type.word.toLowerCase()} booking cannot be undone. Book the patient again instead.`, { state: a.state, fix: 'ospeli_slots_book with rebookOf' });
       if (undo === 'finished' && !undoFinishedFor(type)) throw conflict(`A finished ${type.word.toLowerCase()} visit cannot be corrected. If it is wrong, tell the person who runs this session.`, { state: a.state });
       if (a.state !== undo) {
@@ -816,9 +827,9 @@ export function slotCommands(packs = []) {
     }),
     write({
       verb: 'step_correct', roles: union('stepRoles'), people: true, target: (input) => ({ id: input.appointmentId, word: 'appointment' }),
-      summary: 'Undo a step marked by mistake. Undo "arrived": back to booked, only before the patient is called in. Undo "called": back to arrived, keeping the arrival time, only before finished. Undo "finished": back to called, keeping the earlier times, only for a type of session set up to allow it (an operating list: "out of theatre" tapped on the wrong case; a clinic visit stays final). Undo "no-show" (a missed appointment): back to booked, only on the same day and before the session is marked held. Undo "cancelled": back to booked, only for a type of session set up to allow it (a home-visit round: "could not visit" tapped on the wrong stop), only for a cancel made before the patient arrived, on the same day, while its place is free; elsewhere book again. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.',
+      summary: 'Undo a step marked by mistake. Undo "arrived": back to booked, only before the patient is called in. Undo "called": back to arrived, keeping the arrival time, only before finished. Undo "finished": back to called, keeping the earlier times, only for a type of session set up to allow it (an operating list: "out of theatre" tapped on the wrong case; a clinic visit stays final). Undo "no-show" (a missed appointment): back to booked, only on the same day and before the session is marked held. Undo "left" (left before being seen) or "seen-no-times": back to called if the patient was called in, else to arrived, keeping the times, only on the site day the close was tapped and only on the phone that added the visit. Undo "cancelled": back to booked, only for a type of session set up to allow it (a home-visit round: "could not visit" tapped on the wrong stop), only for a cancel made before the patient arrived, on the same day, while its place is free; elsewhere book again. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.',
       required: ['appointmentId', 'undo'],
-      properties: { appointmentId: APPOINTMENT_ID, undo: { type: 'string', enum: Object.keys(UNDO_STEPS), description: 'The step to undo, which must be the state the appointment is in now: arrived, called, finished or cancelled (each only where the type of session allows it) or no-show.' },
+      properties: { appointmentId: APPOINTMENT_ID, undo: { type: 'string', enum: [...Object.keys(UNDO_STEPS), ...Object.keys(UNDO_CLOSES)], description: 'The step to undo, which must be the state the appointment is in now: arrived, called, finished or cancelled (each only where the type of session allows it) or no-show; or a close: left (left before being seen) or seen-no-times.' },
         reason: { type: 'string', enum: UNDO_REASONS, description: `Optional pick. Default: "${UNDO_REASON_DEFAULT}". "Patient arrived late" is for undoing a missed appointment only.` }, expectedState: EXPECTED(APPOINTMENT_STATE, 'appointment') },
       example: { input: { appointmentId: 'apt-00001', undo: 'arrived' }, needs: 'An appointment marked arrived by mistake and not yet called in (Arrived is marked on the session\'s own day, so a session on today\'s date). apt-00001 is an example id: ospeli_slots_appointments with a sessionId lists a session\'s appointments.' },
     }),

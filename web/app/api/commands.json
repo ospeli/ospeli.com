@@ -23751,7 +23751,7 @@
     },
     {
       "name": "ospeli_slots_step_correct",
-      "summary": "Undo a step marked by mistake. Undo \"arrived\": back to booked, only before the patient is called in. Undo \"called\": back to arrived, keeping the arrival time, only before finished. Undo \"finished\": back to called, keeping the earlier times, only for a type of session set up to allow it (an operating list: \"out of theatre\" tapped on the wrong case; a clinic visit stays final). Undo \"no-show\" (a missed appointment): back to booked, only on the same day and before the session is marked held. Undo \"cancelled\": back to booked, only for a type of session set up to allow it (a home-visit round: \"could not visit\" tapped on the wrong stop), only for a cancel made before the patient arrived, on the same day, while its place is free; elsewhere book again. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.",
+      "summary": "Undo a step marked by mistake. Undo \"arrived\": back to booked, only before the patient is called in. Undo \"called\": back to arrived, keeping the arrival time, only before finished. Undo \"finished\": back to called, keeping the earlier times, only for a type of session set up to allow it (an operating list: \"out of theatre\" tapped on the wrong case; a clinic visit stays final). Undo \"no-show\" (a missed appointment): back to booked, only on the same day and before the session is marked held. Undo \"left\" (left before being seen) or \"seen-no-times\": back to called if the patient was called in, else to arrived, keeping the times, only on the site day the close was tapped and only on the phone that added the visit. Undo \"cancelled\": back to booked, only for a type of session set up to allow it (a home-visit round: \"could not visit\" tapped on the wrong stop), only for a cancel made before the patient arrived, on the same day, while its place is free; elsewhere book again. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.",
       "kind": "write",
       "roles": [
         "clinic-receptionist",
@@ -23785,9 +23785,11 @@
               "called",
               "finished",
               "no-show",
-              "cancelled"
+              "cancelled",
+              "left",
+              "seen-no-times"
             ],
-            "description": "The step to undo, which must be the state the appointment is in now: arrived, called, finished or cancelled (each only where the type of session allows it) or no-show."
+            "description": "The step to undo, which must be the state the appointment is in now: arrived, called, finished or cancelled (each only where the type of session allows it) or no-show; or a close: left (left before being seen) or seen-no-times."
           },
           "reason": {
             "type": "string",
@@ -36398,6 +36400,13 @@
                   "type": "object",
                   "description": "toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting)."
                 },
+                "undoCloses": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Day summary (#144): the visits of this clinic closed today on this phone as \"Left before being seen\" or \"Seen, no times\" that may still be undone (ospeli_slots_step_correct, undo left or seen-no-times) before the clinic is finished."
+                },
                 "elsewhereCount": {
                   "type": "integer",
                   "description": "Day summary (#456): of the visits still open (openCount), those added on another phone and brought here by its weekly file. Only that phone closes them; this one says \"ask that desk\"."
@@ -36626,7 +36635,7 @@
                 },
                 "undone": {
                   "type": "array",
-                  "description": "Each step a person undid as marked by mistake, oldest first: the step (arrived, called or no-show), its time and the undo's time at the site (HH:MM), the role that undid it, and the reason picked. The wrong step and the undo both stay in the log.",
+                  "description": "Each step a person undid as marked by mistake, oldest first: the step (arrived, called, no-show, or #144 a close: left or seen-no-times), its time and the undo's time at the site (HH:MM), the role that undid it, and the reason picked. The wrong step and the undo both stay in the log.",
                   "items": {
                     "type": "object",
                     "required": [
@@ -36668,7 +36677,7 @@
                 },
                 "mayUndo": {
                   "type": "boolean",
-                  "description": "true: the last step (arrived, called, or a missed appointment) may be undone with ospeli_slots_step_correct while the clinic is not yet finished (session state held)."
+                  "description": "true: the last step (arrived, called, or a missed appointment) may be undone with ospeli_slots_step_correct while the clinic is not yet finished (session state held). #144: also a close (\"Left before being seen\", \"Seen, no times\") tapped today on this phone (undo left or seen-no-times)."
                 },
                 "late": {
                   "type": "boolean",
@@ -36973,6 +36982,13 @@
                 "counts": {
                   "type": "object",
                   "description": "toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting)."
+                },
+                "undoCloses": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Day summary (#144): the visits of this clinic closed today on this phone as \"Left before being seen\" or \"Seen, no times\" that may still be undone (ospeli_slots_step_correct, undo left or seen-no-times) before the clinic is finished."
                 },
                 "elsewhereCount": {
                   "type": "integer",

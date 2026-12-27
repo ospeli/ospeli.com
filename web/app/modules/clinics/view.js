@@ -31,10 +31,11 @@ import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDa
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const askClean = (role) => can(role, 'ospeli_tasks_request');
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
-const UNDONE_STEP = { arrived: 'Arrived', called: 'Called in', 'no-show': 'Missed appointment' };
+const UNDONE_STEP = { arrived: 'Arrived', called: 'Called in', 'no-show': 'Missed appointment', left: 'Left before being seen', 'seen-no-times': 'Seen, no times' };
 // #365: the wait to be seen by the one rounding rule (core/durations.js), from the Arrived tap.
 const waitWords = (p) => (p.waitSec != null ? minWords(p.waitSec) : fmtWait(p.waitMinutes ?? 0));
-const UNDO_WORDS = { arrived: (l) => `${l} back to not arrived yet`, called: (l) => `${l} back to waiting`, 'no-show': (l) => `${l} back to not arrived yet: tap Arrived when they are here` };
+const UNDO_WORDS = { arrived: (l) => `${l} back to not arrived yet`, called: (l) => `${l} back to waiting`, 'no-show': (l) => `${l} back to not arrived yet: tap Arrived when they are here`,
+  left: (l) => `${l}: close undone`, 'seen-no-times': (l) => `${l}: close undone` }; // #144
 const keepPx = (el, px) => { if (px) el.style.minHeight = `${px}px`; return el; };
 // Who taps Call in on the queue (#393): the clinic nurse and the clinic receptionist. A role list, never a person.
 const CALL_IN_ROLES = ['clinic-nurse', 'clinic-receptionist'];
@@ -121,7 +122,7 @@ function runner(ctx, reload) {
 const QUEUED_WORDS = {
   ospeli_slots_step: (i) => ({ arrived: 'Arrived', called: 'Called in', finished: 'Finished', 'no-show': 'Missed appointment', 'seen-no-times': 'Seen' })[i.step] || 'Step',
   ospeli_slots_cancel: () => 'Left before being seen',
-  ospeli_slots_step_correct: (i) => `Undo ${({ arrived: 'Arrived', called: 'Call in', 'no-show': 'missed appointment' })[i.undo] || i.undo}`,
+  ospeli_slots_step_correct: (i) => `Undo ${({ arrived: 'Arrived', called: 'Call in', 'no-show': 'missed appointment', left: 'Left before being seen', 'seen-no-times': 'Seen, no times' })[i.undo] || i.undo}`,
   ospeli_clinics_check_in: (i) => (i.undo ? 'Check-in undone' : 'Checked in'),
   ospeli_slots_arrived_earlier: (i) => `Arrived ${i.minutes} min before the tap`,
 };
@@ -305,7 +306,7 @@ function queueScreen(ctx) {
       hold(e, p);
       e.currentTarget.disabled = true;
       // After an undo the row's panels start closed, so nothing that writes opens under the finger.
-      for (const k of ['missed', 'unmiss', 'left', 'uncall']) openPanels.delete(`${k}:${p.appointmentId}`);
+      for (const k of ['missed', 'unmiss', 'left', 'uncall', 'unclose']) openPanels.delete(`${k}:${p.appointmentId}`);
       ui.undone.add(p.appointmentId);
       // The button the row gets back (Arrived, Call in) waits a moment, as Finished does after Call in,
       // so a second tap on the redrawn row cannot record the step just undone.
@@ -528,6 +529,13 @@ function queueScreen(ctx) {
     if (mayCall && p.state === 'called' && mayCorrect && p.mayUndo) {
       extra.push(detailsBox('Called in by mistake?', 'wrong-called', `uncall:${p.appointmentId}`,
         h('p', { class: 'cl-hint' }, `${p.label} goes back to waiting, keeping the arrival time.`), undoBtn(p, 'called', 'Undo Call in')));
+    }
+    // #144: a close tapped here today by mistake ("Left before being seen", "Seen, no times"), until the clinic is finished.
+    if (mayCorrect && p.mayUndo && (p.state === 'cancelled' || p.state === 'finished')) {
+      const name = p.state === 'cancelled' ? data.picks.leftReason : data.picks.noTimesName;
+      extra.push(detailsBox('Closed by mistake?', 'wrong-closed', `unclose:${p.appointmentId}`,
+        h('p', { class: 'cl-hint' }, `${p.label} is back ${p.calledAt ? 'with the clinician' : 'waiting'}, with the times kept. Only today, before the clinic is finished. The close and the undo both stay in the record.`),
+        undoBtn(p, p.state === 'cancelled' ? 'left' : 'seen-no-times', `Undo ${name}`)));
     }
     const done = ['finished', 'no-show', 'cancelled'].includes(p.state);
     const li = h('li', { class: `cl-row st-${p.state}${done ? ' is-done' : ''}`, 'data-appointment': p.appointmentId, 'data-state': p.state, 'data-code': p.code },
@@ -864,6 +872,7 @@ function summaryScreen(ctx) {
   // #487: "Fill N empty" leads to the waiting list; a role without that screen (the clinic nurse) is not offered it.
   const mayFill = mayBook && screensFor(ctx.role).includes('referrals');
   const mayStep = can(ctx.role, 'ospeli_slots_step');
+  const mayCorrect = can(ctx.role, 'ospeli_slots_step_correct');
   const load = async () => {
     if (!ui.today) ui.today = (await ctx.run('ospeli_clinics_day_summary', { format: 'short', limit: 1 })).date;
     if (askedDay) { ui.offset = Math.round((Date.parse(`${askedDay}T00:00:00Z`) - Date.parse(`${ui.today}T00:00:00Z`)) / 864e5); askedDay = null; }
@@ -915,13 +924,21 @@ function summaryScreen(ctx) {
   // After the clinic's end: each appointment still booked, waiting or in is closed with the shared
   // commands before the clinic is finished (state held), so nobody is left open on a list.
   // A row closed during this visit stays where it was, greyed with what was recorded, so the next
-  // patient's buttons never slide up under the finger (a close-out step has no undo).
+  // patient's buttons never slide up under the finger. #144: a Left or Seen, no times closed here keeps an
+  // Undo while the shared command allows it (today, this phone, before the clinic is finished).
   function closeOut(c) {
     const kept = ui.closed.get(c.sessionId) || new Map();
     if (!c.ended || !(c.state === 'planned' || c.state === 'reduced') || (!c.open?.length && !kept.size)) return null;
     const openIds = new Set(c.open.map((a) => a.appointmentId));
     const pastDay = !!(c.date && ui.today && c.date < ui.today);
     const rows = [...c.open, ...[...kept.values()].filter((a) => !openIds.has(a.appointmentId))].sort((x, y) => (x.slotTime < y.slotTime ? -1 : x.slotTime > y.slotTime ? 1 : x.appointmentId < y.appointmentId ? -1 : 1));
+    const undoClose = (a) => {
+      const undo = a.closedWords === data.picks.leftReason ? 'left' : a.closedWords === data.picks.noTimesName ? 'seen-no-times' : null;
+      if (!undo || !mayCorrect || !(c.undoCloses || []).includes(a.appointmentId)) return null;
+      return h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step_correct', 'data-undo': undo, 'data-test': `undo-${undo}`,
+        onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_slots_step_correct', { appointmentId: a.appointmentId, undo, expectedState: undo === 'left' ? 'cancelled' : 'finished' }, `${a.label}: close undone`, {
+          onDone: () => kept.delete(a.appointmentId), onError: (err) => { if (err.code === 'conflict') { ctx.toast(`Not undone: ${err.message}`); return true; } return false; } }); } }, `Undo ${a.closedWords}`);
+    };
     const remember = (e, a, words) => { if (!ui.closed.has(c.sessionId)) ui.closed.set(c.sessionId, kept); kept.set(a.appointmentId, { ...a, closedWords: words, px: Math.round(e.currentTarget.closest('li')?.getBoundingClientRect().height || 0) }); };
     const step = (a, s, label, extra = {}) => h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step', 'data-step': s, ...extra.attrs,
       onclick: (e) => { remember(e, a, label); e.currentTarget.disabled = true; act('ospeli_slots_step', { appointmentId: a.appointmentId, step: s, expectedState: a.state, ...(extra.reason ? { reason: extra.reason } : {}) }, `${a.label}: ${label.toLowerCase()}`); } }, label);
@@ -945,7 +962,7 @@ function summaryScreen(ctx) {
         rows.some((a) => a.state === 'called') ? ` For a patient already called in, the call time stays: their wait still counts, and only the overrun figure leaves the finish out.` : '')
         : rows.some((a) => a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Called in but Finished not tapped? "${data.picks.noTimesName}" closes the visit as attended. The call time stays, so their wait to be seen still counts; only the overrun figure leaves the finish out and says how many.`) : null,
       h('ul', { class: 'cl-moves' }, rows.map((a) => (!openIds.has(a.appointmentId) ? keepPx(h('li', { class: 'is-done', 'data-appointment': a.appointmentId, 'data-state': 'closed', 'data-test': 'closed-here' },
-        h('p', {}, h('b', {}, `${a.slotTime ?? 'Walk-in'} ${a.label}`), ` · Closed: ${a.closedWords}`)), a.px) : h('li', { 'data-appointment': a.appointmentId, 'data-state': a.state },
+        h('p', {}, h('b', {}, `${a.slotTime ?? 'Walk-in'} ${a.label}`), ` · Closed: ${a.closedWords}`), undoClose(a)), a.px) : h('li', { 'data-appointment': a.appointmentId, 'data-state': a.state },
         h('p', {}, h('b', {}, `${a.slotTime ?? 'Walk-in'} ${a.label}`), ` · ${a.stateName}`),
         // #456: added on another phone (its weekly file): only that phone closes it, so two different
         // closes never both stand. No close buttons here; nothing is closed for anyone.
