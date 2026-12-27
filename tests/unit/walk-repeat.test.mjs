@@ -256,8 +256,9 @@ test('how a range reads: whole minutes, lowest to highest, never a middle value'
   assert.equal(fmtRange({ min: 20, max: 50, n: 2 }), 'under 1 min (the same on both walks)');
   assert.equal(fmtRange({ min: 1620, max: 1630, n: 3 }), '27 min (the same on all 3 walks)');
   // A floor reads "at least" on the end it belongs to.
-  assert.equal(fmtRange({ min: 1620, max: 1900, n: 2, maxAtLeast: true }), '27 to at least 32 min');
-  assert.equal(fmtRange({ min: 1620, max: 1900, n: 2, minAtLeast: true, maxAtLeast: true }), 'at least 27 to at least 32 min');
+  // An "at least" time rounds down (#182 item 1): 31 min 40 s seen is at least 31 min.
+  assert.equal(fmtRange({ min: 1620, max: 1900, n: 2, maxAtLeast: true }), '27 to at least 31 min');
+  assert.equal(fmtRange({ min: 1620, max: 1900, n: 2, minAtLeast: true, maxAtLeast: true }), 'at least 27 to at least 31 min');
   assert.equal(fmtRange({ min: 1620, max: 1620, n: 2, minAtLeast: true, maxAtLeast: true }), 'at least 27 min (the same on both walks)');
   assert.equal(fmtRange({ min: 1620, max: 1620, n: 1, minAtLeast: true, maxAtLeast: true }), 'at least 27 min (1 walk)');
   assert.equal(fmtRange({ n: 0 }), 'not timed');

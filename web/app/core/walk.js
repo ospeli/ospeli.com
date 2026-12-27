@@ -912,7 +912,10 @@ export function waitBeyondPace(list) {
   return top.wait >= PACE_CHECK_TIMES * (all - top.wait);
 }
 export const PACE_CHECK_WORDS = 'Check the phone\'s time: this wait is far longer than the rest of the walk. A clock set forward during a wait reads as a long wait, and the taps cannot tell the two apart. If the phone\'s time was right, the wait is real.';
-export function suggestWalk(list, { clockMoved: moved = false } = {}) {
+// The repeat walk's button in the guide's advice, in the department's word (#182 item 5: never "Walk it again").
+const walkNextWords = (department) => `walk the next ${WALK_VOCAB[department]?.thing || 'patient'}`;
+const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+export function suggestWalk(list, { clockMoved: moved = false, department = null } = {}) {
   const out = [];
   const inSec = stepsInSeconds(list);
   const top = longestWaits(wholeWaits(inSec));
@@ -921,32 +924,32 @@ export function suggestWalk(list, { clockMoved: moved = false } = {}) {
   if (moved) {
     // Times from a clock that was set back cannot be ranked: name no longest wait.
     out.push({ id: 'walk-clock', kind: 'ask', title: 'The phone\'s clock changed during this walk',
-      text: 'The times on this map may be wrong. Your steps are kept. Walk it again to get times you can use. A clock that jumps forward cannot be detected, so check the phone\'s time before a walk.',
+      text: `The times on this map may be wrong. Your steps are kept. ${capital(walkNextWords(department))} to get times you can use. A clock that jumps forward cannot be detected, so check the phone's time before a walk.`,
       why: 'One tap was stamped earlier than the tap before it.', basis: WALK_BASIS.clock });
   } else if (top.length) {
     const pace = waitBeyondPace(list);
     out.push({ id: `walk-wait-${top[0].id}`, kind: 'ask', stepId: top[0].id, ...(pace ? { checkClock: true } : {}),
       title: top.length === 1 ? `Longest wait on this walk: ${waitWords(top[0])} ${waitPlace(top[0])}${notSeenWords(top[0])}${infoWords(top[0])}`
         : `Longest wait on this walk, tied: ${tiedWords(top.map((x) => ({ time: waitWords(x), place: waitPlace(x), rest: `${notSeenWords(x)}${infoWords(x)}`, plain: !x.waitNotSeenSec })))}`,
-      text: `${pace ? `${PACE_CHECK_WORDS} ` : ''}Ask what it was waiting for: a person, information, a room, equipment or supplies, transport, a decision, or a queue. A wait belongs to the process, not to the role that comes next. Then walk it again on another day or at another time before changing anything.`,
+      text: `${pace ? `${PACE_CHECK_WORDS} ` : ''}Ask what it was waiting for: a person, information, a room, equipment or supplies, transport, a decision, or a queue. A wait belongs to the process, not to the role that comes next. Then ${walkNextWords(department)} on another day or at another time before changing anything.`,
       why: `Calculated from the tap times of this one walk.${left ? ' Waits marked planned or required are left out.' : ''}${stoodAny ? ' Time a step stood still after an interruption is not part of the wait before it.' : ''}${top.some((x) => x.waitNotSeenSec) ? ' Part of this wait was not seen, so it was at least this long.' : ''}${top.some((x) => x.infoInWait) ? ' A step marked as only a call, message or form is read as part of the wait it happened in; its own row and the totals are unchanged.' : ''}`, basis: `${top.some((x) => x.infoInWait) ? `${WALK_BASIS.longestWait} ${WALK_BASIS.infoInWait}` : WALK_BASIS.longestWait}${pace ? ` ${WALK_BASIS.pace}` : ''}` });
   }
   const planned = inSec.filter((x) => x.plannedWait);
   if (planned.length) {
-    out.push({ id: 'walk-planned', kind: 'ask', title: `${planned.length} ${planned.length === 1 ? 'wait is' : 'waits are'} marked planned or required: ${fmtSeconds(planned.reduce((n, x) => n + (x.wait || 0), 0))}`,
+    out.push({ id: 'walk-planned', kind: 'ask', title: `${planned.length} ${planned.length === 1 ? 'wait is' : 'waits are'} marked planned or required: ${stepTime(planned.reduce((n, x) => n + (x.wait || 0), 0))}`,
       text: `These still count as waiting and are left out of the longest wait. ${PLANNED_WAIT_RULE}`,
       why: 'A person marked them on this map. Ospeli does not judge which waits are needed.', basis: WALK_BASIS.planned });
   }
   const notSeen = inSec.reduce((n, x) => n + (x.waitNotSeenSec || 0) + (x.workNotSeenSec || 0), 0);
   if (notSeen) {
-    out.push({ id: 'walk-not-seen', kind: 'ask', title: `${fmtSeconds(notSeen)} of this walk was not seen`,
+    out.push({ id: 'walk-not-seen', kind: 'ask', title: `${stepTime(notSeen)} of this walk was not seen`,
       text: 'The walk was paused while the person walking stepped out. That time is inside start to finish, and is counted as neither waiting nor hands-on.',
       why: 'Calculated from the Pause walk and I am back taps.', basis: WALK_BASIS.notSeen });
   }
   const stops = list.reduce((n, x) => n + (x.interruptions || 0), 0);
   if (stops) {
     const stood = list.reduce((n, x) => n + (x.interruptedWaitSec || 0), 0);
-    out.push({ id: 'walk-interrupted', kind: 'ask', title: `${stops} ${stops === 1 ? 'interruption' : 'interruptions'} on this walk${stood ? `: ${fmtSeconds(stood)} stood still` : ''}`,
+    out.push({ id: 'walk-interrupted', kind: 'ask', title: `${stops} ${stops === 1 ? 'interruption' : 'interruptions'} on this walk${stood ? `: ${stepTime(stood)} stood still` : ''}`,
       text: 'Ask what stopped the work each time: a call, a missing item, another patient, equipment, or a person who was needed elsewhere. Time a step stood still counts as waiting.',
       why: 'Counted from the “Step held up” taps of this one walk.', basis: WALK_BASIS.interrupted });
   }
@@ -1147,20 +1150,24 @@ export const storedWalks = (map) => (map.walk ? (map.walks?.length ? map.walks :
 export const walkRecords = (map) => inStartOrder(storedWalks(map));
 
 // Whole minutes for a time across walks: seconds read as more exact than a tap is.
-export const fmtWholeMin = (sec) => (sec < 60 ? 'under 1 min' : fmtSeconds(Math.round(sec / 60) * 60));
+export const fmtWholeMin = (sec, { floor = false } = {}) => (sec < 60 ? 'under 1 min' : fmtSeconds((floor ? Math.floor(sec / 60) : Math.round(sec / 60)) * 60));
+// A floor ("at least"), rounded down by the one rule (core/durations.js); under a minute it says what
+// was seen, never "at least under 1 min" (#182 item 1).
+const fmtFloor = (sec) => (sec < 60 ? 'under 1 min seen' : `at least ${fmtWholeMin(sec, { floor: true })}`);
 // "41 to 58 min", lowest to highest. Equal values: "27 min (the same on both walks)". One walk: "27 min (1 walk)".
 // A value that rests on a walk part of which was not seen (paused) is a floor and reads "at least":
 // the highest value whenever any walk was partly not seen (its true time may be higher than every
 // other), the lowest value only when the walk that gave it was.
 export function fmtRange(r, { count = true } = {}) {
   if (!r || !r.n) return 'not timed';
-  const a = fmtWholeMin(r.min); const b = fmtWholeMin(r.max);
-  const lo = r.minAtLeast ? 'at least ' : ''; const hi = r.maxAtLeast ? 'at least ' : '';
-  if (r.n === 1) return `${hi}${a}${count ? ' (1 walk)' : ''}`;
-  if (a === b) return `${hi}${a} (the same on ${r.n === 2 ? 'both' : `all ${r.n}`} walks)`;
+  const a = r.minAtLeast ? fmtWholeMin(r.min, { floor: true }) : fmtWholeMin(r.min); const b = r.maxAtLeast ? fmtWholeMin(r.max, { floor: true }) : fmtWholeMin(r.max);
+  const hi = r.maxAtLeast ? fmtFloor(r.max) : b;
+  if (r.n === 1) return `${hi}${count ? ' (1 walk)' : ''}`;
+  if (a === b) return `${hi} (the same on ${r.n === 2 ? 'both' : `all ${r.n}`} walks)`;
   // "54 min to 1 h 08" keeps both units; "41 to 58 min" says the unit once.
   const short = /^\d+ min$/.test(a) && /^\d+ min$/.test(b);
-  return `${lo}${short ? a.replace(' min', '') : a} to ${hi}${b}`;
+  const lo = short ? a.replace(' min', '') : a;
+  return `${r.minAtLeast ? (r.min < 60 ? fmtFloor(r.min) : `at least ${lo}`) : lo} to ${hi}`;
 }
 // vals: [seconds, partlyNotSeen] for each walk.
 function span(vals) {
@@ -1234,24 +1241,29 @@ export const RANGE_BASIS = {
   when: 'Practice, no published source: walks at one hour of one day show that hour, not the service.',
 };
 export const ASK_WAITING_FOR = 'Ask what it was waiting for: a person, information, a room, equipment or supplies, transport, a decision, or a queue. A wait belongs to the process, not to the role that comes next.';
-export function suggestWalks(list, ranges, { sameHour = false } = {}) {
+export function suggestWalks(list, ranges, { sameHour = false, department = null } = {}) {
   const out = [];
   const name = (l) => `“${l.name}”`;
+  // Where the longest wait fell, counted from the walks where that step happened, as the result says
+  // it (modules/result-words.js longestWalks; #182 item 3: never "on all 1 walks").
+  const happened = (l) => Math.max(l.walks.length, (l.stepId && ranges.steps.find((s) => s.stepId === l.stepId)?.happened) || 0);
+  const onWalks = (k, m) => (k < m ? `on ${k} of ${m} walks` : m === 1 ? 'on 1 walk' : m === 2 ? 'on both walks' : `on all ${m} walks`);
+  const where = (l) => (!l.stepId && l.walks.length === 1 ? `on walk ${l.walks[0]} only`
+    : `${onWalks(l.walks.length, happened(l))}${happened(l) < (ranges.usable ?? happened(l)) && l.walks.length === happened(l) ? ' it happened on' : ''}`);
   const top = ranges.longest;
   if (top.length) {
     const of = ranges.longestOf;
     const stays = top[0].walks.length === of && top.length === 1;
     const moved = top.every((l) => l.walks.length === 1) && top.length > 1;
     out.push({ id: 'walks-longest', kind: 'ask', ...(top[0].stepId ? { stepId: top[0].stepId } : {}),
-      title: stays ? `The longest wait was before ${name(top[0])} on ${of === 2 ? 'both' : `all ${of}`} walks`
-        : moved ? 'The longest wait moved on each walk' : `The longest wait was before ${name(top[0])} on ${top[0].walks.length} of ${of} walks`,
+      title: moved ? 'The longest wait moved on each walk' : `The longest wait was before ${name(top[0])} ${where(top[0])}`,
       text: stays ? ASK_WAITING_FOR
         : `${top.map((l) => `Before ${name(l)} on walk ${l.walks.join(' and ')}`).join('. ')}. When the longest wait moves, ask what was different on each visit before changing anything.`,
       why: `Each walk's own longest wait, from its tap times. Waits under ${MIN_LONGEST_WAIT_SEC} seconds and waits marked planned or required are left out.`, basis: WALK_BASIS.longestWait });
   }
   if (ranges.count < ranges.aim || sameHour) {
     out.push({ id: 'walks-more', kind: 'ask', title: ranges.count < ranges.aim ? `${ranges.count} of ${ranges.aim} to ${ranges.aimUpTo || WALKS_AIM_UP_TO} walks so far` : 'Every walk started at about the same hour',
-      text: `Walk it again on another day or at another hour. The same steps can take a different time when the service is busier or quieter.${ranges.times?.missing.length ? ` Still to walk: ${listWords(ranges.times.missing)}.` : ''}`,
+      text: `${capital(walkNextWords(department))} on another day or at another hour. The same steps can take a different time when the service is busier or quieter.${ranges.times?.missing.length ? ` Still to walk: ${listWords(ranges.times.missing)}.` : ''}`,
       why: sameHour ? 'The walks on this map all started within an hour of each other\'s time of day.' : 'Calculated from the number of walks on this map.', basis: RANGE_BASIS.when });
   }
   const gaps = ranges.steps.filter((s) => s.happened < s.of || s.again || s.wait.n < s.happened);

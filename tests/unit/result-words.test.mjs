@@ -80,10 +80,20 @@ test('the unpaused walk: no "at least" on its time, and no "at least under" (rep
   assert.doesNotMatch(rangeWords(fromCoreSpan(walkRanges(LIST, [W1, { ...W2, steps: [W2.steps[0], { ...W2.steps[1], waitSec: 45 }] }]).steps[1].wait)), /at least under/);
 });
 
-test('core/walk.js fmtRange: "at least" on an unpaused walk\'s time and "at least under 1 min" (for the Builder)', { todo: 'core/walk.js span() and fmtRange(): reported to the Builder, crew night 2' }, () => {
+// #182 item 1, words: the core's fmtRange no longer says "at least under 1 min", and its "at least"
+// rounds down (2 min 30 s seen is at least 2 min, not 3).
+test('core/walk.js fmtRange: never "at least under 1 min", and an "at least" time rounds down', () => {
   const rg = walkRanges(LIST, [W1, W2]);
   assert.doesNotMatch(fmtRange(rg.steps[1].wait, { count: false }), /at least 3 min/);
   assert.doesNotMatch(fmtRange(rg.steps[1].wait, { count: false }), /at least under/);
+});
+// #182 item 1, meaning, not words: the core's span() marks the high end "at least" whenever any walk
+// was paused (its rule: the true time of the paused walk may be higher than every other), and other
+// screens read that flag as "partly not seen". Whether "at least" belongs only to the walk that gave
+// the end, as the result page says it, is a decision on meaning, left open.
+test('core/walk.js span(): "at least" only on the end a paused walk gave (a decision on meaning, #182 item 1)', { todo: 'core/walk.js span(): needs a decision on meaning' }, () => {
+  const rg = walkRanges(LIST, [W1, W2]);
+  assert.doesNotMatch(fmtRange(rg.steps[1].wait, { count: false }), /to at least/);
 });
 
 test('one walk: the headline names the wait before a step, never the time a step stood still (#180 point 2), and the part not seen, in whole minutes', () => {
