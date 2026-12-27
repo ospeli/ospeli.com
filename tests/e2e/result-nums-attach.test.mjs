@@ -25,14 +25,16 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z', department: 'imaging', width, height });
     await nightSeven(page);
     // Watch for the Result table going in: the observer runs in the same task, before any frame.
-    await page.evaluate((src) => {
-      const read = new Function(`return (${src})()`);
+    // Set by Playwright: the page's content security policy (no new Function) does not apply to it.
+    await page.evaluate(`window.__shown = ${shown.toString()}`);
+    await page.evaluate(() => {
+      const read = window.__shown;
       const mo = new MutationObserver(() => {
         if (!document.querySelector('[data-test="result-table"]') || !document.querySelector('.result-bars')) return;
         window.__atInsert = read(); mo.disconnect();
       });
       mo.observe(document.body, { childList: true, subtree: true });
-    }, shown.toString());
+    });
     await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     const atInsert = await page.evaluate(() => window.__atInsert);
     assert.ok(atInsert, 'the observer saw the Result go in');

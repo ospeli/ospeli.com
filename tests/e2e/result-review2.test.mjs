@@ -38,14 +38,15 @@ const foot = () => { const r = document.querySelector('#walk-ribbon'); const d =
 // a ResizeObserver of the test's own, made after the page's, so its call comes in the same rendering
 // step as the page's and after it. Read again at the next rendering step until two readings agree
 // (15 s at most, so a page that never draws fails with a reason instead of hanging).
-const settledLook = (page) => page.evaluate((f) => Promise.race([new Promise((no, out) => setTimeout(() => out(new Error('the answer did not settle in 15 s')), 15000)), (async () => {
+const setFoot = (page) => page.evaluate(`window.__foot = ${foot.toString()}`);
+const settledLook = async (page) => { await setFoot(page); return page.evaluate(() => Promise.race([new Promise((no, out) => setTimeout(() => out(new Error('the answer did not settle in 15 s')), 15000)), (async () => {
   await document.fonts.ready;
   const step = () => new Promise((done) => {
     const answer = document.querySelector('[data-test="walk-answer"]');
     const ro = new ResizeObserver(() => {
       ro.disconnect();
       const same = document.querySelector('[data-test="walk-before-same"]');
-      done({ shown: !!same && same.checkVisibility(), text: same?.textContent, bottom: answer.getBoundingClientRect().bottom, foot: new Function(`return (${f})()`)() });
+      done({ shown: !!same && same.checkVisibility(), text: same?.textContent, bottom: answer.getBoundingClientRect().bottom, foot: window.__foot() });
     });
     ro.observe(answer);
   });
@@ -56,7 +57,7 @@ const settledLook = (page) => page.evaluate((f) => Promise.race([new Promise((no
     last = now;
   }
   throw new Error(`the answer did not settle in 100 rendering steps: ${JSON.stringify(last)}`);
-})()]), foot.toString());
+})()])); };
 
 for (const [width, height] of [[360, 640], [360, 740], [390, 844]]) {
   test(`${width}x${height}: each headline line names its own side's longest wait; the extra line only while the answer fits the first screen`, async () => {
@@ -125,17 +126,18 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
       await runCommand(window.ospeli.core, 'ospeli_walks_start', { guidanceSeen: true }, { type: 'human', role: document.documentElement.dataset.role });
     });
     await page.waitForFunction(() => { const r = document.querySelector('#walk-ribbon'); return r && !r.hidden && r.getBoundingClientRect().height > 0; });
+    await setFoot(page);
     for (const sel of ['[data-test="bar-change"]', '[data-test="walk-bars"] .rb-foot', '[data-test="walk-bars"]']) {
-      const r = await page.evaluate(([s, f]) => {
+      const r = await page.evaluate((s) => {
         const el = document.querySelector(s); el.scrollIntoView({ block: 'end' });
         const b = el.getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.bottom - 2);
-        return { bottom: Math.round(b.bottom), foot: Math.round(new Function(`return (${f})()`)()), mine: !!hit && el.contains(hit) };
-      }, [sel, foot.toString()]);
+        return { bottom: Math.round(b.bottom), foot: Math.round(window.__foot()), mine: !!hit && el.contains(hit) };
+      }, sel);
       assert.ok(r.bottom <= r.foot && r.mine, `${sel} scrolled clear (ends at ${r.bottom}, free part ends at ${r.foot}, under ${r.mine ? 'nothing' : 'the dock or ribbon'})`);
     }
-    const end = await page.evaluate((f) => { window.scrollTo(0, document.documentElement.scrollHeight);
+    const end = await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight);
       const last = [...document.querySelectorAll('.result > *')].filter((e) => e.checkVisibility()).pop();
-      return { bottom: Math.round(last.getBoundingClientRect().bottom), foot: Math.round(new Function(`return (${f})()`)()) }; }, foot.toString());
+      return { bottom: Math.round(last.getBoundingClientRect().bottom), foot: Math.round(window.__foot()) }; });
     assert.ok(end.bottom + 8 <= end.foot, `the foot of the Result page ends above the ribbon and dock with room (${end.bottom}, ${end.foot})`);
     assert.deepEqual(errors, []);
     await context.close();
