@@ -542,7 +542,9 @@ t('every event the object writes is a valid event with no key that looks like a 
   const { core, time } = await site();
   const { sessionId } = await clinic(core);
   const r = await round(core, 2);
-  const a = await book(core, { sessionId, slotTime: '09:00', code: 'pc-00001', requestRef: { module: 'diagnostics', id: 'req-00001' } });
+  // #130: a requestRef names a module of this build and a record already in the log.
+  await core.appendEvents([{ type: 'testslots.requested', subject: 'req-00001', actorRole: 'ops-manager', at: END, data: null }], 'system', 'synthetic test record');
+  const a = await book(core, { sessionId, slotTime: '09:00', code: 'pc-00001', requestRef: { module: 'testslots', id: 'req-00001' } });
   await book(core, { sessionId: r, visitOrder: 1, area: 'North 1', code: 'pc-00002', slotType: 'test-home-visit' }, 'ops-manager');
   await run(core, 'ospeli_slots_reminder_record', { appointmentId: a.appointmentId, reply: 'confirmed' }, 'receptionist');
   await run(core, 'ospeli_slots_move', { appointmentId: a.appointmentId, sessionId, slotTime: '09:20' }, 'receptionist');
