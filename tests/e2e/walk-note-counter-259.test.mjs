@@ -25,10 +25,12 @@ const notes = async (page) => ((await stored(page))[0].waitNotes || []).length;
 async function fits(page, height, when) {
   const l = await page.evaluate(() => {
     const b = document.querySelector('[data-test="walk-bar"]');
-    return { h: Math.round(b.getBoundingClientRect().height), small: Math.min(...[...b.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize))),
+    return { h: Math.round(b.getBoundingClientRect().height), top: Math.round(b.getBoundingClientRect().top), cut: b.scrollHeight - b.clientHeight, reasonsOpen: !!b.querySelector('[data-test="walk-reason"][data-of="open"]'), small: Math.min(...[...b.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize))),
       targets: [...b.querySelectorAll('button')].map((e) => Math.round(Math.min(e.getBoundingClientRect().height, e.getBoundingClientRect().width))) };
   });
-  assert.ok(l.h <= 300 || height > 640, `${when}: the bar leaves the list its room (${l.h} px; 300 or less on a 360 by 640 phone)`);
+  // While the reasons the note opens are on the screen (#467 item 1) they wrap, every one in sight: the bar may then be taller, never past the screen.
+  if (l.reasonsOpen && height <= 640) assert.ok(l.top >= 0 && l.cut <= 1, `${when}: with the reasons open the bar is wholly on the screen (top ${l.top} px, ${l.cut} px cut)`);
+  else assert.ok(l.h <= 300 || height > 640, `${when}: the bar leaves the list its room (${l.h} px; 300 or less on a 360 by 640 phone)`);
   assert.ok(l.targets.every((x) => x >= 44), `${when}: every control is 44 px or more (${l.targets})`);
   assert.ok(l.small >= 15, `${when}: text is 15 px or more (${l.small})`);
   await assertPinnedOnScreen(page.locator('[data-test="walk-main"]'), `${when}: the main button, pinned in the walk bar`); assert.ok(await noSideways(page) <= 0, `${when}: no sideways scroll`);

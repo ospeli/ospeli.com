@@ -24,7 +24,7 @@ const bar = async (page) => ({ ...await page.evaluate(() => {
   const small = [...b.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize));
   const next = document.querySelector('[data-test="walk-list-row"].is-next')?.getBoundingClientRect() || null;
   return { buttons: [...b.querySelectorAll('button, a')].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim(), Math.round(r.height), Math.round(r.width), e.scrollWidth <= Math.ceil(r.width) + 1]; }),
-    minText: Math.min(...small), barTop: b.getBoundingClientRect().top, barH: Math.round(b.getBoundingClientRect().height), nextTop: next ? next.top : null, vh: window.innerHeight };
+    minText: Math.min(...small), barTop: b.getBoundingClientRect().top, reasonsOpen: !!b.querySelector('[data-test="walk-reason"][data-of="open"]'), barCut: b.scrollHeight - b.clientHeight, barH: Math.round(b.getBoundingClientRect().height), nextTop: next ? next.top : null, vh: window.innerHeight };
 }), mainPinned: await pinnedOnScreen(page.locator('[data-test="walk-main"]')) });
 
 for (const [width, height] of [[360, 640], [390, 844]]) {
@@ -63,7 +63,9 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     let [w] = await stored(page);
     assert.deepEqual([w.steps.length, w.current, w.waitNotes.length], [2, null, 1], 'no step was made: a time was kept');
     const l2 = await bar(page);
-    assert.ok(l2.buttons.every(([, h, w2]) => h >= 44 && w2 >= 44) && l2.buttons.every((b) => b[3]) && l2.mainPinned === '' && (l2.barH <= 300 || height > 640) && await noSideways(page) <= 0, `with the count shown, everything still fits (${JSON.stringify(l2.buttons)})`);
+    // The reasons the note opens wrap onto the screen (#467 item 1): while they are open the bar may be taller than 300 px, never past the screen.
+    const room = l2.barH <= 300 || height > 640 || (l2.reasonsOpen && l2.barTop >= 0 && l2.barCut <= 1);
+    assert.ok(l2.buttons.every(([, h, w2]) => h >= 44 && w2 >= 44) && l2.buttons.every((b) => b[3]) && l2.mainPinned === '' && room && await noSideways(page) <= 0, `with the count shown, everything still fits (bar ${l2.barH} px, ${l2.barCut} px cut; ${JSON.stringify(l2.buttons)})`);
     await shot(page, `note-after-${width}`);
     // A slip of the thumb: a second note, taken back with Undo.
     await page.tap(note);

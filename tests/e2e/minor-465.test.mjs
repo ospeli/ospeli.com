@@ -5,6 +5,7 @@
 //   4. The walk's start time on the Result is written like the top bar's clock (24-hour), also on a device that writes AM and PM.
 //   5. The visit's last list step has no "did not happen" button.
 //   6. With the reasons "Mark a moment" opens on the screen of a 360 by 740 phone, Finish walk is in sight and works in one tap.
+//      The same at 360 by 640 (#467 item 1, critic 12 Dec): every reason and "Not now" wrap onto the screen, none slid sideways out of sight.
 // Synthetic walks only; the page's clock is pinned and moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -109,8 +110,8 @@ test('390x844, en-US device: waiting has no coral frame; spoken names start with
   await context.close();
 });
 
-test('first-time user at 360x740: with the reasons open after "Mark a moment", Finish walk is in sight and asks in one tap; the main button has not moved', async () => {
-  const { context, page, errors } = await openPage(env, { width: 360, height: 740, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-10T14:00:00Z', example: 'polyclinic', department: 'imaging' });
+for (const height of [740, 640]) test(`first-time user at 360x${height}: with the reasons open after "Mark a moment", every reason and "Not now" are on the screen, Finish walk is in sight and asks in one tap; the main button has not moved`, async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-10T14:00:00Z', example: 'polyclinic', department: 'imaging' });
   await page.evaluate(async () => {
     const { runCommand } = await import('./core/commands.js'); const me = { type: 'human', role: 'radiographer' };
     await runCommand(window.ospeli.core, 'ospeli_walks_start', { title: 'Outpatient CT', guidanceSeen: true, department: 'imaging' }, me);
@@ -126,14 +127,20 @@ test('first-time user at 360x740: with the reasons open after "Mark a moment", F
     const box = (sel) => { const b = document.querySelector(sel)?.getBoundingClientRect(); return b ? { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height) } : null; };
     const chips = [...document.querySelectorAll('[data-test="walk-reason"] button')].map((b) => { const x = b.getBoundingClientRect(); return { t: b.textContent.trim(), h: Math.round(x.height), w: Math.round(x.width), font: parseFloat(getComputedStyle(b).fontSize), cut: b.scrollWidth > b.clientWidth + 1 }; });
     const rows = [...document.querySelectorAll('[data-test="walk-list-row"]')].filter((r) => { const x = r.getBoundingClientRect(); const bar = document.querySelector('[data-test="walk-bar"]').getBoundingClientRect(); return x.bottom > 0 && x.top < bar.top && x.height > 0; }).length;
-    return { main: box('[data-test="walk-main"]'), finish: box('[data-test="walk-finish"]'), chips, rows, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    const bar = document.querySelector('[data-test="walk-bar"]');
+    return { main: box('[data-test="walk-main"]'), finish: box('[data-test="walk-finish"]'), chips, rows, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      barTop: Math.round(bar.getBoundingClientRect().top), barCut: bar.scrollHeight - bar.clientHeight, rowSlides: (() => { const r = document.querySelector('[data-test="walk-reason"]'); return r ? r.scrollWidth - r.clientWidth : 0; })() };
   });
   const before = await place();
   await tap('[data-test="walk-wait-note"]');
   await page.waitForSelector('[data-test="walk-reason"][data-of="open"]');
   const open = await place();
-  await shot(page, 'minor-465-chips-360');
+  await shot(page, `minor-465-chips-360x${height}`);
   assert.equal(open.chips.length, 8, 'seven reasons and "Not now"');
+  assert.equal(await page.locator('[data-test="walk-reason"] [data-test="walk-reason-skip"]').count(), 1, '"Not now" is among them');
+  assert.ok(open.rowSlides <= 1, `the reasons wrap: nothing slides sideways in their row (${open.rowSlides} px)`);
+  // The bar grows with the reasons but stays on the screen, nothing in it cut off.
+  assert.ok(open.barTop >= 0 && open.barCut <= 1, `the bar is wholly on the screen (top ${open.barTop} px, ${open.barCut} px cut)`);
   for (const c of await placesOf(page.locator('[data-test="walk-reason"] button'))) assert.equal(inViewWhy(c), '', `reason "${c.what}" is wholly on the screen`);
   assert.ok(open.chips.every((c) => c.h >= 44 && c.w >= 44 && c.font >= 15 && !c.cut), `every reason is on the screen, 44 px, 15 px, not cut (${JSON.stringify(open.chips)})`);
   await assertShownInView(page.locator('[data-test="walk-finish"]'), `Finish walk is in sight with the reasons open (${JSON.stringify(open.finish)})`);

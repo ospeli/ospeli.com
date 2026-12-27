@@ -1133,13 +1133,13 @@ html[data-site="connect"] .layout { display: block; }
 .walk-bar > .walk-sheet .walk-sheet-foot { position: sticky; bottom: -8px; background: var(--surface); padding-block: 4px; z-index: 1; }
 .walk-reason-word { font-weight: 800; white-space: nowrap; flex: none; font-size: .9375rem; }
 .walk-reason-chip { background: var(--sand, #F6F1E7); border-color: #EE9B00; color: #0B2F4E; }
-/* The reasons "Mark a moment" opens: two columns, every one in sight, and the top row with Finish walk stays (ospeli/ospeli#467 item 1, #259). */
-/* Only where the phone is taller than 720 px: a shorter one keeps the one row that scrolls sideways and gives the top row's room to it (walk-note-counter-259 holds the bar to 300 px at 360 by 640). */
-@media (min-height: 721px) {
-  .walk-bar > .walk-reason[data-of="open"] { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; overflow: visible; }
-  .walk-reason[data-of="open"] .walk-reason-word { grid-column: 1 / -1; }
-  .walk-reason[data-of="open"] .walk-chip, .walk-reason[data-of="open"] .walk-change { min-height: 44px; white-space: normal; line-height: 1.15; padding: 4px 10px; text-align: left; justify-content: flex-start; font-size: .9375rem; margin: 0; }
-}
+/* The reasons "Mark a moment" opens: two columns, every one in sight, and the top row with Finish walk stays (ospeli/ospeli#467 item 1, #259).
+   On every phone height: at 360 by 640 the one row that slid sideways hid "Not now" and every reason but the first. */
+.walk-bar > .walk-reason[data-of="open"] { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; overflow: visible; }
+.walk-reason[data-of="open"] .walk-reason-word { grid-column: 1 / -1; }
+.walk-reason[data-of="open"] .walk-chip, .walk-reason[data-of="open"] .walk-change { min-height: 44px; white-space: normal; line-height: 1.15; padding: 4px 10px; text-align: left; justify-content: flex-start; font-size: .9375rem; margin: 0; }
+/* A phone 720 px tall or less: while they are open, the "Whole walk" line under the clock gives its room to them (#467 item 1). */
+@media (max-height: 720px) { .walk-bar:has(> .walk-reason[data-of="open"]) .walk-now .walk-meta { display: none; } }
 .walk-own { border-style: dashed; }
 .walk-sheet .walk-error { margin: 0; font-weight: 700; }
 .walk-sheet-foot .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding-inline: 6px; font-size: .9375rem; justify-content: center; text-align: center; line-height: 1.15; white-space: normal; }
@@ -1733,6 +1733,7 @@ div.walk-rowbtn.is-own { cursor: default; }
   .walk-nav .btn, .walk-side .btn { white-space: normal; width: 100%; }
   .walk-timer { font-size: 2rem; }
   .walk.has-list .walk-now, .walk-bar .walk-now.is-ready { grid-template-columns: minmax(0, 1fr); }
+  .walk-bar > .walk-reason[data-of="open"] { grid-template-columns: minmax(0, 1fr); } /* #467 item 1: one reason a line */
   .topbar { position: static; }
   .pair-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .pair-min { text-align: left; }
