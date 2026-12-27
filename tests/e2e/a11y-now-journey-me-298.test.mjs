@@ -61,6 +61,7 @@ function inspect() {
     return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.01;
   };
   const out = [];
+  let targets = 0;
   const over = document.documentElement.scrollWidth - document.documentElement.clientWidth;
   if (over > 0) out.push(`the page scrolls sideways by ${over}px`);
   for (const n of document.querySelectorAll('body *')) {
@@ -74,6 +75,7 @@ function inspect() {
     if (!shown(n) || n.disabled || n.closest('[inert]')) continue;
     // A link inside a sentence is as tall as its line (the exception WCAG 2.5.8 makes).
     if (n.tagName === 'A' && getComputedStyle(n).display === 'inline' && [...n.parentElement.childNodes].some((c) => c !== n && c.nodeType === 3 && c.textContent.trim().length > 1)) continue;
+    targets += 1;
     let r = n.getBoundingClientRect();
     if (n.tagName === 'INPUT' && /^(checkbox|radio)$/.test(n.type)) {
       const label = n.closest('label') || (n.id && document.querySelector(`label[for="${CSS.escape(n.id)}"]`));
@@ -81,6 +83,8 @@ function inspect() {
     }
     if (r.width < 43.5 || r.height < 43.5) out.push(`target ${sig(n)} is ${Math.round(r.width)}x${Math.round(r.height)}px`);
   }
+  // Nothing to press means nothing was checked: the page did not draw.
+  if (targets < 5) out.push(`only ${targets} things to press on the page`);
   return out;
 }
 
@@ -103,9 +107,13 @@ for (const [width, height] of SIZES) {
       const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, locale: 'en-GB', timezoneId: 'UTC', example: s.example, department: s.department });
       await setRole(page, s.role);
       const problems = [];
+      const site = (await page.textContent('.hospital-name')).trim();
+      if (s.example === 'polyclinic' && site !== 'Example Polyclinic') problems.push(`the top bar names "${site}", not Example Polyclinic`);
       for (const route of PAGES) {
         await go(page, route);
         problems.push(...await check(page, route));
+        // Me's Data and audit page holds the weekly files (#426).
+        if (route === '#/data' && !(await page.locator('[data-test="week-pool"]').count())) problems.push('#/data: no weekly files card');
         if (await page.locator('#main details:not([open])').count()) {
           await openFolds(page);
           await settle(page);
@@ -133,3 +141,17 @@ for (const [width, height] of SIZES) {
     assert.deepEqual(errors, []);
   });
 }
+
+// The checks themselves: a too-small button, too-small words, a box without a name and a too-wide
+// strip put on Me are each found, so a green run above means the pages were looked at.
+test('#298 the checks find a planted fault of each kind', async () => {
+  const { context, page } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '#/me' });
+  await page.waitForSelector('#main #role-select');
+  await page.evaluate(() => document.querySelector('#main').insertAdjacentHTML('beforeend', '<div data-test="bad"><button class="tiny" style="width:30px;height:30px;padding:0">x</button><p class="fine" style="font-size:12px">small words</p><div style="width:900px;height:4px"></div><input class="nolabel" type="text"></div>'));
+  const got = (await check(page, '#/me')).join('\n');
+  await context.close();
+  assert.match(got, /target button\.tiny "x" is 30x30px/);
+  assert.match(got, /text p\.fine "small words" is 12px/);
+  assert.match(got, /scrolls sideways/);
+  assert.match(got, /axe label .*nolabel/);
+});
