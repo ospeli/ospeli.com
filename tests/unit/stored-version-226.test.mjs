@@ -105,6 +105,13 @@ test('stored data below the current version runs through the upgrade steps and i
   assert.ok((await b.getAll('entities')).every((e) => e.addedInV2 === true && e.addedInV3 === 1));
 });
 
+test('a new device is made at the current version: its empty data needs no upgrade step (#226)', async () => {
+  const a = new MemoryAdapter();
+  const throws = { 1: () => { throw new Error('a step that cannot run'); } };
+  assert.deepEqual(await upgradeStored(a, { target: 2, steps: throws }), { from: 2, to: 2 });
+  assert.equal(await mark(a), 2);
+});
+
 test('data saved by a newer version of Ospeli is left as it is, and the app says to update (#226)', async () => {
   const a = await storedV1(EXPORT_VERSION + 1);
   const before = await dump(a);
@@ -135,6 +142,8 @@ test('a mark this app cannot read, or a step that is not additive, stops the sta
   const dropsOne = { 1: (d) => ({ ...d, version: 2, entities: d.entities.slice(1) }) };
   await assert.rejects(upgradeStored(proxy, { target: 2, steps: dropsOne }), /could not be read by this version of Ospeli\. Nothing was changed/);
   await assert.rejects(upgradeStored(proxy, { target: 2, steps: {} }), /could not be read/, 'no step to the current version');
+  const throws = { 1: () => { throw new Error('a step that cannot run'); } };
+  await assert.rejects(upgradeStored(proxy, { target: 2, steps: throws }), (err) => err.name === STORED_UNREADABLE && err.cause?.message === 'a step that cannot run', 'a step that fails part way');
   assert.deepEqual(writes, []);
   assert.deepEqual(await dump(a), before);
 });
