@@ -917,7 +917,8 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     if (!openWait) { ui.openAsk = false; ui.openChange = false; }
     // Chips show for a first reason, or while a person changes the one given (it is kept until another is picked).
     const openChips = openWait && ui.openAsk && (!w.waitReason || ui.openChange) && !w.askReason && !ui.confirm && !showSheet;
-    // Below this height the seven reasons and "Not now" need the saved line's room (360 by 740 and smaller).
+    // Below this height the reasons need the saved line's room (360 by 740 and smaller): those "Mark a moment" opens,
+    // and those asked after a long wait or "Step held up" (#467 item 1).
     const OPEN_CHIPS_TALL = 800;
     const fromList = !!ui.flash && !!ui.flash.name && (ui.flash.nameFrom === 'list' || ui.flash.roleFrom === 'list');
     box.replaceChildren(h('section', { class: `walk ${step ? 'is-step' : 'is-waiting'}${w.ready ? ' is-ready' : ''}${rp ? ' is-repeat' : ''}${listed ? ' has-list' : ''}${listed && ui.flash ? ' has-flash' : ''}${showSheet || ui.confirm ? ' has-sheet' : ''}`, 'data-test': 'walk', 'data-state': w.state, 'aria-labelledby': 'wk-h' },
@@ -974,11 +975,11 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
       h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
         // The extra step's sheet fills a short screen (#246 point 4): the top row gives it its room until the sheet
         // closes ("Name it later" or "Save step", one tap). A step is running, so Finish was off anyway.
-        // The reasons "Mark a moment" opens sit in two columns, so the top row (and Finish walk) stays, on a short phone too (#467 item 1).
+        // Every reason row sits in two columns, so the top row (and Finish walk) stays, on a short phone too (#467 item 1).
         extraOpen && window.innerHeight <= 720 ? null : navRow(otherBtn, finishUp),
         ui.askAgain ? againBox() : ui.confirm ? confirmBox() : extraOpen ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
-          // On a short phone the reasons "Mark a moment" opens take the saved line's place until answered or skipped (#463).
-          : ui.flash && !(openChips && window.innerHeight <= OPEN_CHIPS_TALL) ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
+          // On a short phone the reasons take the saved line's place until answered or left (#463, #467 item 1).
+          : ui.flash && !((openChips || w.askReason) && window.innerHeight <= OPEN_CHIPS_TALL) ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
             // A list step: one short line (Adoption lead, 27 Nov), which says at the moment of saving what
             // was the list's and not the person's (#170). Any other step keeps the full line.
             fromList ? h('span', {}, h('b', {}, ui.flash.name), ' saved', h('span', { class: 'walk-from', 'data-test': 'walk-from' }, ui.flash.nameFrom === 'list' ? ' · from the list' : ' · role from the list'),

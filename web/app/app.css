@@ -1114,8 +1114,8 @@ html[data-site="connect"] .layout { display: block; }
 .walk-bar:has(> .walk-extra) .walk-timer { font-size: 1.75rem; line-height: 1.1; }
 .walk-bar:has(> .walk-extra) .walk-state { font-size: 1.25rem; }
 .walk-bar:has(> .walk-extra) .walk-meta { display: none; }
-/* The extra step's sheet is short enough to need no sliding: closer rows, no pinned foot, and the bar may reach the app's header line. */
-.walk-bar:has(> .walk-extra) { max-height: calc(100dvh - 96px); }
+/* The extra step's sheet is short enough to need no sliding: closer rows, no pinned foot, and the bar may reach the app's header line. A reason row too (#467 item 1). */
+.walk-bar:has(> .walk-extra), .walk-bar:has(> .walk-reason) { max-height: calc(100dvh - 96px); }
 .walk-bar > .walk-extra { gap: 4px; padding-block: 6px; }
 .walk-bar > .walk-extra .walk-sheet-foot { position: static; padding-block: 0; }
 .walk-extra .field { gap: 2px; }
@@ -1123,23 +1123,19 @@ html[data-site="connect"] .layout { display: block; }
 .walk-chips.is-row .walk-chip { flex: none; min-height: 44px; white-space: nowrap; }
 .walk-row-word { flex: none; min-width: 36px; font-size: .9375rem; font-weight: 800; color: var(--ink); }
 .walk-sheet-foot { display: flex; gap: 6px; }
-/* "Waiting for what?" (#180): one row above the buttons. Its chips are sand with a mango edge, so they are not taken for step words. */
-.walk-bar > .walk-reason { flex: none; align-items: center; gap: 6px; }
-.walk-reason .walk-reason-word { flex: 1 0 100%; }
-.walk-reason .walk-chip { min-height: 44px; }
-/* A short phone has no room for three lines of reasons above the main button: one row that slides. */
-@media (max-height: 720px) { .walk-bar > .walk-reason { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } .walk-reason .walk-reason-word { flex: none; } .walk-reason .walk-chip { flex: none; white-space: nowrap; } }
+/* "Waiting for what?" (#180): above the buttons. Its chips are sand with a mango edge, so they are not taken for step words. */
 /* The sheet's own buttons stay in sight while the sheet slides (Adoption lead, 26 Nov). */
 .walk-bar > .walk-sheet .walk-sheet-foot { position: sticky; bottom: -8px; background: var(--surface); padding-block: 4px; z-index: 1; }
 .walk-reason-word { font-weight: 800; white-space: nowrap; flex: none; font-size: .9375rem; }
 .walk-reason-chip { background: var(--sand, #F6F1E7); border-color: #EE9B00; color: #0B2F4E; }
-/* The reasons "Mark a moment" opens: two columns, every one in sight, and the top row with Finish walk stays (ospeli/ospeli#467 item 1, #259).
-   On every phone height: at 360 by 640 the one row that slid sideways hid "Not now" and every reason but the first. */
-.walk-bar > .walk-reason[data-of="open"] { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; overflow: visible; }
-.walk-reason[data-of="open"] .walk-reason-word { grid-column: 1 / -1; }
-.walk-reason[data-of="open"] .walk-chip, .walk-reason[data-of="open"] .walk-change { min-height: 44px; white-space: normal; line-height: 1.15; padding: 4px 10px; text-align: left; justify-content: flex-start; font-size: .9375rem; margin: 0; }
-/* A phone 720 px tall or less: while they are open, the "Whole walk" line under the clock gives its room to them (#467 item 1). */
-@media (max-height: 720px) { .walk-bar:has(> .walk-reason[data-of="open"]) .walk-now .walk-meta { display: none; } }
+/* Every reason row (after a long wait, after "Step held up", and the one "Mark a moment" opens): two columns, every one in sight,
+   and the top row with Finish walk stays (ospeli/ospeli#467 item 1, #259). On every phone height: at 360 by 640 the one row
+   that slid sideways hid "Not now" and every reason but the first. */
+.walk-bar > .walk-reason { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; overflow: visible; }
+.walk-reason .walk-reason-word { grid-column: 1 / -1; }
+.walk-reason .walk-chip, .walk-reason .walk-change { min-height: 44px; white-space: normal; line-height: 1.15; padding: 4px 10px; text-align: left; justify-content: flex-start; font-size: .9375rem; margin: 0; }
+/* While one is open the clock is one line, as beside the naming sheet, the "Whole walk" line gives its room, and the bar may
+   reach the app's header line, as with the extra step's sheet: the bar and every reason stay on the screen (#467 item 1). */
 .walk-own { border-style: dashed; }
 .walk-sheet .walk-error { margin: 0; font-weight: 700; }
 .walk-sheet-foot .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding-inline: 6px; font-size: .9375rem; justify-content: center; text-align: center; line-height: 1.15; white-space: normal; }
@@ -1193,7 +1189,7 @@ html[data-site="connect"] .layout { display: block; }
 .walk.has-list .walk-timer { font-size: 2.25rem; line-height: 1.1; }
 .walk.has-list .walk-meta { grid-column: 1 / -1; font-size: .9375rem; }
 .walk.has-list .walk-end { margin-top: 6px; }
-@media (max-height: 720px) { .walk.has-list .walk-sub { display: none; } .walk.has-list { gap: 8px; padding-top: 8px; } .walk.has-list .btn.walk-main { min-height: 72px; } .walk.has-list .walk-bar { gap: 5px; padding-top: 6px; } .walk.has-list .btn.walk-other { min-height: 44px; } }
+@media (max-height: 720px) { .walk.has-list .walk-sub { display: none; } .walk.has-list { gap: 8px; padding-top: 8px; } .walk.has-list .btn.walk-main { min-height: 72px; } .walk.has-list .walk-bar, .walk-bar:has(> .walk-reason) { gap: 5px; padding-top: 6px; } .walk.has-list .btn.walk-other { min-height: 44px; } }
 .walk-pick .walk-chips { max-height: 40vh; overflow-y: auto; }
 .walk-saved.walk-flash { background: var(--surface); }
 .walk-title { display: grid; gap: 4px; min-width: 0; }
@@ -1204,11 +1200,11 @@ html[data-site="connect"] .layout { display: block; }
 .walk-rename { display: grid; gap: 6px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .walk-rename .btn { min-height: 48px; }
 .walk-error .btn { margin-top: 6px; min-height: 44px; }
-/* With the naming sheet (or the pick list) open, the state and the clock are one line above the buttons. */
-.walk.has-sheet .walk-now { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 10px; padding: 0; }
-.walk.has-sheet .walk-timer { font-size: 1.75rem; line-height: 1.1; }
-.walk.has-sheet .walk-state { font-size: 1.25rem; }
-.walk.has-sheet .walk-meta { display: none; }
+/* With the naming sheet (or the pick list) open, the state and the clock are one line above the buttons. A reason row too (#467 item 1). */
+.walk.has-sheet .walk-now, .walk-bar:has(> .walk-reason) .walk-now { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 10px; padding: 0; }
+.walk.has-sheet .walk-timer, .walk-bar:has(> .walk-reason) .walk-timer { font-size: 1.75rem; line-height: 1.1; }
+.walk.has-sheet .walk-state, .walk-bar:has(> .walk-reason) .walk-state { font-size: 1.25rem; }
+.walk.has-sheet .walk-meta, .walk-bar:has(> .walk-reason) .walk-meta { display: none; }
 .walk-bar .walk-now { padding: 0; }
 /* 29 Nov 2026 (#199, #200): before the first tap of a walk that begins with an arrival the clock stands at 0:00; own steps in the list. */
 .walk-bar .walk-now.is-ready, .walk.has-list .walk-now.is-ready { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: baseline; column-gap: 10px; row-gap: 2px; }
@@ -1733,7 +1729,7 @@ div.walk-rowbtn.is-own { cursor: default; }
   .walk-nav .btn, .walk-side .btn { white-space: normal; width: 100%; }
   .walk-timer { font-size: 2rem; }
   .walk.has-list .walk-now, .walk-bar .walk-now.is-ready { grid-template-columns: minmax(0, 1fr); }
-  .walk-bar > .walk-reason[data-of="open"] { grid-template-columns: minmax(0, 1fr); } /* #467 item 1: one reason a line */
+  .walk-bar > .walk-reason { grid-template-columns: minmax(0, 1fr); } /* #467 item 1: one reason a line */
   .topbar { position: static; }
   .pair-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .pair-min { text-align: left; }

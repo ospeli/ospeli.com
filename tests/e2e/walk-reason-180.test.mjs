@@ -94,8 +94,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(await page.locator('[data-test="walk-reason"]').count(), 0, 'never beside the extra step\'s sheet');
     await page.locator('[data-test="walk-extra-later"]').tap();
     await page.waitForSelector('[data-test="walk-reason"]');
-    // On a phone of ordinary height every answer is in sight, none slid off the side (a short phone has one row that slides).
-    if (height > 720) assert.ok(await page.evaluate(() => [...document.querySelectorAll('[data-reason]')].every((e) => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= window.innerWidth && b.top >= 0; })), 'all seven reasons are on the screen');
+    // Every answer is in sight, none slid off the side, on a short phone too (#467 item 1: the one row that slid is two columns).
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('[data-reason]')].every((e) => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= window.innerWidth && b.top >= 0; })), 'all seven reasons are on the screen');
     // It is interrupted with no name yet: the naming sheet comes first; the question waits for it.
     await page.clock.fastForward(30 * 1000);
     await page.locator('[data-test="walk-stopped"]').tap(); await state(page, 'waiting');
