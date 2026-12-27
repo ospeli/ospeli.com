@@ -46,15 +46,16 @@ const KINDS = {
     await page.waitForSelector('[data-test="walk"]');
     await page.clock.fastForward(20 * 1000); await page.tap(main); // Patient arrived (a moment)
     await page.waitForFunction(() => document.querySelector('[data-test="walk-list-row"][data-n="1"]')?.dataset.state === 'timed');
-  }, stopName: null },
+  }, stopName: null, wait: true },
   // A first walk with no list (wards): each step is named from the chips when it ends, and the saved line shows.
   none: { department: 'wards', path: '#/process/walk', go: async (page) => {
     await page.waitForSelector('[data-test="walk-before-ok"]'); await page.tap('[data-test="walk-before-ok"]');
     await page.waitForSelector('[data-test="walk"]');
     await page.clock.fastForward(30 * 1000); await page.tap(main); await state(page, 'step');
     await page.clock.fastForward(60 * 1000); await page.tap(main); await nameIt(page, 'Checked in at reception', 'Reception');
-  }, stopName: ['Seen by a nurse', 'Nurse'] },
-  // A repeat walk: the saved list's steps, nothing to name.
+  }, stopName: ['Seen by a nurse', 'Nurse'], wait: true },
+  // A repeat walk: the saved list's steps, nothing to name. The step's saved line stays while the next step runs, and
+  // the wait is not asked beside it, so only "Step held up" is asked about here.
   repeat: { department: 'wards', path: '#/process', go: async (page) => {
     await firstWalk(page);
     await page.clock.setSystemTime(new Date('2026-12-07T14:30:00Z'));
@@ -62,7 +63,7 @@ const KINDS = {
     await page.tap('[data-test="walk-before-ok"]'); await state(page, 'waiting');
     await page.clock.fastForward(30 * 1000); await page.tap(main); await state(page, 'step');
     await page.clock.fastForward(60 * 1000); await page.tap(main); await state(page, 'waiting');
-  }, stopName: null },
+  }, stopName: null, wait: false },
 };
 
 const look = (page) => page.evaluate(() => {
@@ -99,7 +100,7 @@ async function checkRow(page, of, word, was, when) {
 }
 
 for (const [kind, k] of Object.entries(KINDS)) for (const [width, height] of [[360, 640], [360, 740], [390, 844]]) {
-  test(`${width}x${height}, ${kind === 'list' ? 'first walk with a list' : kind === 'none' ? 'first walk with no list' : 'repeat walk'}: the reasons after a long wait and after "Step held up" are all on the screen, the bar too, and the main button stays`, async () => {
+  test(`${width}x${height}, ${kind === 'list' ? 'first walk with a list' : kind === 'none' ? 'first walk with no list' : 'repeat walk'}: the reasons after ${k.wait ? 'a long wait and after ' : ''}"Step held up" are all on the screen, the bar too, and the main button stays`, async () => {
     const { context, page, errors } = await openPage(env, { width, height, path: k.path, touch: true, department: k.department, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-05T09:00:00Z' });
     await k.go(page);
     // A wait of two and a half minutes, then the next step starts: what did it seem to be waiting for?
@@ -107,8 +108,10 @@ for (const [kind, k] of Object.entries(KINDS)) for (const [width, height] of [[3
     const was = await look(page);
     assert.equal(was.of, null, 'no reasons asked yet');
     await page.tap(main); await state(page, 'step');
-    await checkRow(page, 'wait', 'Seemed to wait for:', was, `${kind}, after a long wait`);
-    await shot(page, `reason-rows-${kind}-wait-${width}x${height}`);
+    if (k.wait) {
+      await checkRow(page, 'wait', 'Seemed to wait for:', was, `${kind}, after a long wait`);
+      await shot(page, `reason-rows-${kind}-wait-${width}x${height}`);
+    }
     // The step is held up: what stopped it? (A step with no name yet is named first, from the chips.)
     await page.clock.fastForward(60 * 1000);
     await page.tap('[data-test="walk-stopped"]'); await state(page, 'waiting');
