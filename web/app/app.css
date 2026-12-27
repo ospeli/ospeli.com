@@ -1740,3 +1740,7 @@ div.walk-rowbtn.is-own { cursor: default; }
   .dock { position: static; height: auto; margin: 16px 12px; grid-template-columns: 1fr 1fr; padding: 6px; }
   .dock .dock-walk { width: auto; height: auto; min-height: 56px; margin-top: 0; }
 }
+
+/* Inside another site's frame (boot.js): nothing of the app is shown, only one line (security read, 26 Dec). */
+html[data-framed] body > * { display: none !important; }
+html[data-framed] body::before { content: 'Ospeli opens in its own tab only. Open ospeli.com/app/ directly.'; display: block; padding: 16px; font: 16px/1.5 system-ui, sans-serif; color: #0B2F4E; }

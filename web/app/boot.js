@@ -9,6 +9,9 @@
   // (app.js fontsNow says when). A phone with it saved (a service worker in charge) has it at once,
   // so it is asked for now, as before, and drawn in it from the start.
   var root = document.documentElement;
+  // Shown inside another site's frame, the app hides itself (app.css html[data-framed]), so no one can lay
+  // it under their own page and catch taps; one line says to open it in its own tab (security read, 26 Dec).
+  if (window.top !== window.self) root.setAttribute('data-framed', '');
   if (navigator.serviceWorker && navigator.serviceWorker.controller) {
     ['400', '800'].forEach(function (w) {
       var l = document.createElement('link');
