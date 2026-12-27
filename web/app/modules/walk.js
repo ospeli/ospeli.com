@@ -799,6 +799,8 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
       const out = await tap('ospeli_walks_step_start', resume && !fresh ? { resume: true } : which);
       if (!out) { draw(); return; }
       ui.follow = true; if (list || which.listStep) ui.flash = null;
+      // A repeat walk's saved line gives way too, so the long wait just ended is asked about (#467 follow-on, #180 point 1).
+      if (ui.sheet === 'saved') ui.sheet = false;
       // A moment is whole after its one tap: nothing runs, and one line says what was saved.
       const lastNow = out.walk.steps[out.walk.steps.length - 1];
       if (out.walk.state === 'waiting' && lastNow?.moment && !(resume && !fresh)) {

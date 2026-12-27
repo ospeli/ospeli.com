@@ -54,8 +54,8 @@ const KINDS = {
     await page.clock.fastForward(30 * 1000); await page.tap(main); await state(page, 'step');
     await page.clock.fastForward(60 * 1000); await page.tap(main); await nameIt(page, 'Checked in at reception', 'Reception');
   }, stopName: ['Seen by a nurse', 'Nurse'], wait: true },
-  // A repeat walk: the saved list's steps, nothing to name. The step's saved line stays while the next step runs, and
-  // the wait is not asked beside it, so only "Step held up" is asked about here.
+  // A repeat walk: the saved list's steps, nothing to name. The step's saved line gives way when the next step starts,
+  // so the wait is asked about as on a first walk (#467 follow-on).
   repeat: { department: 'wards', path: '#/process', go: async (page) => {
     await firstWalk(page);
     await page.clock.setSystemTime(new Date('2026-12-07T14:30:00Z'));
@@ -63,7 +63,7 @@ const KINDS = {
     await page.tap('[data-test="walk-before-ok"]'); await state(page, 'waiting');
     await page.clock.fastForward(30 * 1000); await page.tap(main); await state(page, 'step');
     await page.clock.fastForward(60 * 1000); await page.tap(main); await state(page, 'waiting');
-  }, stopName: null, wait: false },
+  }, stopName: null, wait: true },
 };
 
 const look = (page) => page.evaluate(() => {
