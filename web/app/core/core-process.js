@@ -231,7 +231,7 @@ const sameHourOf = (records) => {
 // A map made from one walk gets the walk's own guide: it asks, and offers no change to try.
 const visibleSuggestions = (map, list, version = 'today') => (map.walk
   // Two or more walks: the guide reads the range on the walks' own version; a what-if keeps the one-walk questions.
-  ? (walkRecords(map).length > 1 && version === 'today' ? suggestWalks(list, rangesOf(map), { sameHour: sameHourOf(walkRecords(map)) }) : suggestWalk(list, { clockMoved: !!map.walk.clockMoved }))
+  ? (walkRecords(map).length > 1 && version === 'today' ? suggestWalks(list, rangesOf(map), { sameHour: sameHourOf(walkRecords(map)), department: map.walk.department || null }) : suggestWalk(list, { clockMoved: !!map.walk.clockMoved, department: map.walk.department || null }))
   : suggest(list))
   .filter((sg) => !map.hidden.includes(sg.id))
   .map(({ change, ...sg }) => ({ ...sg, tryable: !!change, tried: map.tried.includes(sg.id) }));
