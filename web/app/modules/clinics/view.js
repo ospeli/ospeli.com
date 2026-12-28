@@ -952,7 +952,8 @@ function summaryScreen(ctx) {
       rows.length && mayStep ? h('p', { class: 'cl-hint', 'data-test': 'identity' }, IDENTITY_WORDS) : null,
       // #144 (panel 28 Dec item 4): seen but never marked Arrived is closed here straight from booked, on the
       // day or a later one, with no arrival time; so no link to the queue (#155) and no false missed appointment.
-      rows.some((a) => !a.elsewhere && a.state === 'booked') ? h('p', { class: 'cl-hint', 'data-test': 'seen-not-arrived' },
+      // #144: offered (and so explained) only from the booked time, when the shared command takes it (mayNoTimes).
+      rows.some((a) => !a.elsewhere && a.state === 'booked' && a.mayNoTimes) ? h('p', { class: 'cl-hint', 'data-test': 'seen-not-arrived' },
         `Seen${pastDay ? ` on ${shortDate(c.date)}` : ''} but never marked Arrived? Do not record a missed appointment: "${data.picks.noTimesName}" closes the visit as attended, with no arrival, call or finish time.`) : null,
       rows.some((a) => !a.elsewhere && a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'late-finish' }, 'A Finished tapped now is recorded at this time, after the clinic\'s end, so the overrun figure will include it.') : null,
       // #456 r11: these hints are for rows closed here; a row added on another phone has no buttons to explain.
@@ -969,11 +970,11 @@ function summaryScreen(ctx) {
         a.elsewhere ? h('p', { class: 'cl-hint', 'data-test': 'ask-desk' }, ASK_DESK_ROW)
         : mayStep ? h('div', { class: 'cl-reasons' },
           a.state === 'called' ? step(a, 'finished', 'Finished (recorded now, late)') : null,
-          a.state === 'arrived' || a.state === 'called' ? step(a, 'seen-no-times', data.picks.noTimesName, { attrs: { 'data-test': 'seen-no-times' } }) : null,
+          (a.state === 'arrived' || a.state === 'called') && a.mayNoTimes ? step(a, 'seen-no-times', data.picks.noTimesName, { attrs: { 'data-test': 'seen-no-times' } }) : null,
           a.state === 'arrived' ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_cancel',
             onclick: (e) => { remember(e, a, 'Left before being seen'); e.currentTarget.disabled = true; act('ospeli_slots_cancel', { appointmentId: a.appointmentId, by: 'patient', reason: data.picks.leftReason, expectedState: 'arrived' }, `${a.label}: left before being seen`); } }, 'Left before being seen') : null,
           a.state === 'booked' && a.mayMarkMissed ? data.picks.missedReasons.map((r) => step(a, 'no-show', `Missed appointment: ${r.toLowerCase()}`, { reason: r, attrs: { 'data-reason': r } })) : null,
-          a.state === 'booked' ? step(a, 'seen-no-times', data.picks.noTimesName, { attrs: { 'data-test': 'seen-no-times' } }) : null) // #144: last, never the first tap
+          a.state === 'booked' && a.mayNoTimes ? step(a, 'seen-no-times', data.picks.noTimesName, { attrs: { 'data-test': 'seen-no-times' } }) : null) // #144: last, never the first tap; from the booked time
           : h('p', { class: 'cl-hint' }, `Closed by ${roleNames('ospeli_slots_step')}.`))))));
   }
   function clinicCard(c) {

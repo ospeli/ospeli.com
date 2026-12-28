@@ -470,7 +470,9 @@ async function daySummary(core, input) {
     if (!st.lateStarts) for (const k of ['firstCalledMinutes', 'firstCalledFromArrivalMinutes', 'nobodyHereAtStart', 'firstCalledAtMost']) delete base[k];
     if (short) return base;
     const open = day.open.map((a) => ({ appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, state: a.state, stateName: APPOINTMENT_STATES[a.state].name, elsewhere: st.elsewhere.has(a.id),
-      mayMarkMissed: a.state === 'booked' && nowMs >= noShowFromMs(st.d, a) })).sort((x, y) => (x.slotTime < y.slotTime ? -1 : x.slotTime > y.slotTime ? 1 : 0));
+      mayMarkMissed: a.state === 'booked' && nowMs >= noShowFromMs(st.d, a),
+      // #144: "Seen, no times" is taken from the visit's booked time on (ospeli_slots_step), so offered only then.
+      mayNoTimes: nowMs >= dueMs(st.d, a) })).sort((x, y) => (x.slotTime < y.slotTime ? -1 : x.slotTime > y.slotTime ? 1 : 0));
     // The Move-or-Cancel list: each open booking, in booked-time order, with its own free slot of the
     // same service, never sooner than the notice and on or after the booking's own date.
     const moves = moveTargets(all, { service: s.service, exceptSessionId: s.id, bookings: open.filter((a) => a.state === 'booked'), nowMs, fromDate: s.date })

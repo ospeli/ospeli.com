@@ -87,3 +87,52 @@ test('#144 at 390x844: the next morning, yesterday\'s close-out closes a booked 
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
+
+// #144: the close-out offers "Seen, no times" only when the shared command takes it, from the visit's booked
+// time on. A booking whose slot lies after the clinic's planned end (a hand-built record: the booking commands
+// never place one there) shows the case: before its time the row has no such button, and from it the tap works.
+const addMin = (hhmm, m) => { const t = Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)) + m; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+test('#144 at 390x844: Clinic day\'s close-out shows "Seen, no times" on a booked row only from its booked time, and then it works', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: at(MON, '07:00'), example: 'polyclinic', department: null, locale: 'en-GB', timezoneId: 'UTC' });
+  try {
+    await page.evaluate(async () => {
+      const core = window.ospeli.core;
+      const { runCommand } = await import('/app/core/commands.js');
+      const own = await import('/app/core/own-setup.js');
+      await core.reset('outpatient-manager');
+      await own.writeOwnSetup(core, own.ownDefaults(), { offsetMinutes: 0, run: (n, i) => runCommand(core, n, i, { type: 'human', role: 'outpatient-manager' }) });
+      await core.setMeta('role', 'clinic-receptionist');
+      await core.setMeta('department', 'outpatients');
+    });
+    await reloadAt(page, at(MON, '07:30'));
+    const as = (role) => (name, input) => page.evaluate(async ([r, n, i]) => {
+      const { runCommand } = await import('/app/core/commands.js');
+      return runCommand(window.ospeli.core, n, i, { type: 'human', role: r });
+    }, [role, name, input]);
+    const clinic = (await as('clinic-receptionist')('ospeli_clinics_queue', {})).clinics.find((c) => c.service === 'general-medicine' && c.placeId === PLACE);
+    const open = async () => (await as('booking-clerk')('ospeli_codes_open', { kind: 'outpatient-referral', service: 'general-medicine', source: 'referral' })).code;
+    const on = (await as('booking-clerk')('ospeli_slots_book', { sessionId: clinic.sessionId, slotTime: clinic.start, code: await open(), slotType: 'new', bookedFrom: 'referral' })).appointmentId;
+    const late = addMin(clinic.end, 60);
+    const lateId = 'apt-09999';
+    const lateCode = await open();
+    await page.evaluate(async ([e]) => window.ospeli.core.appendEvents([e], 'booking-clerk', 'synthetic booking after the end'),
+      [{ type: 'appointment.booked', subject: lateId, actorRole: 'booking-clerk', at: at(MON, '07:31').toISOString(), data: { sessionId: clinic.sessionId, slotTime: late, code: lateCode, slotType: 'new', bookedFrom: 'referral' } }]);
+
+    // Half an hour after the end: the clinic's own booking can be closed this way, the later one not yet.
+    await reloadAt(page, at(MON, addMin(clinic.end, 30)));
+    await setRole(page, 'clinic-receptionist');
+    const row = (id) => `[data-test="close-out"] li[data-appointment="${id}"]`;
+    await go(page, `#/clinics/summary/${MON}`, `${row(lateId)}[data-state="booked"]`);
+    assert.equal(await page.locator(`${row(on)} [data-test="seen-no-times"]`).count(), 1, 'past its booked time: offered');
+    assert.equal(await page.locator(`${row(lateId)} [data-test="seen-no-times"]`).count(), 0, 'before its booked time: not offered, so no tap is refused');
+
+    // From its booked time the button is there and the tap closes the visit.
+    await reloadAt(page, at(MON, late));
+    await go(page, `#/clinics/summary/${MON}`, `${row(lateId)}[data-state="booked"] [data-test="seen-no-times"]`);
+    await read(page); await page.locator(`${row(lateId)} [data-test="seen-no-times"]`).tap();
+    await page.waitForSelector(`${row(lateId)}[data-state="closed"]`, { timeout: 30000 });
+    const closed = await page.evaluate(async (s) => (await window.ospeli.core.events({ subject: s })).map((e) => e.type), lateId);
+    assert.deepEqual(closed, ['appointment.booked', 'appointment.seen-no-times']);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
