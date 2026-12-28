@@ -11,6 +11,7 @@
 import { roundPercent } from '../../core/durations.js';
 import {
   utilisation, noShowRate, waitInClinic, waitPastBooked, firstCalledVsStart, overrun, sessionFill, appointmentsOf, holdsPlace, cameIn, slotTimes, placeTaken, dueMs, localInstant, localDate, addDays, weekdayOf,
+  serviceMismatched,
 } from '../../core/slots.js';
 import { stageToFirstAttended, codeLabel, waitingDays, attendanceOf } from '../../core/codes.js';
 
@@ -232,6 +233,8 @@ export function dayOf(d, s, now) {
     // the truth (atMost) and the overrun only the earliest the clinic can have ended (atLeast).
     noTimes: count((a) => a.state === 'finished' && a.noTimes), firstCalledAtMost: Boolean(first.atMost), overrunAtLeast: !open.length && Boolean(end.atLeast),
     corrections: appts.reduce((n, a) => n + (a.corrections?.length || 0), 0),
+    // #144 point 5: on this clinic's list, booked from another service's list on purpose (a person picked it).
+    otherService: count((a) => holdsPlace(a) && serviceMismatched(d, a)),
     open,
   };
 }

@@ -265,7 +265,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
     const d = e.data || {};
     if (e.subject && OTHER_CLOSE(e)) { const a = appointments.get(e.subject); if (a && !isOpenAppointment(a)) noteOtherClose(a, e); }
     switch (e.type) {
-      case 'code.opened': if (!codes.has(e.subject)) codes.set(e.subject, { code: e.subject, openedAt: e.at, closedAt: null }); break;
+      case 'code.opened': if (!codes.has(e.subject)) codes.set(e.subject, { code: e.subject, service: typeof d.service === 'string' ? d.service : null, openedAt: e.at, closedAt: null }); break;
       case 'code.closed': { const c = codes.get(e.subject); if (c && !c.closedAt) c.closedAt = e.at; break; }
       case 'slot.template-set': {
         const v = { start: d.start, minutes: d.minutes, slotMinutes: d.slotMinutes, slotTypes: [...(d.slotTypes || [])], released: d.released !== false, from: d.from, at: e.at };
@@ -400,6 +400,15 @@ export const nextAppointmentId = (events) => nextId(events, 'appointment.booked'
 // A patient code as the log has it: 'open', 'closed', or null when Ospeli never opened it.
 // (A small reader until the patient code object lands; then this asks that object.)
 export const codeState = (d, code) => { const c = d.codes.get(code); return !c ? null : c.closedAt ? 'closed' : 'open'; };
+// #144 point 5: the one word a person picks to book a code into a session of another service.
+export const SERVICE_MISMATCH = 'on-purpose';
+// #144 point 5: the code was opened for one service and the appointment sits in a session of another
+// (booked or moved there on purpose: the commands refuse it otherwise). False when either names none.
+export function serviceMismatched(d, a) {
+  const s = a ? d.sessions.get(a.sessionId) : null;
+  const service = a ? d.codes.get(a.code)?.service : null;
+  return Boolean(s?.service && service && s.service !== service);
+}
 
 // The appointments of a session that still take a place, and those still open.
 export const appointmentsOf = (d, sessionId) => (d.sessions.get(sessionId)?.appointments || []).map((id) => d.appointments.get(id)).filter(Boolean);
