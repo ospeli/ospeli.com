@@ -20,6 +20,9 @@
 //                          sessions, never a person (#371). A session whose first recorded call may not
 //                          have been its first (a patient seen with no times arrived before it) is not
 //                          counted late; lateStartsMaybe says how many.
+//   lateStartsNobodyHere   (#144 first arrival) of lateStarts, the sessions whose first patient had not arrived by
+//                          the planned start (firstCalledVsStart's nobodyHereAtStart): shown beside lateStarts as
+//                          "N with nobody waiting at the start", never taken out of it. Given only with lateStarts.
 //   neverClosed            (#453, only when the caller passes `now`) patients who arrived at a clinic
 //                          session that had ended by `now` and were never called in or closed: still
 //                          "Arrived". "Left before being seen" counts only a tapped close, so a 0 there
@@ -73,7 +76,7 @@ export const offlineWords = (n, unsure, of) => `${n} of ${of} ${of === 1 ? 'wait
 export const underMinuteWords = (n, of) => `${n} of ${of} ${of === 1 ? 'wait was' : 'waits were'} under 1 minute.`;
 const SESSION_TYPE = 'clinic';
 
-const blank = () => ({ waitToBeSeenMedianSec: null, seen: 0, underMinute: 0, arrivedEarlier: 0, clockCrossed: 0, offline: 0, offlineUnsure: 0, corrections: 0, missed: 0, leftUnseen: 0, lateStarts: 0, noTimes: 0, lateStartsMaybe: 0, sessions: 0, waits: [] });
+const blank = () => ({ waitToBeSeenMedianSec: null, seen: 0, underMinute: 0, arrivedEarlier: 0, clockCrossed: 0, offline: 0, offlineUnsure: 0, corrections: 0, missed: 0, leftUnseen: 0, lateStarts: 0, noTimes: 0, lateStartsMaybe: 0, lateStartsNobodyHere: 0, sessions: 0, waits: [] });
 const median = (xs) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -159,10 +162,13 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
     if (first.minutes == null) continue;
     add('sessions');
     const margin = Number.isFinite(site?.lateStartMarginMinutes) ? site.lateStartMarginMinutes : lateMarginMinutes;
-    if (first.minutes > margin) add(first.atMost ? 'lateStartsMaybe' : 'lateStarts');
+    if (first.minutes > margin) {
+      add(first.atMost ? 'lateStartsMaybe' : 'lateStarts');
+      if (!first.atMost && first.nobodyHereAtStart) add('lateStartsNobodyHere'); // #144: the first patient came after the start
+    }
   }
   // #371: with late starts off, the figure is not given at all (never a 0).
-  const done = (m) => { const { waits, lateStarts: ls, lateStartsMaybe, ...rest } = m; return { ...rest, ...(lateStarts ? { lateStarts: ls, lateStartsMaybe } : {}), waitToBeSeenMedianSec: median(waits) }; };
+  const done = (m) => { const { waits, lateStarts: ls, lateStartsMaybe, lateStartsNobodyHere, ...rest } = m; return { ...rest, ...(lateStarts ? { lateStarts: ls, lateStartsMaybe, lateStartsNobodyHere } : {}), waitToBeSeenMedianSec: median(waits) }; };
   return { bySite: Object.fromEntries(Object.entries(bySite).map(([k, m]) => [k, done(m)])), both: done(both) };
 }
 
@@ -204,7 +210,7 @@ export const allSitesName = (count, scope) => `${count === 2 ? 'Both sites' : 'A
 export function measureWords(m) {
   return {
     wait: m.waitToBeSeenMedianSec == null ? NOT_ENOUGH_DATA : minWords(m.waitToBeSeenMedianSec),
-    missed: String(m.missed), leftUnseen: String(m.leftUnseen), ...('lateStarts' in m ? { lateStarts: String(m.lateStarts) } : {}),
+    missed: String(m.missed), leftUnseen: String(m.leftUnseen), ...('lateStarts' in m ? { lateStarts: String(m.lateStarts), lateStartsNobodyHere: String(m.lateStartsNobodyHere ?? 0) } : {}),
   };
 }
 

@@ -108,3 +108,37 @@ for (const [width, height] of SIZES) {
     await context.close();
   });
 }
+
+// A clinic today at 08:00 whose first patient came at 08:30 and was called at 08:35: a late start with nobody waiting at the start.
+const LATE_NOBODY = (() => {
+  const t = (hhmm) => new Date(Date.parse(`2026-11-10T${hhmm}:00.000Z`) + 240 * 60e3).toISOString(); // the example site is UTC-4
+  const ev = (type, subject, at, data = null, actorRole = 'booking-clerk') => ({ type, subject, actorRole, at, data });
+  return [
+    ev('session.planned', 'ses-90001', '2026-11-01T12:00:00.000Z', { sessionType: 'clinic', service: 'eye', placeId: 'dept-outpatients', date: '2026-11-10', start: '08:00', minutes: 40, slotMinutes: 20, slotTypes: ['new'], runByRole: 'clinic-nurse', released: true }, 'outpatient-manager'),
+    ev('code.opened', 'pc-90001', '2026-11-02T12:00:00.000Z', { kind: 'outpatient-referral', service: 'eye', source: 'referral', placeId: 'dept-outpatients' }),
+    ev('appointment.booked', 'apt-90001', '2026-11-03T12:00:00.000Z', { sessionId: 'ses-90001', sessionType: 'clinic', slotTime: '08:00', code: 'pc-90001', slotType: 'new', bookedFrom: 'referral' }),
+    ev('appointment.arrived', 'apt-90001', t('08:30'), null, 'clinic-receptionist'),
+    ev('appointment.called', 'apt-90001', t('08:35'), null, 'clinic-nurse'),
+  ];
+})();
+
+for (const [width, height] of SIZES) {
+  test(`#144 first arrival at ${width}x${height}: Clinic measures say how many late starts had nobody waiting at the start`, { timeout: 120000 }, async () => {
+    const { context, page, errors } = await at(width, height, 'outpatient-manager', 'summary');
+    await page.waitForSelector('[data-test="site-measures"]');
+    await page.evaluate((E) => window.ospeli.core.appendEvents(E, 'system', 'a late clinic with nobody here at the start'), LATE_NOBODY);
+    await page.reload();
+    await page.waitForSelector('[data-test="site-measures"] [data-measure="late"]');
+    const s = await run(page, 'ospeli_clinics_day_summary', {}, 'outpatient-manager');
+    const cols = [...s.siteMeasures.sites, ...(s.siteMeasures.both ? [{ id: 'both', ...s.siteMeasures.both }] : [])];
+    assert.ok(cols.some((c) => c.lateStartsNobodyHere >= 1), 'the added clinic is counted');
+    for (const c of cols) {
+      const sub = page.locator(`[data-test="site-measures"] [data-site="${c.id}"] [data-measure="late"] [data-test="sm-sub"]`);
+      if (c.lateStarts) assert.equal(await sub.textContent(), `${c.lateStartsNobodyHere} with nobody waiting at the start.`);
+      else assert.equal(await sub.count(), 0);
+    }
+    await checkPart(page, '[data-test="site-measures"] .cl-sm-grid');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
