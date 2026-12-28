@@ -142,3 +142,52 @@ for (const [width, height] of SIZES) {
     await context.close();
   });
 }
+
+for (const [width, height] of SIZES) {
+  test(`#151 point 4 at ${width}x${height}: the desk's slip for a waiting patient shows the number large, the service, clinic and booked time only; Print prints only the slip; Copy; nothing stored`, { timeout: 120000 }, async () => {
+    const { context, page, errors } = await at(width, height, 'clinic-receptionist', 'queue');
+    await page.waitForSelector('.cl-rows > li [data-test="slip"]');
+    const kept = () => page.evaluate(async () => ({ events: (await window.ospeli.core.events()).length, audit: (await window.ospeli.core.auditLog()).length,
+      local: JSON.stringify(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])) }));
+    assert.deepEqual([...new Set(await page.locator('.cl-rows > li:has([data-test="slip"])').evaluateAll((li) => li.map((x) => x.dataset.state)))], ['arrived'], 'offered while the patient is at the desk, waiting');
+    const before = await kept();
+    const id = await page.locator('.cl-rows > li:has([data-test="slip"])').first().getAttribute('data-appointment');
+    const row = page.locator(`.cl-rows > li[data-appointment="${id}"]`); // pinned by id: a redraw can reorder the list
+    let q = await run(page, 'ospeli_clinics_queue', {}, 'clinic-receptionist');
+    for (const c of q.clinics) {
+      if (q.patients.some((x) => x.appointmentId === id)) break;
+      q = await run(page, 'ospeli_clinics_queue', { sessionId: c.sessionId }, 'clinic-receptionist');
+    }
+    const p = q.patients.find((x) => x.appointmentId === id);
+    assert.ok(p, 'the row\'s patient is on the queue read');
+    await row.locator('[data-test="slip"] > summary').tap();
+    const card = row.locator('[data-test="slip-card"]');
+    await card.waitFor();
+    const lines = await card.locator('p').allTextContents();
+    assert.deepEqual(lines.slice(0, 3), ['Patient number', p.label.replace(/^Patient /, ''), q.clinic.serviceWord]);
+    assert.equal(lines.length, 5);
+    assert.equal(lines[4], p.slotTime ? `Booked for ${p.slotTime}` : 'Walk-in: no booked time');
+    assert.ok(parseFloat(await card.locator('.cl-slip-code').evaluate((e) => getComputedStyle(e).fontSize)) >= 48, 'the number at 48 px or more');
+    assert.doesNotMatch(await card.textContent(), /apt-|pc-|ses-|arrived|waiting/i, 'no id, step or wait on the slip');
+    await checkPart(page, `[data-appointment="${id}"] [data-test="slip"]`);
+    // Print: only the slip is on the paper; after the print the page is as it was.
+    await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed += 1; }; });
+    await row.locator('[data-test="slip-print"]').tap();
+    assert.equal(await page.evaluate(() => window.__printed), 1);
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.locator('.print-slip-root [data-test="slip-card"]').isVisible(), true, 'the slip is printed');
+    const others = await page.evaluate(() => [...document.body.children].filter((x) => !x.classList.contains('print-slip-root') && getComputedStyle(x).display !== 'none' && x.tagName !== 'SCRIPT').map((x) => `${x.tagName}.${x.className}`));
+    assert.deepEqual(others, [], 'nothing else is printed');
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await page.emulateMedia({ media: 'screen' });
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('print-slip') || !!document.querySelector('.print-slip-root')), false);
+    // Copy: the same four things as text.
+    await page.evaluate(() => { window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t); } } }); });
+    await row.locator('[data-test="slip-copy"]').tap();
+    await page.waitForFunction(() => window.__copied.length === 1);
+    assert.equal(await page.evaluate(() => window.__copied[0]), [p.label, q.clinic.serviceWord, lines[3], lines[4]].join('\n'));
+    assert.deepEqual(await kept(), before, 'nothing stored: no event, no audit entry, nothing kept on the phone');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

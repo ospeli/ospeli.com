@@ -410,3 +410,16 @@ export function ruleArrivalsBunched(d, { now, serviceWords = {} }) {
 // The site's own date at `now`, and the dates around it.
 export const today = (now, offsetMinutes) => localDate(now, offsetMinutes);
 export { addDays, localInstant, shortDate };
+
+// ---- the slip for the patient (#151 point 4) ----
+// What the desk prints or copies for a patient on the queue: the patient number in large type, the
+// service, the clinic and the booked time. Only these: paper and pasted text leave the phone, so no
+// name, no other time and no id goes on it (panel 28 Dec). Built when asked; nothing is stored.
+export function slipOf(p, clinic) {
+  const service = clinic?.serviceWord || 'Clinic';
+  const place = clinic?.name && clinic.name.startsWith(`${service}, `) ? clinic.name.slice(service.length + 2) : null;
+  const where = [place, clinic?.siteName].filter(Boolean).join(', ');
+  return { code: codeLabel(p.code).replace(/^Patient /, ''), label: codeLabel(p.code), service, clinic: where || clinic?.name || service,
+    booked: p.slotTime ? `Booked for ${p.slotTime}` : 'Walk-in: no booked time' };
+}
+export const slipText = (s) => [s.label, s.service, s.clinic, s.booked].join('\n');
