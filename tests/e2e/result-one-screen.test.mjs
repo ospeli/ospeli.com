@@ -48,11 +48,11 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     for (const m of marks) assert.ok(head.includes(m.words.match(/(before|at) “[^”]+”/)[0]), 'the words under each bar name the same place as the headline');
     // Extra and redone steps, in words, never dropped.
     const table = flat(await page.innerText('[data-test="result-table"]'));
-    assert.match(table, /\+ Contrast check · Radiology nurse Not on the list · Only on walk 2/);
+    assert.match(table, /\+ Contrast check · Radiology nurse Extra step · walk 2 only/);
     assert.match(table, /Done 2 times/);
     // The time the prep step stood still once started is said apart from the wait before it (#180 point 2).
     assert.match(table, /wait 5 min · 4 min · stood still 3 min, interrupted 1 time/);
-    assert.match(flat(await page.textContent('[data-test="result-extras"] summary')), /^Not as listed: 1 extra step, 1 step done again$/);
+    assert.match(flat(await page.textContent('[data-test="result-extras"] summary')), /^Different from the list: 1 extra step, 1 step done again$/);
     // Phone rules: no sideways scroll, text 15 px (13 px captions), targets 44 px.
     const rules = await page.evaluate(() => {
       const panel = document.querySelector('[data-test="result-panel"]'); const px = (e) => parseFloat(getComputedStyle(e).fontSize);
@@ -143,7 +143,7 @@ test('Copy as text, Download CSV (with the formula attack) and Share; Share is a
   assert.match(copied, /Walk 1, Tue,? 17 Nov, 05:00: \d+ min start to finish · waiting \d+ min · hands-on \d+ min\. Longest wait: 10 min before “Scan”/);
   assert.match(copied, /\n5\. Scan \(Imaging staff\): wait 10 min · 15 min \| 1st: wait 13 min · 14 min; 2nd: wait 5 min · 6 min 40 s\n/);
   assert.match(copied, /\n {2}\+ =1\+2 check \(-Porter, not on the list\): – \| wait 2 min · 3 min\n/);
-  assert.match(copied, /How to read this: .+\nMeasured on 2 walks: examples, not a sample\.$/);
+  assert.match(copied, /How to read this: .+\nMeasured on 2 walks: a few visits, not every visit\.$/);
   // Download CSV.
   const [dl] = await Promise.all([page.waitForEvent('download'), page.tap('[data-test="result-csv"]')]);
   assert.equal(dl.suggestedFilename(), 'ospeli-outpatient-ct-walks.csv');
@@ -170,7 +170,7 @@ test('Share, where the browser has it, sends the same plain text', async () => {
   await page.tap('[data-test="result-share"]');
   const shared = await page.waitForFunction(() => window.__shared).then((h) => h.jsonValue());
   assert.equal(shared.title, 'Outpatient CT');
-  assert.match(shared.text, /Longest wait: 10 to 13 min before “Scan”, on both walks[\s\S]*Measured on 2 walks: examples, not a sample\.$/);
+  assert.match(shared.text, /Longest wait: 10 to 13 min before “Scan”, on both walks[\s\S]*Measured on 2 walks: a few visits, not every visit\.$/);
   assert.doesNotMatch(shared.text, /<[a-z]/i, 'plain text, no markup');
   assert.deepEqual(errors, []);
   await context.close();

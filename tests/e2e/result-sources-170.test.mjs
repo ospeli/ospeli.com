@@ -37,7 +37,7 @@ test('360 px: the list\'s words are dashed on their rows; the picked step only i
   await page.tap('[data-test="result-copy"]');
   const copied = await page.waitForFunction(() => window.__copied).then((x) => x.jsonValue());
   assert.match(copied, /\n7\. Scan \(Imaging staff\): wait 2 min 30 s · 10 min\n {3}Name and role from the list, not confirmed\n/);
-  assert.ok(copied.includes(` ${LOOK}\nMeasured on 1 walk: examples, not a sample.`), 'at the end of "How to read this" in the copy');
+  assert.ok(copied.includes(` ${LOOK}\nMeasured on 1 walk: a few visits, not every visit.`), 'at the end of "How to read this" in the copy');
   await page.emulateMedia({ media: 'print' }); await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   const seen = await page.evaluate(() => ['look-line', 'name-from-list', 'read-names'].map((t) => document.querySelector(`[data-test="${t}"]`)?.checkVisibility() || false));
   assert.deepEqual(seen, [true, true, true], 'on paper: the dashes, and "How to read this" opened with their key and the one-visit line');

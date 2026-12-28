@@ -400,7 +400,8 @@ export function tableCard(model, after = null) {
           r.fromList ? h('span', { class: 'sr-only', 'data-test': 'row-from-list' }, `. ${r.fromList.long}.`) : null,
           // A step after the visit, on the list or not (#245): on its own clock, in none of the totals.
           r.afterVisit ? h('span', { class: 'rt-only', 'data-test': 'after-visit-row' }, 'After the visit. Not in the totals.') : null,
-          r.kind === 'extra' ? h('span', { class: 'rt-only', 'data-test': 'only-on' }, `Not on the list · Only on walk ${r.walk}`) : null,
+          // #182 item 25: "Extra step · walk 2 only", not "Not on the list" (which list?).
+          r.kind === 'extra' ? h('span', { class: 'rt-only', 'data-test': 'only-on' }, `Extra step · walk ${r.walk} only`) : null,
           nameLink(model, r)),
         r.cells.map((c, k) => h('td', { role: 'cell', class: colCls(k), 'data-status': c.status, ...(c.status === 'timed' ? { 'data-sec': `${c.waitSec},${c.workSec}`, ...(c.stoppedSec ? { 'data-stood': String(c.stoppedSec) } : {}) } : {}) },
           c.status === 'not-on-walk' ? [h('span', { 'aria-hidden': 'true' }, '–'), h('span', { class: 'sr-only' }, 'not on this walk')] : keepTimes(rowCellWords(r, c)),
@@ -432,7 +433,7 @@ export function compareCard(model, after = null) {
         c.rows.map((r) => h('tr', { role: 'row', class: r.kind === 'step' ? null : r.kind === 'again' ? 'is-again' : 'is-extra', 'data-row': r.kind === 'step' ? r.stepId : r.kind === 'again' ? `again-${r.stepId}` : 'extra' },
           h('th', { scope: 'row', role: 'rowheader' },
             h('b', {}, r.kind === 'extra' ? `+ ${r.name}` : r.kind === 'again' ? `${r.order}. ${r.name}, done again` : `${r.order}. ${r.name}`), roleGiven(r.role) ? h('span', { class: 'rt-role' }, ` · ${r.role}`) : ' ',
-            r.kind === 'extra' ? h('span', { class: 'rt-only' }, 'Not on the list') : null,
+            r.kind === 'extra' ? h('span', { class: 'rt-only' }, 'Extra step') : null,
             // A step after the patient or item has left (Builder, 28 Nov): on its own clock, in none of the totals.
             r.afterVisit && r.kind !== 'extra' ? h('span', { class: 'rt-only', 'data-test': 'after-visit-row' }, 'After the visit. Not in the totals.') : null,
             r.kind === 'again' ? h('span', { class: 'rt-only', 'data-test': 'again-row' }, 'Its later times on the same walk') : null,
@@ -509,7 +510,7 @@ export function extrasCard(model) {
   if (!extra.length && !again.length && !marked.length) return null;
   // One folded line on screen (the table already marks each one); opened on paper.
   return h('details', { class: 'result-extras', 'data-test': 'result-extras' },
-    h('summary', {}, h('b', {}, `Not as listed: ${words}`)),
+    h('summary', {}, h('b', {}, `Different from the list: ${words}`)),
     h('ul', {},
       extra.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), ` (${roleInText(x.role)}): only on walk ${x.walk}${x.after ? `, after “${x.after}”` : ', before the first list step'}. Wait ${waitWords(x.waitSec)} · ${waitWords(x.workSec)} hands-on.`)),
       again.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), `: done ${x.times} times on walk ${x.walk}. The table shows each time on its own.`)),

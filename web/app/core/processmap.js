@@ -230,7 +230,7 @@ export function fmtMinutes(m) {
 
 // ---- the guide: plain, explainable rules ----
 // Each suggestion: { id, kind: 'time'|'ask', title, text, why, stepId?, change? }.
-// `change` is data, not code: what "Try in Proposed" does. applyChange() carries it out.
+// `change` is data, not code: what "Try in What if" does. applyChange() carries it out.
 export function suggest(list) {
   const a = analyse(list); const out = [];
   if (!list.length) {
@@ -247,7 +247,7 @@ export function suggest(list) {
       title: `${k === 0 ? 'Biggest wait' : 'Next biggest wait'}: ${fmtMinutes(s.wait)} before “${s.name}”`,
       text: `This wait is ${share(s.wait)}% of the whole process. Ask the team what it is waiting for. Could it be prepared earlier${prev ? `, before “${prev.name}” finishes` : ''}, or done in a fixed slot so others can plan around it?`,
       why: 'Calculated from the times on this map.', basis: 'Example setting, not a standard: a wait is named when it is 12% or more of start to finish.',
-      tryLabel: 'Try in Proposed: halve this wait', change: { op: 'halve-wait', stepId: s.id } });
+      tryLabel: 'Try in What if: halve this wait', change: { op: 'halve-wait', stepId: s.id } });
   });
   const msgSteps = list.filter((s) => s.msg && s.wait >= 15);
   if (msgSteps.length) {
@@ -256,7 +256,7 @@ export function suggest(list) {
       title: `${msgSteps.length} step${msgSteps.length > 1 ? 's' : ''} only pass${msgSteps.length > 1 ? '' : 'es'} on information, after ${fmtMinutes(mw)} of waiting`,
       text: 'Calls, messages and forms that tell the next person to start. If whoever finishes a step updates its status once, everyone who needs it can see it at once, without a call.',
       why: 'Steps marked “only passes on information” on this map.', basis: 'Example setting, not a standard: counted when the wait before the step is 15 minutes or more.',
-      tryLabel: 'Try in Proposed: one-tap status update', change: { op: 'status-update' } });
+      tryLabel: 'Try in What if: one-tap status update', change: { op: 'status-update' } });
   }
   if (a.handoffs >= 4) {
     out.push({ id: 'handoffs', kind: 'ask', title: `${a.handoffs} handoffs between roles`,
@@ -269,7 +269,7 @@ export function suggest(list) {
       out.push({ id: `par-${s.id}`, kind: 'ask', stepId: s.id, title: `Does “${s.name}” need the step before to finish?`,
         text: `If it does not, it could run at the same time as “${p.name}”. Check with both teams before changing anything.`,
         why: `Different roles, and a wait of ${fmtMinutes(s.wait)} between them.`, basis: 'Example setting, not a standard: asked when the wait between two roles is 30 minutes or more.',
-        tryLabel: 'Try in Proposed: run together', change: { op: 'run-alongside', stepId: s.id } });
+        tryLabel: 'Try in What if: run together', change: { op: 'run-alongside', stepId: s.id } });
       break;
     }
   }

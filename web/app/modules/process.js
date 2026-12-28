@@ -72,8 +72,8 @@ export async function render(el, ctx) {
         // Issue #106: the title the agent gave and the example's own name, so two proposals can be told apart.
         'ospeli_maps_create': `${EXAMPLES[p.input.from] ? `Start a map from the example "${EXAMPLES[p.input.from].title}"` : 'Start a blank map'}${p.input.title ? ` called "${p.input.title}"` : ''}`, 'ospeli_maps_step_add': `Add step "${p.input.name}"`, 'ospeli_maps_step_update': `Change step ${p.input.stepId}`,
         'ospeli_maps_step_move': `Move step ${p.input.stepId} ${p.input.direction}`, 'ospeli_maps_step_remove': `Remove step ${p.input.stepId}`,
-        'ospeli_maps_try_suggestion': `Try in Proposed: ${p.input.suggestionId}`, 'ospeli_maps_hide_suggestion': `Hide suggestion ${p.input.suggestionId}`,
-        'ospeli_maps_reset_proposed': 'Reset Proposed',
+        'ospeli_maps_try_suggestion': `Try in What if: ${p.input.suggestionId}`, 'ospeli_maps_hide_suggestion': `Hide suggestion ${p.input.suggestionId}`,
+        'ospeli_maps_reset_proposed': 'Reset What if',
       }[p.command] || p.command;
       return `${p.input.mapId ? `${p.input.mapId}: ` : ''}${what}`;
     },
@@ -85,7 +85,7 @@ export async function render(el, ctx) {
       h('div', {},
         h('p', { class: 'eyebrow' }, 'Process maps'),
         h('h1', {}, 'See where the time goes'),
-        h('p', {}, 'Walk a visit and get a timed map, or map how work flows step by step and role by role. Changes you try go into a Proposed version; Today stays as it is.')),
+        h('p', {}, 'Walk a visit and get a timed map, or map how work flows step by step and role by role. Changes you try go into a What if version; Today stays as it is.')),
       guideHome);
   el.append(pageHead, props.el, body);
 
@@ -176,7 +176,7 @@ export async function render(el, ctx) {
           h('a', { href: `#/process/${m.id}`, 'data-test': 'map-link' }, h('b', {}, m.title),
             h('span', { class: 'meta' }, m.walk && m.walkCount > 1 ? `${m.steps} steps · ${m.walkCount} walks`
               : m.walk ? `${m.steps} steps · ${stepTime(m.elapsedSecToday)} start to finish · measured on one walk`
-              : `${m.steps} steps · ${fmtMinutes(m.elapsedToday)} start to finish${m.elapsedProposed !== m.elapsedToday ? ` · Proposed ${fmtMinutes(m.elapsedProposed)}` : ''}`)),
+              : `${m.steps} steps · ${fmtMinutes(m.elapsedToday)} start to finish${m.elapsedProposed !== m.elapsedToday ? ` · What if ${fmtMinutes(m.elapsedProposed)}` : ''}`)),
           m.walk && m.steps && !walkNow ? nextPatientBtn(m.id, `${m.title}: walk the next ${nextWord(deptOf.get(m.id))} on the same ${m.steps} steps`, deptOf.get(m.id)) : null)))) : null;
       const card = walkCard(here && !walkNow);
       body.replaceChildren(...[here && !walkNow ? mapsBox : card, here && !walkNow ? card : mapsBox, chooser(list.maps.length ? 'Start another map' : 'No maps yet')].filter(Boolean));
@@ -219,8 +219,9 @@ export async function render(el, ctx) {
     const roles = [...new Set([...m.today.steps, ...m.proposed.steps].map((s) => s.role))];
     const colour = (r) => ROLE_COLOURS[Math.max(0, roles.indexOf(r)) % ROLE_COLOURS.length];
     const isP = ui.version === 'proposed';
-    // What a version is called in "Our way since … from …" (#389).
-    const wayLabel = (ver) => (ver === 'proposed' ? 'Proposed' : multi ? 'the walks' : walked ? 'this walk' : 'Today');
+    // What a version is called in "Our way since … from …" (#389). The version a change is tried in is
+    // "What if" on screen, not "Proposed", which an agent's proposal uses (#182 item 25).
+    const wayLabel = (ver) => (ver === 'proposed' ? 'What if' : multi ? 'the walks' : walked ? 'this walk' : 'Today');
     walkedNow = walked;
     const moved = walked && !!m.walk.clockMoved;
     const top = walked && !moved ? oneWalkTop(steps) : [];
@@ -319,7 +320,7 @@ export async function render(el, ctx) {
       tabs) : h('div', { class: 'map-head' },
       h('div', {},
         h('a', { href: '#/process', class: 'back' }, '← All maps'),
-        h('h2', { id: 'map-h', 'data-test': 'map-title' }, `${m.title} · ${isP ? 'Proposed' : NOW}`),
+        h('h2', { id: 'map-h', 'data-test': 'map-title' }, `${m.title} · ${isP ? 'What if' : NOW}`),
         multi ? h('p', { class: 'walk-when' }, h('span', { class: 'chip walk-badge', 'data-test': 'walk-badge' }, !measuredView ? 'What-if, not measured' : `${rg.count} walks`),
           !measuredView ? ` From walk 1's times (${day(first.startedAt)}, ${clock(first.startedAt)})` : null)
         : walked ? h('p', { class: 'walk-when' }, h('span', { class: 'chip walk-badge', 'data-test': 'walk-badge' }, !measuredView ? 'What-if, not measured' : byHand ? 'One walk, changed by hand' : 'Measured on one walk'),
@@ -328,7 +329,7 @@ export async function render(el, ctx) {
       tabs,
       h('div', { class: 'chips', role: 'group', 'aria-label': 'Version' },
         seg('v-today', NOW, !isP, () => { ui.version = 'today'; ui.editing = null; drawMap(); }),
-        seg('v-proposed', m.changed ? 'Proposed (changed)' : 'Proposed', isP, () => { ui.version = 'proposed'; ui.editing = null; drawMap(); })));
+        seg('v-proposed', m.changed ? 'What if (changed)' : 'What if', isP, () => { ui.version = 'proposed'; ui.editing = null; drawMap(); })));
 
     const stat = (val, label, was, better) => h('div', { class: 'pm-stat' }, h('b', {}, val), h('span', {}, label),
       isP && was != null && was !== val ? h('span', { class: `was${better ? ' better' : ''}` }, `${NOW.toLowerCase()}: ${was}`) : null);
@@ -474,7 +475,7 @@ export async function render(el, ctx) {
       tot.plannedLine ? h('p', { class: 'wa-line', 'data-test': 'walk-planned' }, tot.plannedLine) : null,
       tot.notSeenLine ? h('p', { class: 'wa-line', 'data-test': 'walk-not-seen' }, tot.notSeenLine) : null,
       moved ? null : againEl(),
-      h('p', { class: 'wa-line', 'data-test': 'walk-handoffs' }, `${a.handoffs} ${a.handoffs === 1 ? 'handover' : 'handovers'} between roles`)) : null;
+      h('p', { class: 'wa-line', 'data-test': 'walk-handoffs' }, `${a.handoffs} ${a.handoffs === 1 ? 'time' : 'times'} it passed to another role`)) : null;
     if (measuredView && !rangeView) {
       readBox = readThis([
         h('li', { class: 'wa-note' }, `One walk, one observation. Ask what the wait was for, and walk the next ${nextWord(m.walk?.department)} before changing anything.`),
@@ -500,7 +501,7 @@ export async function render(el, ctx) {
       stat(T(a.work), 'hands-on work', T(t.work), false),
       walked ? stat(waitShare(a) == null ? '–' : `${waitShare(a)}%`, measuredView ? 'of this walk is waiting' : 'of the time is waiting', waitShare(t) == null ? null : `${waitShare(t)}%`, waitShare(a) < waitShare(t))
         : stat(a.workShare == null ? '–' : `${a.workShare}%`, 'of the time is work', t.workShare == null ? null : `${t.workShare}%`, a.elapsed < t.elapsed),
-      stat(String(a.handoffs), 'handovers between roles', String(t.handoffs), a.handoffs < t.handoffs));
+      stat(String(a.handoffs), 'times it passed to another role', String(t.handoffs), a.handoffs < t.handoffs));
 
     // Time bars: one for Today; once Proposed differs, both stacked, on the same scale.
     // Waiting is never shown by colour alone (issue #124): it is hatched, and the legend names each
@@ -514,7 +515,7 @@ export async function render(el, ctx) {
       if (x.planned) b.append(h('i', { class: 'p', style: `width:${(100 * x.planned) / total}%` }));
       if (s.work) b.append(h('i', { class: 'k', style: `width:${(100 * s.work) / total}%` }));
       if (x.notSeen) b.append(h('i', { class: 'n', style: `width:${(100 * x.notSeen) / total}%` }));
-      const diff = label === 'Proposed' ? statsOf(m.today).elapsed - s.elapsed : 0;
+      const diff = label === 'What if' ? statsOf(m.today).elapsed - s.elapsed : 0;
       return h('div', { class: 'bar-row' }, h('span', { class: 'bar-label' }, `${label} ${T(s.elapsed + x.notSeen)}${diff > 0 ? ` · ${T(diff)} shorter` : diff < 0 ? ` · ${T(-diff)} longer` : ''}`), b);
     };
     const xToday = walked ? extrasOf(inView(m.today.steps)) : undefined; const xProp = walked ? extrasOf(inView(m.proposed.steps)) : undefined;
@@ -540,7 +541,7 @@ export async function render(el, ctx) {
     const bars = walkBars || h('section', { class: 'card bars', 'aria-labelledby': 'bars-h' },
       h('h3', { id: 'bars-h' }, walked ? 'Where the time went' : 'Where the time goes'),
       bar(multi ? 'Walk 1' : NOW, statsOf(m.today), scale, 'bar-today', xToday),
-      m.changed ? bar('Proposed', statsOf(m.proposed), scale, 'bar-proposed', xProp) : null,
+      m.changed ? bar('What if', statsOf(m.proposed), scale, 'bar-proposed', xProp) : null,
       h('p', { class: 'legend meta', 'data-test': 'bar-legend' },
         // On the walk's own version the waiting is the walk's one total (#430), as the Result says it.
         key('w', `${extra.planned ? 'Other waiting' : 'Waiting'} ${wt1 && measuredView && !extra.planned ? wt1.words : walked ? walkWaitSec(a.wait - extra.planned, measuredView && wt1 ? wt1.notSeenSec : 0) : T(a.wait - extra.planned)}`),
@@ -549,22 +550,22 @@ export async function render(el, ctx) {
         extra.notSeen ? key('n', `Not seen ${T(extra.notSeen)}`) : null),
       walked && !measuredView ? walkNote(false) : null,
       m.changed ? h('p', { class: 'meta', 'data-test': 'whatif-note' }, 'A what-if from your map, not a prediction. Test it and measure.',
-        ' ', h('button', { type: 'button', class: 'linkish', 'data-cmd': 'ospeli_maps_reset_proposed', onclick: async () => { if (await run('ospeli_maps_reset_proposed', { mapId: m.id })) { ctx.toast(`Proposed is a copy of ${NOW} again.`); drawMap(); } } }, 'Reset Proposed')) : null);
+        ' ', h('button', { type: 'button', class: 'linkish', 'data-cmd': 'ospeli_maps_reset_proposed', onclick: async () => { if (await run('ospeli_maps_reset_proposed', { mapId: m.id })) { ctx.toast(`What if is a copy of ${NOW} again.`); drawMap(); } } }, 'Reset What if')) : null);
 
     // The guide.
     const guide = h('section', { class: 'card guide', 'aria-labelledby': 'guide-h', 'data-test': 'guide' },
       h('h3', { id: 'guide-h' }, 'Guide'),
       !sugg.guideOn ? h('p', { class: 'meta' }, 'The guide is off. The map, times and editing all work without it.')
         : [
-          h('p', { class: 'meta' }, `${rangeView ? `The guide uses simple rules you can check, on this device. It reads the range across the walks${split ? ' after the change' : ''}, asks questions and offers no change to try.` : walked ? 'The guide uses simple rules you can check, on this device. It asks questions and offers no change to try.' : 'The guide uses simple rules you can check, on this device. Suggestions only change the Proposed version.'}${walked ? ' What one walk can show, and every definition, is under “How to read this” on the Result tab.' : ''}${sugg.hidden ? ` ${sugg.hidden} hidden.` : ''}`),
+          h('p', { class: 'meta' }, `${rangeView ? `The guide uses simple rules you can check, on this device. It reads the range across the walks${split ? ' after the change' : ''}, asks questions and offers no change to try.` : walked ? 'The guide uses simple rules you can check, on this device. It asks questions and offers no change to try.' : 'The guide uses simple rules you can check, on this device. Suggestions only change the What if version.'}${walked ? ' What one walk can show, and every definition, is under “How to read this” on the Result tab.' : ''}${sugg.hidden ? ` ${sugg.hidden} hidden.` : ''}`),
           suggList(sugg.suggestions.map((sg) => (split && sg.id === 'walks-longest' ? { ...sg, ...guideAfterChange(split) } : sg)).map((sg) => h('li', { class: `sg ${sg.kind}`, 'data-suggestion': sg.id },
             h('b', {}, walked && !sg.said ? guideTitle(sg, steps, rangeView ? rg : null, records) : sg.title), h('p', {}, sg.text), h('p', { class: 'why' }, `Why: ${sg.why}`), sg.basis ? h('p', { class: 'why basis', 'data-test': 'sg-basis' }, rangeView ? rangeBasisWords(sg.basis, rg) : sg.basis) : null,
             h('div', { class: 'sg-actions' },
               sg.tryable ? h('button', { type: 'button', class: 'btn btn-small', 'data-cmd': 'ospeli_maps_try_suggestion', disabled: sg.tried && isP ? true : null,
                 onclick: async () => {
                   const out = await run('ospeli_maps_try_suggestion', { mapId: m.id, suggestionId: sg.id, expectedRevision: m.revision });
-                  if (out) { ui.version = 'proposed'; ctx.toast(`Tried in Proposed. ${NOW} has not changed.`); drawMap(); }
-                } }, sg.tried && isP ? 'Tried in Proposed' : sg.tryLabel) : null,
+                  if (out) { ui.version = 'proposed'; ctx.toast(`Tried in What if. ${NOW} has not changed.`); drawMap(); }
+                } }, sg.tried && isP ? 'Tried in What if' : sg.tryLabel) : null,
               h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-cmd': 'ospeli_maps_hide_suggestion',
                 onclick: async () => { if (await run('ospeli_maps_hide_suggestion', { mapId: m.id, suggestionId: sg.id })) { ctx.toast('Hidden for this map.'); drawMap(); } } }, 'Hide'))))),
         ]);
@@ -624,7 +625,7 @@ export async function render(el, ctx) {
       if (rangeAnswer && model.compare?.both && actionCard?.changed) rangeAnswer.querySelector('.wa-head')?.after(h('p', { class: 'wa-line', 'data-test': 'walk-changed' }, h('b', {}, 'What was changed: '), actionCard.changed));
       const pts = records ? chartPoints(model) : [];
       const real = pts.length >= CHART_FROM && runChart(pts, markAt(model)).verdict === 'signal';
-      const wayCard = await ourWayCard({ ctx, m, version: 'proposed', button: 'Make Proposed our agreed way', label: wayLabel, offer: real, testId: 'our-way-offer', redraw: drawMap });
+      const wayCard = await ourWayCard({ ctx, m, version: 'proposed', button: 'Make What if our agreed way', label: wayLabel, offer: real, testId: 'our-way-offer', redraw: drawMap });
       // Demand beside the map (#330): arrivals an hour from Clinics and the steps slower than that pace.
       const pace = records ? paceCard({ ctx, core, m, records, list: m.today.steps }) : null;
       const table = !records ? null : model.compare?.both ? compareCard(model, extrasCard(model)) : tableCard(model, extrasCard(model));
@@ -778,13 +779,13 @@ export async function render(el, ctx) {
   function changedNote(s, m) {
     if (ui.version !== 'proposed') return null;
     const was = todayView.find((x) => x.id === s.id);
-    if (!was) return h('div', { class: 'changed-note' }, 'New in Proposed');
+    if (!was) return h('div', { class: 'changed-note' }, 'New in What if');
     const bits = [];
     if (was.wait !== s.wait) bits.push(`wait ${T(was.wait)} → ${T(s.wait)}`);
     if (was.work !== s.work) bits.push(`work ${T(was.work)} → ${T(s.work)}`);
     if (!was.par && s.par) bits.push('now starts alongside the step before');
     if (was.name !== s.name || was.role !== s.role) bits.push('wording or role changed');
-    return bits.length ? h('div', { class: 'changed-note' }, `Changed in Proposed: ${bits.join(', ')}`) : null;
+    return bits.length ? h('div', { class: 'changed-note' }, `Changed in What if: ${bits.join(', ')}`) : null;
   }
   function edit(stepId) { ui.editing = stepId; drawMap().then(() => { const f = document.getElementById('st-name'); if (f) { f.focus(); f.scrollIntoView({ block: 'center' }); } }); }
 
@@ -799,7 +800,7 @@ export async function render(el, ctx) {
     // A step saved on a walk with no role may stay so: the field is empty, never the stored word.
     const noRole = !!s && !roleGiven(s.role);
     const form = h('form', { class: 'card step-form', 'data-test': 'step-form', 'aria-labelledby': 'st-h' },
-      h('h3', { id: 'st-h' }, s ? `Change step ${steps.indexOf(s) + 1}` : `Add a step to ${ui.version === 'proposed' ? 'Proposed' : NOW}`),
+      h('h3', { id: 'st-h' }, s ? `Change step ${steps.indexOf(s) + 1}` : `Add a step to ${ui.version === 'proposed' ? 'What if' : NOW}`),
       h('div', { class: 'field' }, h('label', { for: 'st-name' }, 'What happens'), h('input', { id: 'st-name', maxlength: '140', required: true, value: s?.name || '', placeholder: 'e.g. Bed cleaned', 'aria-describedby': 'st-shared' }),
         h('p', { class: 'field-note', id: 'st-shared', 'data-test': 'shared-note' }, 'No names or numbers of patients or staff. A map is shared with everyone who uses this site\'s data.')),
       h('div', { class: 'field' }, h('label', { for: 'st-role' }, noRole ? 'Who does it (optional: a role, never a name)' : 'Who does it (a role, never a name)'), h('input', { id: 'st-role', maxlength: '140', ...(noRole ? {} : { required: true }), list: 'st-roles', value: noRole ? '' : s?.role || '', placeholder: 'e.g. Housekeeping' }),

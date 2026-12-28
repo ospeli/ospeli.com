@@ -322,7 +322,7 @@ export const guideAfterChange = (split) => ({ said: true, title: split.none ? sp
 // before, later walks after. Each side is said as its range (lowest to highest, never an average);
 // the difference is read from the ranges' ends, and where the ranges overlap it says so. Ospeli
 // shows the difference; it never says whether the change worked.
-export const CHANGE_CAVEAT = (n) => `Ospeli shows the difference. It does not say whether the change worked. ${n} ${n === 1 ? 'walk is an example' : 'walks are examples'}, not a sample.`;
+export const CHANGE_CAVEAT = (n) => `Ospeli shows the difference. It does not say whether the change worked. ${n} ${n === 1 ? 'walk is one visit' : 'walks are a few visits'}, not every visit.`;
 
 // The whole minutes a side's cell shows (sideWords): its low end and its high end ("at least"
 // rounds down; under a minute shows as 0).
@@ -906,6 +906,6 @@ export function summaryText({ head, headline, totals, walks, rows, columns, read
   for (const r of rows) { out.push(`${r.extra ? '  + ' : ''}${r.name}: ${r.cells.join(' | ')}`); if (r.note) out.push(`   ${r.note}`); }
   if (notes.filter(Boolean).length) out.push(...notes.filter(Boolean));
   if (compare?.length) out.push('', ...compare);
-  out.push('', `How to read this: ${read}${look ? ` ${look}` : ''}`, `Measured on ${count} ${count === 1 ? 'walk' : 'walks'}: examples, not a sample.`);
+  out.push('', `How to read this: ${read}${look ? ` ${look}` : ''}`, `Measured on ${count} ${count === 1 ? 'walk' : 'walks'}: a few visits, not every visit.`);
   return out.join('\n');
 }

@@ -166,7 +166,7 @@ test('a visit that differs from the list: "Did not happen" with Undo, "Change" t
   await page.tap('[data-test="walk-change"]');
   await page.waitForSelector('[data-test="walk-pick"]');
   const pick = await page.evaluate(() => [...document.querySelectorAll('[data-test="walk-pick"] button')].map((b) => [b.textContent, Math.round(b.getBoundingClientRect().height)]));
-  assert.deepEqual(pick.map((p) => p[0]), ['1. Checked in at reception', '2. Seen by a nurse', '3. Seen by a doctor', 'Not on the list', 'Back']);
+  assert.deepEqual(pick.map((p) => p[0]), ['1. Checked in at reception', '2. Seen by a nurse', '3. Seen by a doctor', 'Another step, not on the list', 'Back']);
   assert.ok(pick.every((p) => p[1] >= 44), `targets ${pick.map((p) => p[1])}`);
   await page.locator('[data-test="walk-pick-step"]').first().tap();
   await page.waitForFunction(() => /Step 1 saved as Checked in at reception/.test(document.querySelector('[data-test="walk-saved"]')?.textContent || ''));

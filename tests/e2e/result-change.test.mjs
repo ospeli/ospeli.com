@@ -17,7 +17,7 @@ const DOCK = 96;
 const open = (o = {}) => openPage(env, { path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z', department: 'imaging', ...o });
 const goMap = async (page) => { await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' }); };
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
-const CAVEAT = (n) => `Ospeli shows the difference. It does not say whether the change worked. ${n} walks are examples, not a sample.`;
+const CAVEAT = (n) => `Ospeli shows the difference. It does not say whether the change worked. ${n} walks are a few visits, not every visit.`;
 // Walk 3, after a change: the same list, the scan's wait down to 3 min, the other waits a little shorter.
 const WALK3 = WALK1.map((s, i) => ({ ...s, wait: i === 4 ? 180 : Math.round(s.wait * 0.8) }));
 async function threeWalks(page) {
@@ -59,7 +59,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const redo = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] tr[data-row="again-map-001-s5"] td')].map((td) => td.textContent.replace(/\s+/g, ' ').trim()));
     assert.deepEqual(redo, ['on walk 2: wait 5 min · 6 min 40 s', 'not on these walks', 'only before the change']);
     // The step not on the list is kept, said as before only.
-    assert.match(flat(await page.innerText('[data-test="result-table"]')), /\+ Contrast check · Radiology nurse Not on the list on walk 2: wait 2 min · 3 min not on these walks only before the change/);
+    assert.match(flat(await page.innerText('[data-test="result-table"]')), /\+ Contrast check · Radiology nurse Extra step on walk 2: wait 2 min · 3 min not on these walks only before the change/);
     // Totals, then the caveat under the table.
     assert.match(flat(await page.innerText('[data-test="result-table"]')), /Start to finish .+ Waiting in all .+ Hands-on in all/);
     assert.equal(flat(await page.textContent('[data-test="change-caveat"]')), CAVEAT(3));

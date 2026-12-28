@@ -37,7 +37,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // Item 1: its own line on the first result, not inside "Not as listed".
     const again = await page.evaluate(() => { const e = document.querySelector('[data-test="result-again"]'); return e && { text: e.textContent.replace(/\s+/g, ' ').trim(), inAnswer: !!e.closest('[data-test="walk-answer"]'), folded: !!e.closest('details') }; });
     assert.deepEqual(again, { text: AGAIN, inAnswer: true, folded: false });
-    assert.equal(await page.locator('[data-test="result-extras"] [data-test="again-total"]').count(), 0, 'the total is no longer folded inside "Not as listed"');
+    assert.equal(await page.locator('[data-test="result-extras"] [data-test="again-total"]').count(), 0, 'the total is no longer folded inside "Different from the list"');
     // Its own pattern on the bar, and words in the legend.
     const bar = await page.evaluate(() => {
       const segs = [...document.querySelectorAll('[data-test="bar-walk"] i[data-again="true"]')];
