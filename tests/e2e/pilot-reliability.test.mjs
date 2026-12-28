@@ -210,3 +210,17 @@ test('390x844, a phone whose storage refuses to save (full): Save weekly file, E
   await context.close();
 });
 
+test('storage that cannot be read at start: "Ospeli could not start" is read out at once (role alert) and says to reload', { timeout: 120000 }, async () => {
+  const { context, page } = await openPage(env, { ...PHONE, clock: '2026-11-11T14:00:00Z', example: 'polyclinic', department: null });
+  await context.addInitScript(() => {
+    IDBObjectStore.prototype.get = function () { throw new DOMException('Internal error opening backing store for indexedDB.open.', 'UnknownError'); };
+  });
+  await page.reload();
+  const card = page.locator('#main [data-test="boot-failed"]');
+  await card.waitFor({ timeout: 30000 });
+  assert.equal(await card.getAttribute('role'), 'alert');
+  assert.equal((await card.locator('h2').innerText()).trim(), 'Ospeli could not start');
+  assert.match(await card.innerText(), /Reload the page\./);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'no sideways scroll');
+  await context.close();
+});
