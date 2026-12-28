@@ -12,7 +12,7 @@ const main = (h) => h.match(/<main[\s\S]*<\/main>/)[0];
 const app = ['modules', 'core'].flatMap((d) => readdirSync(new URL(`app/${d}/`, web)).filter((f) => f.endsWith('.js')).map((f) => read(`app/${d}/${f}`))).join('\n') + read('app/app.js');
 
 test('every button the page names is in the app', () => {
-  const said = [...main(start).matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]).filter((w) => w !== 'Subject:');
+  const said = [...main(start).matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]).filter((w) => !/^(Subject:|If you own|At the end)/.test(w));
   assert.ok(said.length >= 10, said.join(' | '));
   for (const w of new Set(said)) {
     if (w === 'Patient arrived') { assert.match(app, /Patient arrived/); continue; }
@@ -37,7 +37,7 @@ test('the email holds the same words as the message on the page', () => {
 
 test('it asks first, claims nothing that is not true, and names no price or date', () => {
   const t = `${main(start)} ${main(sheets)}`.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  for (const re of [/only if the patient agrees/, /needs your organisation’s approval in writing/, /not legal advice/, /not yet used at a real site/, /No real site has used it yet/, /No price or start date is set/,
+  for (const re of [/only if the patient agrees/, /needs your organisation’s approval in writing/, /about 15 hours/, /may clear what it saved/, /not legal advice/, /not yet used at a real site/, /No real site has used it yet/, /No price or start date is set/,
     /never your name/, /can point to one person/, /You can ask not to be followed/, /If the patient looks unwell, stop and tell the person in charge/, /Never change care just to shorten a wait/]) assert.match(t, re);
   assert.doesNotMatch(t, /guarantee|proven|certified|\bcut costs\b|headcount|\$\d/i);
 });

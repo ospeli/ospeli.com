@@ -20,9 +20,10 @@ ASK = [
     "Dear [name],",
     "I would like to follow 8 to 10 patient visits in [clinic] between [date] and [date], and time each step, to find where patients wait longest.",
     ["One member of staff follows one patient at a time, and only if the patient agrees. The patient or any staff member can stop it.",
+     "It would take one person about [15] hours in all.",
      "We write down the step, the job role and the times. No names, no record numbers and nothing about anyone’s health.",
      "It times the visit, not the staff. It will not be used for appraisal, pay or staffing.",
-     "The times stay on [one phone, or one paper folder] and are deleted by [date]. Nothing leaves the clinic.",
+     "The times stay on [one phone and one saved copy, or one paper folder] and are deleted by [date]. Nothing leaves the clinic.",
      "We would use a paper sheet, or Ospeli, an app that is free to try, still in development and not yet used at a real site."],
     "Please reply to say if you agree, and what you would like changed. I will not start before that.",
     "[Your name and job]",
@@ -48,7 +49,7 @@ WAITS = [
 ]
 
 START = f"""<div class="page-top"><h1>Start today</h1>
-<p class="lead">For the person who runs the clinic. In under an hour, with no real patients and no sign-up, you can time a practice visit, ask for approval, and print what your team needs.</p>
+<p class="lead">For the person who runs the clinic. In under an hour, with no real patients and no sign-up, you can time a practice visit, ask for approval, and print what your team needs. Timing ten real visits comes later, and takes one person about 15 hours.</p>
 <p class="near"><a href="#practise">1. Practise</a><a href="#approval">2. Ask for approval</a><a href="#team">3. Tell the team</a><a href="#after">4. Once approved</a></p></div>
 
 <section class="do" id="practise" aria-labelledby="practise-h"><h2 id="practise-h">1. Practise with a colleague</h2>
@@ -64,7 +65,7 @@ START = f"""<div class="page-top"><h1>Start today</h1>
 
 <section class="do" id="approval" aria-labelledby="approval-h"><h2 id="approval-h">2. Ask for approval</h2>
 <p class="time">About 10 minutes</p>
-<p>A real patient’s visit needs your organisation’s approval in writing. Here is a message you can change and send. If you own the clinic, fill it in and keep it as your own record.</p>
+<p><b>If you own the clinic,</b> fill this in and keep it as your own record. Otherwise a real patient’s visit needs your organisation’s approval in writing: change the message and send it.</p>
 <blockquote class="msg"><p><b>Subject:</b> {b.e(ASK_SUBJECT)}</p>{message(ASK)}</blockquote>
 <p class="go"><a class="act" href="{mailto("", ASK_SUBJECT, ASK)}">Open it as an email</a></p>
 <p class="meta">Your own rules on privacy and consent come first. This is a starting point, not legal advice. For IT questions, send <a href="../privacy/#it">the table for data protection and IT</a>.</p></section>
@@ -84,6 +85,7 @@ START = f"""<div class="page-top"><h1>Start today</h1>
 <ol class="how">
 <li><a href="../app/#/welcome/own">Set up the phone with your clinic’s name and hours</a>. Do this before the first real visit: it replaces what is on that phone.</li>
 <li>Follow 8 to 10 visits, at different times of day. Before each one, ask the patient. After each one, tap <b>Walk the next patient</b> so they join the same map. A visit of an hour and a half takes one person an hour and a half: ten are about 15 hours.</li>
+<li><b>At the end of each day, save a copy.</b> A phone that runs short of space may clear what it saved. Tap <b>Me</b>, then <b>Data and audit</b>, then <b>Save weekly file</b>. That one file holds every finished visit on the phone, and another phone with Ospeli can add it. Keep it where your approval says.</li>
 <li>Show the team the longest wait, and ask what the patients were waiting for.</li>
 <li>Change one small thing. Tap <b>Mark a change</b>, then follow 5 more visits and compare.</li>
 </ol></section>
