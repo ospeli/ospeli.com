@@ -460,7 +460,7 @@ function queueScreen(ctx) {
         p.slotTime && p.pastBookedMinutes ? h('span', { class: 'cl-past', 'data-test': 'past-booked' }, ` · past booked time: ${fmtWait(p.pastBookedMinutes)}`) : null);
     }
     if (p.state === 'called') return h('span', { class: 'cl-st st-in' }, `With the clinician since ${p.clocks.called} (waited ${waitWords(p)})`);
-    if (p.state === 'finished' && p.noTimes) return h('span', { class: 'cl-st st-done', 'data-test': 'no-times' }, `${data.picks.noTimesName} (seen, call and finish not tapped)`);
+    if (p.state === 'finished' && p.noTimes) return h('span', { class: 'cl-st st-done', 'data-test': 'no-times' }, `${data.picks.noTimesName} (seen, not every step tapped)`); // #144: true from booked, arrived or called
     if (p.state === 'finished') return h('span', { class: 'cl-st st-done' }, `Finished ${p.clocks.finished}`);
     if (p.state === 'no-show') return h('span', { class: 'cl-st st-missed' }, 'Missed appointment');
     return h('span', { class: 'cl-st st-missed' }, p.stateName);
