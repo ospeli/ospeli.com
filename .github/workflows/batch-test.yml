@@ -96,7 +96,28 @@ jobs:
       - name: Cold-start gate on the source folder
         continue-on-error: true
         run: OSPELI_PILOT_GATE=1 node --test tests/e2e/cold-start-gate.test.mjs
+      # A reading over 3 s is logged, not rerun (panel 28 Dec, decision 1): the best cold start goes in
+      # the run's summary every time, with a warning when it is over the budget; the step keeps the
+      # gate's own result (tests/unit/cold-start-gate-log.test.mjs). Opening an issue after two
+      # readings in a row over 3 s is not done here: this run may only read the code.
       - name: Cold-start gate on the deploy copy
         run: |
           node scripts/build-dist.mjs
-          OSPELI_WEB_ROOT=dist OSPELI_PILOT_GATE=1 node --test tests/e2e/cold-start-gate.test.mjs
+          set -o pipefail
+          status=0
+          OSPELI_WEB_ROOT=dist OSPELI_PILOT_GATE=1 node --test tests/e2e/cold-start-gate.test.mjs 2>&1 | tee gate.txt || status=$?
+          best=$(sed -n 's/.*cold-start gate best: cold \([0-9][0-9]*\) ms.*(budget \([0-9][0-9]*\) ms cold).*/\1 \2/p' gate.txt | tail -n 1)
+          if [ -z "$best" ]; then
+            echo "### Cold-start gate, deploy copy: no reading (commit $GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Cold-start gate, deploy copy: no reading. Logged, not rerun (panel 28 Dec)"
+          else
+            read -r cold budget <<< "$best"
+            line="### Cold-start gate, deploy copy: best cold start $cold ms (budget $budget ms)"
+            if [ "$cold" -ge "$budget" ]; then
+              echo "$line, over the budget: logged, not rerun (commit $GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning::Cold-start gate, deploy copy: cold $cold ms, over the $budget ms budget. Logged, not rerun (panel 28 Dec)"
+            else
+              echo "$line (commit $GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$status"
