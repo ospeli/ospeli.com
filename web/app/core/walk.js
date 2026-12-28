@@ -1267,7 +1267,7 @@ export function walkRanges(list, records) {
 // What the guide says about a map with two or more walks: it reads the range, never a middle value.
 export const RANGE_BASIS = {
   range: `Local definition, not a standard: a range is the lowest to the highest value across the walks. No average is given: ${WALKS_AIM} walks are examples, not a sample. The aim of ${WALKS_AIM} to ${WALKS_AIM_UP_TO} walks, spread across the times of day, is an example setting.`,
-  compare: 'Local definition: the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list; time the step stood still after an interruption is not in it. A step added as only a call, message or form is inside the wait of the step after it, compared from the step before the call. A step\'s hands-on time on a walk is the sum of the times it was done on that walk. A walk that stopped early or whose clock moved back is left out.',
+  compare: 'Local definition: the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list; time the step stood still after an interruption is not in it. A step\'s hands-on time on a walk is the sum of the times it was done on that walk. A walk that stopped early or whose clock moved back is left out.',
   when: 'Practice, no published source: walks at one hour of one day show that hour, not the service.',
 };
 export const ASK_WAITING_FOR = 'Ask what it was waiting for: a person, information, a room, equipment or supplies, transport, a decision, or a queue. A wait belongs to the process, not to the role that comes next.';
