@@ -766,7 +766,9 @@ export function walkSteps(walk) {
       // inside the wait when the longest wait is picked (#219 point 2; wholeWaits below).
       ...(s.msg && !s.moment && s.planIndex == null && s.listN == null ? { inWait: true } : {}),
       // How many times something was noted during the wait before this step (#219): a count, never words.
-      ...(s.waitNotes?.length ? { notedInWait: s.waitNotes.length } : {}),
+      // And how far into that wait each note was made, in whole seconds from its start (#223 item 1):
+      // offsets only, never a clock time; never added up across waits or walks.
+      ...(s.waitNotes?.length ? { notedInWait: s.waitNotes.length, notedAtSec: s.waitNotes.map((t) => secs(walk, from, t)) } : {}),
       // The person walking said the step's taps may be off (#124 item 4). The times are as tapped.
       ...(s.unsure ? { unsure: true } : {}),
       // What its hands-on time was for, as the person walking marked it (#331; core/walk-hands-on.js). Absent: not recorded.
@@ -831,9 +833,9 @@ function mapStepsOfWalk(walk, mapId) {
     ...tapsOf(s),
   }));
 }
-// What a record or a map step keeps from a step for #124 item 4, only when there is something to keep,
-// so a walk without it reads as before (additive: no version mark, #226).
-const tapsOf = (s) => (s.unsure ? { unsure: true } : {});
+// The fields a record or a map step keeps from a step for #124 item 4 and #223 item 1, each only
+// when there is something to keep, so a walk without them reads as before (additive: no version mark, #226).
+const tapsOf = (s) => ({ ...(s.notedAtSec?.length ? { notedAtSec: s.notedAtSec } : {}), ...(s.unsure ? { unsure: true } : {}) });
 
 // A map's steps with times in seconds: measured seconds where a walk gave them, otherwise the
 // step's minutes. A step whose minutes were changed by hand no longer carries seconds.
@@ -843,7 +845,8 @@ export const stepsInSeconds = (list) => list.map((s) => ({ ...s, wait: s.waitSec
 // changed by hand, so the seconds are dropped and the step is marked as edited.
 export function dropStaleSeconds(list) {
   for (const s of list) {
-    if (s.waitSec != null && Math.round(s.waitSec / 60) !== s.wait) { delete s.waitSec; delete s.interruptedWaitSec; s.edited = true; }
+    // When the notes were made goes with the wait seconds it came from (#223 item 1).
+    if (s.waitSec != null && Math.round(s.waitSec / 60) !== s.wait) { delete s.waitSec; delete s.interruptedWaitSec; delete s.notedAtSec; s.edited = true; }
     if (s.workSec != null && Math.round(s.workSec / 60) !== s.work) { delete s.workSec; s.edited = true; }
   }
   return list;
@@ -919,7 +922,10 @@ export function wholeWaits(steps, isInfo = isInfoInWait, isLater = (s) => !!s.af
     const add = infoSec + held.reduce((n, x) => n + lenOf(x, 'wait'), 0);
     const notSeen = held.reduce((n, x) => n + (x.waitNotSeenSec || 0) + (x.workNotSeenSec || 0), 0);
     const noted = held.reduce((n, x) => n + (x.notedInWait || 0), 0);
-    out.push({ ...s, ...(s.wait != null ? { wait: s.wait + add } : {}), ...(s.waitSec != null ? { waitSec: s.waitSec + add } : {}),
+    // When each note was made is said only for a wait timed whole (#223 item 1): the parts of a wait read
+    // whole began at different taps, so their offsets are not into one wait. The count is kept.
+    const { notedAtSec: _at, ...own } = s;
+    out.push({ ...own, ...(s.wait != null ? { wait: s.wait + add } : {}), ...(s.waitSec != null ? { waitSec: s.waitSec + add } : {}),
       ownWaitSec: waitBeforeOf(s), infoInWait: held.length, infoSec,
       ...(notSeen ? { waitNotSeenSec: (s.waitNotSeenSec || 0) + notSeen } : {}), ...(noted ? { notedInWait: (s.notedInWait || 0) + noted } : {}) });
     held = [];
@@ -1181,7 +1187,7 @@ export function recordFromWalk(walk, { finishedAt, mapId = null, leftover = 'not
       ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}), ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
       // A step not on the list says itself whether it only passed on information; a list step's own tick is on the list.
       ...(walk.plan && s.planIndex == null && s.msg ? { msg: true } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}),
-      // "Time unsure" (#124 item 4).
+      // When each note was made, and "time unsure" (#124 item 4, #223 item 1).
       ...tapsOf(s) })),
     ...(walk.plan ? { didNotHappen: [...(walk.skipped || []).map((i) => ids[i]), ...(leftover === 'did-not-happen' ? left : [])] } : {}),
     // A first walk's list steps not tapped before the last one tapped (#467 item 6): not timed, in no total.
@@ -1198,7 +1204,7 @@ export function recordFromMap(map) {
     ...(map.walk.clockMoved ? { clockMoved: true } : {}), ...(map.walk.notSeenSec ? { notSeenSec: map.walk.notSeenSec } : {}),
     steps: map.today.filter((s) => s.waitSec != null && s.workSec != null).map((s) => ({ stepId: s.id, waitSec: s.waitSec, workSec: s.workSec,
       ...(s.waitNotSeenSec ? { waitNotSeenSec: s.waitNotSeenSec } : {}), ...(s.workNotSeenSec ? { workNotSeenSec: s.workNotSeenSec } : {}), ...(s.interrupted ? { interrupted: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}),
-      ...tapsOf(s) })) };
+      ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}), ...tapsOf(s) })) };
 }
 // A map's walks as stored: in the order they were added to this phone (core/walk-order.js, #444).
 export const storedWalks = (map) => (map.walk ? (map.walks?.length ? map.walks : [recordFromMap(map)]) : []);

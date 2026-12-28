@@ -52,8 +52,9 @@ test('#219: the table row of that wait says it, in the table and Copy as text al
   const { list, rec } = oneWalkMap();
   const rows = resultTable(list, [rec]);
   const said = rows.map((r) => rowCellWords(r, r.cells[0]));
-  assert.match(said[1], /^wait .* · 1 time noted during this wait$/, said[1]);
-  assert.match(said[2], /^wait .* · 2 times noted during this wait$/, said[2]);
+  // Since #223 item 1 (28 Dec 2026) each note says how far into its wait it was made, not only a count.
+  assert.match(said[1], /^wait .* · noted 1 min into this wait$/, said[1]);
+  assert.match(said[2], /^wait .* · noted 20 and 50 s into this wait$/, said[2]);
   assert.doesNotMatch(said[0] + said[3], /noted/, 'a wait with no note says nothing about notes');
 });
 
@@ -62,11 +63,11 @@ test('#219: beside the longest-wait headline and under the bar, when the longest
   const top = longestWaits(inSec);
   assert.equal(top.length, 1); assert.equal(top[0].name, 'Entered');
   const head = longestOneWalk(top);
-  assert.equal(`${head.lead}${head.text}`, 'Longest wait: 2 min 30 s before “Entered” (1 time noted during this wait)');
+  assert.equal(`${head.lead}${head.text}`, 'Longest wait: 2 min 30 s before “Entered” (noted 1 min into this wait)');
   // The line under the bar (result-view.js longestLine) reads the walk's items.
   const { list, rec } = oneWalkMap();
   const items = walkItems(list, rec);
-  assert.equal(longestLine(items, [1]), 'Longest wait: 2 min 30 s before “Entered” (1 time noted during this wait)');
+  assert.equal(longestLine(items, [1]), 'Longest wait: 2 min 30 s before “Entered” (noted 1 min into this wait)');
   // A longest wait with no notes says nothing more.
   const plain = longestOneWalk(longestWaits(inSec.map((s) => ({ ...s, notedInWait: undefined }))));
   assert.equal(plain.text, '2 min 30 s before “Entered”');
@@ -84,10 +85,10 @@ test('#219: two walks: the headline says which walk the notes were made on', () 
   const rg = walkRanges(list.map((s) => ({ ...s })), records);
   const lo = walksLongest(list, records, rg);
   const said = longestWalks(lo);
-  assert.equal(`${said.lead}${said.text}`, 'Longest wait: 2 min 30 s to 2 min 40 s before “Entered”, on both walks (3 times noted during this wait on walk 2)');
+  assert.equal(`${said.lead}${said.text}`, 'Longest wait: 2 min 30 s to 2 min 40 s before “Entered”, on both walks (noted 30 s, 1 min and 2 min into this wait on walk 2)');
   // The table cell on walk 2 says it; walk 1's does not.
   const row = resultTable(list, records).find((r) => r.name === 'Entered');
-  assert.match(rowCellWords(row, row.cells[1]), / · 3 times noted during this wait$/);
+  assert.match(rowCellWords(row, row.cells[1]), / · noted 30 s, 1 min and 2 min into this wait$/);
   assert.doesNotMatch(rowCellWords(row, row.cells[0]), /noted/);
 });
 

@@ -45,8 +45,9 @@ const waitWord = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.wholeWaitSec ?? x.
 // "Mark a moment" during that wait (#219): " (1 time noted during this wait)".
 // A call last in the visit is named after the step before it (#246 point 1).
 const whereOf = (x) => (x.afterName ? `after “${x.afterName}”` : `before “${x.name}”`);
-// "Time unsure" when the person walking marked it (#124 item 4).
-const restOf = (x) => `${notedPart({ notedInWait: x.noted })}${unsurePart(x)}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;
+// When each note was made (#223 item 1), except in a wait read whole with a call inside it (its parts began at
+// different taps, core/walk.js wholeWaits); "time unsure" when the person walking marked it (#124 item 4).
+const restOf = (x) => `${notedPart({ notedInWait: x.noted, notedAtSec: x.infoIn > 0 ? null : x.notedAt })}${unsurePart(x)}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;
 const placeOf = (x) => `${whereOf(x)}${restOf(x)}`;
 
 // The words under a walk's bar for its longest wait. stood: the steps that stood still longest
