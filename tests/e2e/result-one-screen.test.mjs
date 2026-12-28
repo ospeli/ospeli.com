@@ -149,7 +149,9 @@ test('Copy as text, Download CSV (with the formula attack) and Share; Share is a
   assert.equal(dl.suggestedFilename(), 'ospeli-outpatient-ct-walks.csv');
   const csv = (await readFile(await dl.path(), 'utf8')).replace(/^﻿/, '');
   const lines = csv.trimEnd().split('\r\n');
-  assert.equal(lines.length, 1 + WALK1.length + WALK2.length, 'one row per walk per step');
+  // One row per walk per step, then the closing line (#124 item 5).
+  assert.equal(lines.length, 1 + WALK1.length + WALK2.length + 1, 'one row per walk per step');
+  assert.equal(lines.at(-1), '"Each time is the moment the observer tapped."');
   assert.match(lines[0], /^"map","department","walk number","walk date","step order","step","role","on list","wait seconds","hands-on seconds","not-seen seconds","interrupted count","stood still seconds \(not in wait seconds\)","done again"/);
   assert.match(csv, /"Outpatient CT","Imaging","2","2026-11-18","not on the list","'=1\+2 check","'-Porter","no","120","180","0","0","0","no","timed"/);
   for (const l of lines) for (const f of l.match(/"(?:[^"]|"")*"/g)) assert.doesNotMatch(f, /^"[=+\-@\t\r]/, `field ${f} would run as a formula`);
