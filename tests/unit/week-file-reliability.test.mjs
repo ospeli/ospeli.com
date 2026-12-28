@@ -133,7 +133,7 @@ test('a weekly file from a newer Ospeli, or with a part from a newer Ospeli, is 
 
 // Where the storage refuses: every write (a full phone), the trail only, or the event log only (the walks
 // are in; the page is reloaded before the clinic taps are). Then the same file again, after a reload.
-for (const [name, refuse] of [['every write', true], ['the event log (clinic taps)', new Set(['events'])], ['the settings (walks)', new Set(['meta'])]]) {
+for (const [name, refuse] of [['every write', true], ['the audit trail', new Set(['audit'])], ['the event log (clinic taps)', new Set(['events'])], ['the settings (walks)', new Set(['meta'])]]) {
   test(`storage refuses ${name} while a weekly file is added: the combine answers in words, never throws; after a reload the same file adds every walk and tap once`, async () => {
     const A = await deskPhone();
     const text = await A.save();

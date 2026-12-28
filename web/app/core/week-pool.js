@@ -109,7 +109,15 @@ const quiet = (s) => String(s || '').replace(NOTHING, '').trim();
 // { ok, words, walks, clinic } (walks, clinic: each part's own answer, or null when the file has none),
 // or { ok: true, ask, words } when a person must first answer about a visit walked on two phones; the
 // file is then added again with join, as core/walk-pool.js addWalkFile takes it.
-export async function addWeekFile(core, text, actor, { join = {} } = {}) {
+export async function addWeekFile(core, text, actor, opts = {}) {
+  // A phone whose storage refuses part way (full, or blocked) may hold part of the file already. Said in
+  // words, never thrown, so the Data page says it; the same file again adds only what is missing, each
+  // walk and tap once (reliability lane, 28 Dec).
+  try { return await addParts(core, text, actor, opts); } catch (err) {
+    return { ok: false, words: `Not finished: this phone could not save all of it (${String(err?.message || err).slice(0, 200)}). Add the same file again: nothing in it is added twice.` };
+  }
+}
+async function addParts(core, text, actor, { join = {} } = {}) {
   if (core.practice) return { ok: false, words: `${WEEK_REFUSED} ${PRACTICE_REFUSED}` };
   const read = readWeekFile(text);
   if (read.error) return { ok: false, words: `${WEEK_REFUSED} ${read.error}` };
