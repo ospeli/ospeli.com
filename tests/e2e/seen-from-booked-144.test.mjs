@@ -110,11 +110,11 @@ test('#144 at 390x844: Clinic day\'s close-out shows "Seen, no times" on a booke
       return runCommand(window.ospeli.core, n, i, { type: 'human', role: r });
     }, [role, name, input]);
     const clinic = (await as('clinic-receptionist')('ospeli_clinics_queue', {})).clinics.find((c) => c.service === 'general-medicine' && c.placeId === PLACE);
-    const open = async () => (await as('booking-clerk')('ospeli_codes_open', { kind: 'outpatient-referral', service: 'general-medicine', source: 'referral' })).code;
+    const open = async (again) => (await as('booking-clerk')('ospeli_codes_open', { kind: 'outpatient-referral', service: 'general-medicine', source: 'referral', ...(again ? { again: true } : {}) })).code;
     const on = (await as('booking-clerk')('ospeli_slots_book', { sessionId: clinic.sessionId, slotTime: clinic.start, code: await open(), slotType: 'new', bookedFrom: 'referral' })).appointmentId;
     const late = addMin(clinic.end, 60);
     const lateId = 'apt-09999';
-    const lateCode = await open();
+    const lateCode = await open(true); // a second patient a moment later
     await page.evaluate(async ([e]) => window.ospeli.core.appendEvents([e], 'booking-clerk', 'synthetic booking after the end'),
       [{ type: 'appointment.booked', subject: lateId, actorRole: 'booking-clerk', at: at(MON, '07:31').toISOString(), data: { sessionId: clinic.sessionId, slotTime: late, code: lateCode, slotType: 'new', bookedFrom: 'referral' } }]);
 
