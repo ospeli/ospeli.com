@@ -144,19 +144,20 @@ export async function renderWalk(box, ctx, againOf = null) {
   // departments were kept, or any when none is chosen on this device): the filled button.
   // `others` (#464): other departments' walked maps, latest first, never the filled button: a CT
   // walk must not land on the clinic's map with one hurried tap. They sit under "Or add to another map".
+  // The person's own map comes before a map of the made-up example (walk-one-map): only their own leads the screen.
   async function latestWalked() {
     const list = await ctx.run('ospeli_maps_list', { limit: 200 });
     const walked = list.maps.filter((m) => m.walk && m.steps && (m.walkCount || 1) < MAX_WALKS_PER_MAP).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-    let mine = null; const rest = [];
+    let mine = null; let made = null; const rest = [];
     for (const x of walked) {
       if (mine && rest.length >= OTHER_MAPS_MAX) break;
       const m = await ctx.run('ospeli_maps_get', { mapId: x.id });
       if (!m.range) continue;
       const dep = m.walk?.department || null;
-      const it = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, aimUpTo: m.range.aimUpTo };
-      if (!dep || !ctx.department || dep === ctx.department) { if (!mine) mine = it; } else if (rest.length < OTHER_MAPS_MAX) rest.push(it);
+      const it = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, aimUpTo: m.range.aimUpTo, example: m.walk?.example === true };
+      if (!dep || !ctx.department || dep === ctx.department) { if (it.example) made ||= it; else mine ||= it; } else if (rest.length < OTHER_MAPS_MAX) rest.push(it);
     }
-    return { offer: mine, others: rest };
+    return { offer: mine || made, others: rest };
   }
   async function tap(name, input = {}) {
     if (ui.busy) return null;
@@ -666,8 +667,15 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
       if (bar && getComputedStyle(bar).order === '-1') window.scrollBy(0, bar.getBoundingClientRect().top - 8);
       box.querySelector('[data-test="walk-main"]')?.focus({ preventScroll: true });
     };
+    // walk-one-map: the person's own walked map of this visit leads, as on pilot-1 (#376), so the next walk of the same
+    // visit lands on that map; a new map is the second choice, under it. One visit is never split across two maps by the main button.
+    const lead = !again && !!offer && !offer.example;
+    const addBox = (first) => h('div', { class: `walk-add-box${first ? ' is-first' : ''}`, 'data-test': 'walk-before-add' },
+      h('a', { class: `btn${first ? '' : ' btn-ghost'} walk-add`, href: `#/process/walk/${encodeURIComponent(offer.mapId)}`, 'data-test': 'walk-add' }, addWords(offer)),
+      h('p', { class: 'meta' }, first ? 'The same steps, on the same map. Or say below what else you are following, for a new map.' : 'The same steps, on the same map.'));
     box.replaceChildren(h('section', { class: 'card walk-before', 'data-test': 'walk-before', 'aria-labelledby': 'wk-before-h' },
       h('h1', { id: 'wk-before-h' }, 'Before you walk'),
+      lead ? addBox(true) : null,
       again ? [h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim} to ${again.aimUpTo}` : ''} · same step list`, again.times?.missing.length && again.walkNo <= again.aimUpTo ? h('span', { class: 'walk-times', 'data-test': 'walk-before-times' }, `. ${timesWords(again.times)}`) : null),
         again.walkNo <= again.aim ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-why' }, aimWhy(again.aim, again.aimUpTo)) : null]
         : [h('div', { class: 'field walk-title', 'data-test': 'walk-title' },
@@ -680,15 +688,13 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
         ui.startError.ask ? h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => start({ notAName: true }) }, 'Not a name. Start the walk') : null) : null,
       h('ul', { class: 'walk-before-list' }, (data.before || []).map((line, i) => h('li', { class: i === 0 ? 'first' : null }, line))),
       h('p', { class: 'walk-practice', 'data-test': 'walk-practice' }, walkPractice(data.thing)),
-      h('button', { type: 'button', class: 'btn walk-before-ok', 'data-test': 'walk-before-ok', 'data-cmd': 'ospeli_walks_start', onclick: () => start() }, 'Start the walk'),
+      h('button', { type: 'button', class: `btn${lead ? ' btn-ghost' : ''} walk-before-ok`, 'data-test': 'walk-before-ok', 'data-cmd': 'ospeli_walks_start', onclick: () => start() }, 'Start the walk'),
       // A walk with no step list (no department, wards, the whole hospital) and a repeat walk whose list begins with a
       // timed step count from "Start the walk", so the words say that button (ospeli/ospeli#294: "when you tap" read as
       // the first step, and a person who tapped Done early saved a first wait that never happened).
       h('p', { class: 'meta walk-before-foot', 'data-test': 'walk-before-clock' }, (again ? again.momentFirst : data.ready) ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap Start the walk. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now')),
-      // The person's own walk comes first; a walk for a map already on this phone is the quieter choice under it.
-      !again && offer ? h('div', { class: 'walk-add-box', 'data-test': 'walk-before-add' },
-        h('a', { class: 'btn btn-ghost walk-add', href: `#/process/walk/${encodeURIComponent(offer.mapId)}`, 'data-test': 'walk-add' }, addWords(offer)),
-        h('p', { class: 'meta' }, 'The same steps, on the same map.')) : null,
+      // The made-up example's map is the quieter choice under the person's own walk (30 reviews, 25 Dec 2026).
+      !again && offer && !lead ? addBox(false) : null,
       !again && others.length ? h('details', { class: 'walk-add-other', 'data-test': 'walk-add-other' },
         h('summary', {}, `Or add to another map (${others.length})`),
         h('p', { class: 'meta' }, 'Maps walked in another department, with that department\'s steps.'),

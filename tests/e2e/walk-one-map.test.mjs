@@ -6,7 +6,7 @@
 // Synthetic only: a made-up outpatient visit, made-up steps and times; the page's clock is pinned.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, waitUntil } from './helpers.mjs';
 import { ME } from './result-seed.mjs';
 
 let env;
@@ -82,7 +82,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
 
 test('390x844: a new phone with only the made-up example\'s maps: the person\'s own walk leads, the example\'s map is the quieter choice', async () => {
   const { context, page, errors } = await openPage(env, { path: '#/home', width: 390, height: 844, touch: true, example: 'polyclinic', department: 'outpatients' });
-  await page.waitForFunction(async () => ((await window.ospeli.core.getMeta('process-maps', null))?.maps || []).some((m) => m.example === true && m.walk), null, { timeout: 30000 });
+  await waitUntil(page, async () => ((await window.ospeli.core.getMeta('process-maps', null))?.maps || []).some((m) => m.example === true && m.walk), undefined, { timeout: 30000 });
   await dockWalk(page);
   assert.deepEqual(await filled(page), ['walk-before-ok'], '"Start the walk" is the one filled button');
   const add = page.locator('[data-test="walk-add"]');
