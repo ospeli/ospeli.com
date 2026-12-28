@@ -63,7 +63,9 @@ test('360x740: a first walk\'s list step never tapped keeps its place and number
   const csv = (await readFile(await dl.path(), 'utf8')).replace(/^﻿/, '');
   const lines = csv.trimEnd().split('\r\n').map((l) => l.match(/"(?:[^"]|"")*"/g).map((f) => f.slice(1, -1)));
   const col = (n) => lines[0].indexOf(n);
-  assert.deepEqual(lines.slice(1).map((l) => [l[col('step order')], l[col('step')], l[col('status')], l[col('wait seconds')]]), [
+  // The last row is the file's closing line (#124 item 5), not a step.
+  assert.deepEqual(lines.at(-1), ['Each time is the moment the observer tapped.']);
+  assert.deepEqual(lines.slice(1, -1).map((l) => [l[col('step order')], l[col('step')], l[col('status')], l[col('wait seconds')]]), [
     ['1', 'Arrived', 'timed', '0'], ['2', 'Registered', 'timed', '60'], ['3', 'Safety questions', 'timed', '45'], ['4', 'Changed into gown', 'not timed', ''],
     ['5', 'Cannula or prep', 'timed', '120'], ['6', 'Scan', 'timed', '200'], ['7', 'Recovery', 'timed', '60'], ['8', 'Left', 'timed', '40']]);
   // Edit map: in its place, 4, "not timed on walk 1", never "added by hand" or "0 s".

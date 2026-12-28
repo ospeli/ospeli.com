@@ -51,7 +51,8 @@ async function copyText(page) {
 }
 async function csvRows(page) {
   const [dl] = await Promise.all([page.waitForEvent('download'), page.tap('[data-test="result-csv"]')]);
-  return (await readFile(await dl.path(), 'utf8')).replace(/^﻿/, '').trimEnd().split('\r\n').map((l) => l.match(/"(?:[^"]|"")*"/g).map((f) => f.slice(1, -1)));
+  // The file's closing line (#124 item 5) is not a step row.
+  return (await readFile(await dl.path(), 'utf8')).replace(/^﻿/, '').trimEnd().split('\r\n').filter((l) => l !== '"Each time is the moment the observer tapped."').map((l) => l.match(/"(?:[^"]|"")*"/g).map((f) => f.slice(1, -1)));
 }
 async function phoneLook(page) {
   return page.evaluate(() => {
