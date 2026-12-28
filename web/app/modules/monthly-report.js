@@ -37,7 +37,7 @@ import { stepIdOfSource } from '../core/walk-actions.js';
 import { inDateOrder } from '../core/walk-order.js';
 import { clinicMeasures, measureWords, changeMarks, longWaitCount, longWaitWords, LATE_TAP_SHORT, offlineWords } from '../core/clinic-measures.js';
 import { defaultWaitLimit, isOwnSite, WAIT_LIMIT_MINUTES } from './clinics/logic.js';
-import { slotCatalogue } from '../core/slots.js';
+import { slotCatalogue, LEFT_REASON, NO_TIMES_NAME } from '../core/slots.js';
 import { MODULE_PACKS } from '../core/modules.js';
 import { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, MONTH_NAMES, monthBounds, defaultMonth, shiftMonth } from '../core/month-report-actions.js';
 import { monthMeasures, seenOf, NEVER_CLOSED, neverClosedWords } from '../core/owner-export.js';
@@ -300,7 +300,8 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
 }
 
 // #501: the label of the month's undone-step count (part 4), the same words as Clinic day's line.
-export const MISTAKES = 'Steps undone as marked by mistake (walk-ins added by mistake, Undo Arrived, Undo Call in)';
+// #144: the count also takes undone missed appointments and undone closes, so the brackets name them.
+export const MISTAKES = `Steps undone as marked by mistake (walk-ins added by mistake, Undo Arrived, Undo Call in, Undo missed appointment, Undo "${LEFT_REASON}", Undo "${NO_TIMES_NAME}")`;
 // ---- the screen ----
 const monthOfHash = () => { const q = /\?(.*)$/.exec(location.hash)?.[1] || ''; const m = new URLSearchParams(q).get('month'); return MONTH.test(m || '') ? m : null; };
 const dayWords = (iso, offset) => { const d = siteDate(iso, offset); return `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()].slice(0, 3)}`; };

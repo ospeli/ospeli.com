@@ -49,3 +49,11 @@ test('the month\'s undone steps: per site and for all, the sum of each clinic ap
   assert.ok(seenAny, 'the synthetic polyclinic has at least one undone step');
   assert.match(MISTAKES, /^Steps undone as marked by mistake/);
 });
+
+// #144: the count also takes each undone close ("Left before being seen", "Seen, no times") and each
+// undone missed appointment, so the brackets name them too, in the clinic's own words.
+test('the month\'s undone-steps label names every kind it counts, undone closes included', () => {
+  for (const kind of ['walk-ins added by mistake', 'Undo Arrived', 'Undo Call in', 'Undo missed appointment', 'Undo "Left before being seen"', 'Undo "Seen, no times"']) {
+    assert.ok(MISTAKES.includes(kind), kind);
+  }
+});
