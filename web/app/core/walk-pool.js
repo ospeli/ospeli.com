@@ -286,7 +286,8 @@ export async function addWalkFile(core, text, actor, { join = {} } = {}) {
       return s;
     }, null);
   } catch (err) {
-    return { ok: false, words: `${WALKS_REFUSED} ${err?.message || ''}`.trim() };
+    // A browser's refusal may carry no message (a full phone's QuotaExceededError): still said (reliability lane 1).
+    return { ok: false, words: `${WALKS_REFUSED} ${err?.message || `This phone could not save${err?.name ? ` (${err.name})` : ''}.`}` };
   }
   if (ask.length) return { ok: true, ask, words: ask.map((q) => q.question).join(' ') };
   let actions = 0;

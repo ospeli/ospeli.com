@@ -23,7 +23,8 @@ class Refusing extends MemoryAdapter {
   constructor() { super(); this.refuse = null; }
   _no(store) {
     if (this.refuse === true || this.refuse?.has(store)) {
-      const e = new Error('The quota has been exceeded.');
+      // `bare`: no message of its own, as a browser's QuotaExceededError on an aborted save may come.
+      const e = new Error(this.bare ? '' : 'The quota has been exceeded.');
       e.name = 'QuotaExceededError';
       throw e;
     }
@@ -161,6 +162,21 @@ for (const [name, refuse] of [['every write', true], ['the audit trail', new Set
     const third = await M.add(text);
     assert.equal(third.ok, true);
     assert.equal(third.added, 0, third.words);
+  });
+}
+
+// A browser's refusal may carry no message (a full phone's save aborted with QuotaExceededError): the walks
+// and the clinic taps each still say why nothing was added, not only that it was not (run 52396946210).
+for (const [name, refuse] of [['every write (the walks first)', true], ['the event log (the clinic taps)', new Set(['events'])]]) {
+  test(`storage refuses ${name} with no message of its own: the combine still says this phone could not save`, async () => {
+    const A = await deskPhone();
+    const text = await A.save();
+    const M = await phone();
+    M.at('12:00');
+    M.adapter.refuse = refuse; M.adapter.bare = true;
+    const r = await M.add(text);
+    assert.equal(r.ok, false, r.words);
+    assert.match(r.words, /this phone could not save/i, r.words);
   });
 }
 
