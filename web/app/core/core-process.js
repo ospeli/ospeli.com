@@ -612,7 +612,7 @@ const MAP_COMMANDS = [
     example: { version: 'today', ownerRole: 'ops-manager' },
     mutate(map, input, core) {
       const steps = map[input.version];
-      if (!steps.length) throw new CommandError('invalid-input', `The ${input.version === 'proposed' ? 'Proposed' : 'Today'} version has no steps yet. Add a step first.`);
+      if (!steps.length) throw new CommandError('invalid-input', `The ${input.version === 'proposed' ? 'What if' : 'Today'} version has no steps yet. Add a step first.`); // "What if" as on the map (#182 item 25)
       map.agreed = { version: input.version, ownerRole: input.ownerRole, at: core.now(), steps: JSON.parse(JSON.stringify(steps)) };
       return {};
     },
