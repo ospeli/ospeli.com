@@ -1233,16 +1233,21 @@ export function walkRanges(list, records) {
   });
   const used = records.filter((r) => !r.clockMoved);
   const full = walks.filter((w) => w.complete);
+  // A call, message or form inside a wait is inside the wait of the step after it, which is compared
+  // from the step before the call (#259 point 2): later walks' lists leave the call out. The call's own row is as timed.
+  const whole = new Map(used.map((r) => [r, wholeWaits(r.steps, isInfo, (s) => !!s.afterVisit || (!!s.stepId && laterIds.has(s.stepId)))]));
   const steps = list.map((st, li) => {
     const work = []; const wait = []; let happened = 0; let again = 0; let didNot = 0;
+    const info = infoIds.has(st.id); const prevId = info ? order[li - 1] : order.slice(0, li).filter((id) => !infoIds.has(id)).at(-1);
     for (const r of used) {
       const at = r.steps.map((s, p) => ({ ...s, p })).filter((s) => s.stepId === st.id);
       if (!at.length) { if ((r.didNotHappen || []).includes(st.id)) didNot += 1; continue; }
       happened += 1; if (at.length > 1) again += 1;
       work.push([at.reduce((n, s) => n + s.workSec, 0), at.some((s) => s.workNotSeenSec)]);
       // A step after the visit waits from the visit's last step, whichever step that was.
-      const first = at[0]; const before = first.p > 0 ? r.steps[first.p - 1].stepId : null;
-      if (first.afterVisit || (li === 0 ? first.p === 0 : before === order[li - 1])) wait.push([waitBeforeOf(first), !!first.waitNotSeenSec]);
+      const seq = info ? r.steps : whole.get(r); const k = seq.findIndex((s) => s.stepId === st.id);
+      const first = seq[k]; const before = k > 0 ? seq[k - 1].stepId : null;
+      if (first.afterVisit || (prevId == null ? k === 0 : before === prevId)) wait.push([waitBeforeOf(first), !!first.waitNotSeenSec]);
     }
     return { stepId: st.id, happened, of: used.length, didNotHappen: didNot, again, work: span(work), wait: span(wait), ...(st.afterVisit ? { afterVisit: true } : {}) };
   });
