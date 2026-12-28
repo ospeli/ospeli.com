@@ -148,11 +148,13 @@ test('"Seen, no times": a patient seen but not tapped through is closed as atten
 });
 
 // A booked patient closed as "seen, no times" straight from booked: tests/unit/seen-from-booked-144.test.mjs (panel 28 Dec item 4).
-test('a Finished tapped at its true time after the planned end still counts as an overrun', async () => {
+test('a Finished tapped at its true time after the planned end still counts as an overrun; a booked patient cannot be "seen, no times" before the booked time', async () => {
   const { core, time } = await site();
   const s = await clinic(core);
   const a = await book(core, { sessionId: s.sessionId, slotTime: '10:00', code: 'pc-00001' });
-  await book(core, { sessionId: s.sessionId, slotTime: '09:00', code: 'pc-00002' });
+  const b = await book(core, { sessionId: s.sessionId, slotTime: '09:00', code: 'pc-00002' });
+  time.now = at(MON, '08:50'); // #144: from booked, "seen, no times" only from the booked time
+  await assert.rejects(step(core, b.appointmentId, 'seen-no-times'), (e) => code('conflict')(e) && /booked time/.test(e.message));
   time.now = at(MON, '10:30');
   await step(core, a.appointmentId, 'arrived'); await step(core, a.appointmentId, 'called');
   time.now = at(MON, '10:40'); await step(core, a.appointmentId, 'finished');
