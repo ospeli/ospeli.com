@@ -26,7 +26,7 @@ import { saveBackupFile } from '../../core/backup-save.js';
 import { minWords, roundPercent } from '../../core/durations.js';
 import { stillOpen, stillOpenLine, ASK_DESK_ROW } from './still-open.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
-import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES, CHECK_IN_WORDS } from './logic.js';
+import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES, CHECK_IN_WORDS, slipOf, slipText } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const askClean = (role) => can(role, 'ospeli_tasks_request');
@@ -57,6 +57,30 @@ const fmtKpi = (k) => (k.value == null ? (k.tooFew ? 'Too few to show' : 'None y
 const openPanels = new Set();
 const detailsBox = (label, test, key, ...kids) => h('details', { class: 'cl-more', 'data-test': test, open: openPanels.has(key),
   ontoggle: (e) => { if (e.currentTarget.open) openPanels.add(key); else openPanels.delete(key); } }, h('summary', {}, label), ...kids);
+
+// #151 point 4: the patient's slip printed alone. A copy goes at the end of the page for the print and
+// comes away after (as the Data page's recovery sheet does); nothing is kept.
+function printSlip(card) {
+  const done = () => { document.documentElement.classList.remove('print-slip'); document.querySelectorAll('.print-sheet-root.print-slip-root').forEach((x) => x.remove()); };
+  done();
+  const root = h('div', { class: 'print-sheet-root print-slip-root' });
+  root.append(card.cloneNode(true));
+  document.body.append(root);
+  document.documentElement.classList.add('print-slip');
+  for (const ev of ['afterprint', 'hashchange', 'pagehide']) window.addEventListener(ev, done, { once: true });
+  window.print();
+}
+async function copySlip(ctx, s) {
+  const t = slipText(s);
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(t);
+    else {
+      const ta = h('textarea', { class: 'copy-buffer', readonly: true, 'aria-hidden': 'true' }); ta.value = t; document.body.append(ta); ta.select();
+      const ok = document.execCommand('copy'); ta.remove(); if (!ok) throw new Error('no copy');
+    }
+    ctx.toast(`Slip for ${s.label} copied: number, clinic and time only.`);
+  } catch { ctx.toast('Could not copy here. Use Print, or write the number down for the patient.'); }
+}
 
 // #379: "Report a spill" opens the form with the waiting area of the clinic shown picked, so a spill
 // is three taps: Report a spill, Spill, Ask Cleaning. Set once the queue knows which clinic it shows.
@@ -481,6 +505,22 @@ function queueScreen(ctx) {
     const words = p.undone.map((x) => `${UNDONE_STEP[x.step] || x.step}${x.stepClock ? ` ${x.stepClock}` : ''}, undone${x.clock ? ` ${x.clock}` : ''}${x.byRole ? ` by ${roleById(x.byRole)?.name || x.byRole}` : ''}${x.reason && x.reason !== data.picks?.undoReasons?.[0] ? ` (${x.reason.toLowerCase()})` : ''}`);
     return h('p', { class: 'cl-hint', 'data-test': 'undone-steps' }, `${words.join('; ')}.`);
   }
+  // #151 point 4: built when drawn from the row and the clinic shown; no name, and nothing is saved.
+  function slipBox(p) {
+    const sl = slipOf(p, data.clinic);
+    const card = h('div', { class: 'cl-slip', 'data-test': 'slip-card' },
+      h('p', { class: 'cl-slip-label' }, 'Patient number'),
+      h('p', { class: 'cl-slip-code' }, sl.code),
+      h('p', { class: 'cl-slip-line' }, sl.service),
+      h('p', { class: 'cl-slip-line' }, sl.clinic),
+      h('p', { class: 'cl-slip-line' }, sl.booked));
+    return detailsBox('Slip', 'slip', `slip:${p.appointmentId}`,
+      h('p', { class: 'cl-hint' }, `For ${p.label} to keep: the number, clinic and time only. No name goes on it, and nothing is saved.`),
+      card,
+      h('div', { class: 'cl-reasons' },
+        h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'slip-print', onclick: () => printSlip(card) }, 'Print'),
+        h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'slip-copy', onclick: () => copySlip(ctx, sl) }, 'Copy')));
+  }
   function row(p) {
     // A change for this patient waits on the phone (#362): the row says so and offers nothing more
     // until it is sent, so the same tap is not made twice.
@@ -537,6 +577,9 @@ function queueScreen(ctx) {
         h('p', { class: 'cl-hint' }, `${p.label} is back ${p.calledAt ? 'with the clinician, with the times kept' : p.arrivedAt ? 'waiting, with the times kept' : 'as not arrived yet'}. Only today, before the clinic is finished. The close and the undo both stay in the record.`),
         undoBtn(p, p.state === 'cancelled' ? 'left' : 'seen-no-times', `Undo ${name}`)));
     }
+    // #151 point 4: a slip the desk prints or copies for the patient at the desk (arrived, not yet called in):
+    // the number, service, clinic and booked time.
+    if (desk && p.state === 'arrived') extra.push(slipBox(p));
     const done = ['finished', 'no-show', 'cancelled'].includes(p.state);
     const li = h('li', { class: `cl-row st-${p.state}${done ? ' is-done' : ''}`, 'data-appointment': p.appointmentId, 'data-state': p.state, 'data-code': p.code },
       h('div', { class: 'cl-row-text' },
