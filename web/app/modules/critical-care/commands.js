@@ -97,9 +97,9 @@ const bedOf = (unit, bedId) => unit.beds.get(bedId);
 const heldWord = (unit, b) => `${b.word} is held for ${label(b.heldFor)}`;
 
 // A write: check against the log (in precheck, and again inside appendChecked on the fresh log), then append.
-function write({ name, summary, roles, input, check, make, audit, example, agents }) {
+function write({ name, summary, roles, input, check, make, audit, example, agents, witness }) {
   return {
-    name, summary, kind: 'write', roles, approval: true, ...(agents === false ? { agents: false } : {}),
+    name, summary, kind: 'write', roles, approval: true, ...(agents === false ? { agents: false } : {}), ...(witness ? { witness } : {}),
     input: { type: 'object', additionalProperties: false, ...input },
     output: WRITE_OUT,
     target: (inp) => ({ id: inp.code || inp.bedId || GUIDE_SUBJECT, word: inp.code ? 'patient' : inp.bedId ? 'bed' : 'guide' }),
@@ -228,7 +228,7 @@ export const COMMANDS = [
     example: { input: { bedId: 'ccu-bed-08' }, needs: 'A closed bed. ospeli_critcare_board shows which beds are closed.' },
   }),
   write({
-    name: 'ospeli_critcare_admit',
+    name: 'ospeli_critcare_admit', witness: true, // #316: a patient in a unit bed is seen, as ospeli_beds_admit
     summary: 'Record that a referred patient (a patient code waiting for a bed) is now in one of the unit\'s open, empty beds. The clinical team decides who is admitted; Ospeli records the time. Open the referral first with ospeli_codes_open (kind critical-care-stay).',
     roles: NURSE, input: { required: ['code', 'bedId'], properties: { code: CODE, bedId: BED } },
     check: async (core, inp, ev_, unit) => {
@@ -326,7 +326,7 @@ export const COMMANDS = [
     example: { input: { code: 'pc-00001', wardId: 'ward-a1' }, needs: 'A patient ready to step down with a ward bed asked for. ospeli_critcare_board lists them.' },
   }),
   write({
-    name: 'ospeli_critcare_record_left',
+    name: 'ospeli_critcare_record_left', witness: true, // #316: a patient gone from the unit is seen, as ospeli_beds_mark_vacated
     summary: 'Record that a patient left the unit, and where to: a ward (step down, with the ward), a transfer to another hospital (with a reason: no bed, no staff, specialist care, other), or other. The bed becomes empty. Undo within 10 minutes with ospeli_critcare_undo.',
     roles: ['cc-nic', 'bed-manager'], input: { required: ['code', 'destination'], properties: {
       code: CODE, destination: enumOf(DESTINATIONS, 'Where to'), wardId: { ...WARD, description: 'With destination "ward": which ward.' }, reason: enumOf(TRANSFER_REASONS, 'With destination "transfer-out": why') } },

@@ -472,8 +472,8 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_transfers_step',
-    summary: 'Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; the screen calls it "Received": the receiving person has the patient; it ends the journey and frees the vehicle; a journey at its destination longer than the set time with no Received is flagged on the board). A step out of order is refused with the next valid step. An agent\'s call becomes a proposal for a person.',
-    kind: 'write', roles: ['driver', 'transport-coordinator'], approval: true,
+    summary: 'Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; the screen calls it "Received": the receiving person has the patient; it ends the journey and frees the vehicle; a journey at its destination longer than the set time with no Received is flagged on the board). A step out of order is refused with the next valid step.',
+    kind: 'write', roles: ['driver', 'transport-coordinator'], approval: true, witness: true, // #316: arrived, departed and handed over are seen; its undo is people only (#216)
     input: { type: 'object', additionalProperties: false, required: ['transferId', 'step'], properties: { transferId: TRF, step: { type: 'string', enum: STEPS.map((x) => x.id), description: 'The next step: arrived-pickup, departed, arrived-destination or handed-over.' }, expectedState: STATE_IN } },
     snapshot: snapshotTransfer,
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, transferId: TRF, state: { type: 'string' }, nextStep: { type: ['string', 'null'] }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },

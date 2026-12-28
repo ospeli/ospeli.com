@@ -19081,8 +19081,9 @@
         "support-supervisor"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -35495,15 +35496,16 @@
     },
     {
       "name": "ospeli_transfers_step",
-      "summary": "Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; the screen calls it \"Received\": the receiving person has the patient; it ends the journey and frees the vehicle; a journey at its destination longer than the set time with no Received is flagged on the board). A step out of order is refused with the next valid step. An agent's call becomes a proposal for a person.",
+      "summary": "Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; the screen calls it \"Received\": the receiving person has the patient; it ends the journey and frees the vehicle; a journey at its destination longer than the set time with no Received is flagged on the board). A step out of order is refused with the next valid step.",
       "kind": "write",
       "roles": [
         "driver",
         "transport-coordinator"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -43495,8 +43497,9 @@
         "cc-nic"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -44040,8 +44043,9 @@
         "bed-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -45738,6 +45742,13 @@
       "humanApproval": true,
       "agentsMayCall": true,
       "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "witnessSteps": {
+        "field": "outcome",
+        "values": [
+          "held"
+        ],
+        "note": "people only: a person who was there records this: an agent's call with outcome held is refused and nothing is queued."
+      },
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -45863,8 +45874,9 @@
         "immunisation-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,

@@ -254,9 +254,9 @@ function decideUndo(st, input, role) {
   return { events: [ev('publichealth.reading-undone', dev.id, role, st.now, { readingAt: last.at, reason: input.reason || UNDO_REASONS[0] })], audit: ['publichealth.reading-undone', dev.id, { celsius: last.celsius }] };
 }
 
-function writeCommand({ name, summary, roles, people = false, required = [], properties, target, decide, example }) {
+function writeCommand({ name, summary, roles, people = false, witness, required = [], properties, target, decide, example }) {
   return {
-    name, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}),
+    name, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}), ...(witness ? { witness } : {}),
     input: { type: 'object', additionalProperties: false, required, properties },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, events: EVENT_SEQS, proposal: { type: 'object' } } },
     target, wardOf: everyWardOrOutside, // sessions and devices are site-wide
@@ -307,6 +307,7 @@ export const COMMANDS = [
   },
   writeCommand({
     name: 'ospeli_publichealth_session_report', roles: [OUTREACH, MANAGER],
+    witness: { field: 'outcome', values: ['held'] }, // #316: a session that ran, with doses given, is seen, as ospeli_slots_session_change "held"
     summary: `Record what happened at an immunisation session, on its day or after: "held" with one line per vaccine (vials opened and doses given, as counts for the whole session), or "not held" with a reason picked from a list. Doses given can never be more than the doses in the vials opened. The same report sent twice writes nothing; a different one is refused until the first is undone (ospeli_publichealth_undo, within ${UNDO_MINUTES} minutes). Counts only: no person, no individual record.`,
     required: ['sessionId', 'outcome'],
     properties: { sessionId: SESSION, outcome: { type: 'string', enum: ['held', 'not-held'], description: 'held: it ran. not-held: it did not run.' },
@@ -320,7 +321,7 @@ export const COMMANDS = [
     example: { input: { sessionId: 'ses-08001', outcome: 'held', lines: [{ itemId: 'vac-mr', vialsOpened: 3, dosesGiven: 24 }] }, needs: 'An immunisation session today or earlier with nothing recorded: ospeli_publichealth_today lists them (mayReport).' },
   }),
   writeCommand({
-    name: 'ospeli_publichealth_temperature_record', roles: [OUTREACH, MANAGER],
+    name: 'ospeli_publichealth_temperature_record', roles: [OUTREACH, MANAGER], witness: true, // #316: a reading from a thermometer is seen, as ospeli_stock_count
     summary: `Record a fridge or cold box temperature in °C, read from its thermometer. A reading outside ${SAFE_MIN} to ${SAFE_MAX} °C starts an excursion; the next reading back inside ends it. The same reading again within two minutes is a double tap and writes nothing (send again: true for a real second reading). Ospeli does not decide whether vaccine is fit to use.`,
     required: ['deviceId', 'celsius'],
     properties: { deviceId: DEVICE, celsius: { type: 'number', minimum: MIN_CELSIUS, maximum: MAX_CELSIUS, description: `The temperature in °C, for example 4.5. Rounded to one decimal. From ${MIN_CELSIUS} to ${MAX_CELSIUS}.` },
