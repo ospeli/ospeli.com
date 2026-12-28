@@ -108,13 +108,13 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await tick(page, 100); await main('step'); await tick(page, 300); await main('waiting');
     await run(page, 'ospeli_walks_finish');
 
-    // The Result: walk 2's row for the nurse says its note and that its time is unsure.
+    // The Result: walk 2's row for the nurse says when the note was made and that its time is unsure.
     await page.goto(`${env.appUrl}#/process/${mapId}`);
     await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     const row = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] tbody tr')].filter((tr) => tr.querySelector('th b')?.textContent.includes('Seen by a nurse'))
       .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.replace(/\s+/g, ' ').trim()))[0]);
     assert.doesNotMatch(row[0], /unsure|noted/, 'walk 1 says neither');
-    assert.match(row[1], / · 1 time noted during this wait · time unsure$/);
+    assert.match(row[1], / · noted 1 min into this wait · time unsure$/);
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll on the Result');
     assert.deepEqual(await seriousFaults(page), [], 'axe: the Result');
     // Edit map: the step list says on how many walks its time was unsure.

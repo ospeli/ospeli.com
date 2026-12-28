@@ -36,7 +36,8 @@ export async function notedWalk(page) {
   return run(page, 'ospeli_walks_finish');
 }
 
-const HEAD = 'Longest wait: 2 min 20 s before “Picked” (1 time noted during this wait)';
+// Since #223 item 1 (panel night list, 28 Dec 2026) a note says how far into its wait it was made, not only a count.
+const HEAD = 'Longest wait: 2 min 20 s before “Picked” (noted 1 min into this wait)';
 
 for (const [width, height] of [[360, 740], [1280, 800]]) {
   test(`${width} px: a wait with notes says so on its row, beside the headline, in Copy as text and the CSV`, async () => {
@@ -45,8 +46,8 @@ for (const [width, height] of [[360, 740], [1280, 800]]) {
     await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]', { state: 'attached' });
     assert.equal(flat(await page.textContent('[data-test="walk-longest"]')), HEAD);
     assert.deepEqual(await page.$$eval('[data-test="bar-longest"]', (ps) => ps.map((p) => p.textContent.replace(/\s+/g, ' ').trim())), [HEAD]);
-    assert.match((await cells(page, 'Picked'))[0], / · 1 time noted during this wait$/);
-    assert.match((await cells(page, 'Entered'))[0], / · 2 times noted during this wait$/);
+    assert.match((await cells(page, 'Picked'))[0], / · noted 1 min into this wait$/);
+    assert.match((await cells(page, 'Entered'))[0], / · noted 40 s and 1 min into this wait$/);
     assert.doesNotMatch((await cells(page, 'Labelled'))?.[0] || '', /noted/);
     // The first phone screen still answers where the longest wait is.
     const head = await page.evaluate(() => { const r = document.querySelector('[data-test="walk-longest"]').getBoundingClientRect(); return { bottom: r.bottom, vh: window.innerHeight, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
@@ -58,8 +59,8 @@ for (const [width, height] of [[360, 740], [1280, 800]]) {
     await page.click('[data-test="result-copy"]');
     const copied = await page.waitForFunction(() => window.__copied).then((x) => x.jsonValue());
     assert.equal(copied.split(HEAD).length, 3, 'the headline and the walk\'s own line both say it');
-    assert.match(copied, /\n3\. Picked \([^)]*\): wait [^\n]* · 1 time noted during this wait\n/);
-    assert.match(copied, /\n2\. Entered \([^)]*\): wait [^\n]* · 2 times noted during this wait\n/);
+    assert.match(copied, /\n3\. Picked \([^)]*\): wait [^\n]* · noted 1 min into this wait\n/);
+    assert.match(copied, /\n2\. Entered \([^)]*\): wait [^\n]* · noted 40 s and 1 min into this wait\n/);
     // The CSV: a number in its own column, 0 where nothing was noted.
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-test="result-csv"]')]);
     const lines = (await readFile(await dl.path(), 'utf8')).replace(/^﻿/, '').trimEnd().split('\r\n').map((l) => l.split(',').map((f) => f.replace(/^"|"$/g, '')));

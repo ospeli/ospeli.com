@@ -2,7 +2,7 @@
 // only where that walk was paused during that time, "the same" only within 10%, and the walk
 // counts said as "1 of 2 walks", never "all 1 walks". Pure functions over the numbers the core
 // gives (core/walk.js); nothing here changes a number, it only says it.
-import { MIN_LONGEST_WAIT_SEC, waitPlace, longestWaits, wholeWaits, infoWords } from '../core/walk.js';
+import { MIN_LONGEST_WAIT_SEC, waitPlace, longestWaits, wholeWaits, infoWords, listWords } from '../core/walk.js';
 import { minWords, minWords as wholeMin, stepTime, tiedWords, SECONDS_UNDER } from '../core/durations.js';
 
 // Local definition, an example setting and not a standard: two walks' times are called "the same"
@@ -73,9 +73,19 @@ export const interruptedPart = (x) => (x.interruptedWaitSec > 0 ? ` (${waitWords
 
 // How many times the person walking tapped "Mark a moment" during a wait (#219: a call, a query;
 // a count only, no words are kept): "1 time noted during this wait". Empty when none.
-export const notedWords = (n) => (n > 0 ? `${n} ${n === 1 ? 'time' : 'times'} noted during this wait` : '');
-// Beside a wait named in a sentence: " (2 times noted during this wait)". x: a step with notedInWait.
-export const notedPart = (x) => (x?.notedInWait > 0 ? ` (${notedWords(x.notedInWait)})` : '');
+// Where the walk kept how far into the wait each note was made (at: seconds from the wait's start, one per
+// note; #223 item 1, settled: offsets, no clock time), it says when instead: "noted 4 and 11 min into this
+// wait". Each note is said, in the order they came; none is added to another. Whole minutes, rounded down
+// (a note 4 min 50 s in is "4 min" in), from a minute; seconds under a minute: "noted 40 s and 4 min into this wait".
+export const notedWords = (n, at = null) => (!(n > 0) ? '' : Array.isArray(at) && at.length === n ? `noted ${offsetsWords(at)} into this wait`
+  : `${n} ${n === 1 ? 'time' : 'times'} noted during this wait`);
+function offsetsWords(at) {
+  const parts = [...at].map((v) => Math.max(0, Math.floor(+v || 0))).sort((a, b) => a - b).map((v) => (v < 60 ? [v, 's'] : [Math.floor(v / 60), 'min']));
+  return parts.every((p) => p[1] === parts[0][1]) ? `${listWords(parts.map((p) => String(p[0])))} ${parts[0][1]}` : listWords(parts.map((p) => `${p[0]} ${p[1]}`));
+}
+// Beside a wait named in a sentence: " (2 times noted during this wait)", or " (noted 4 and 11 min into this
+// wait)". x: a step with notedInWait, and notedAtSec where the walk kept it.
+export const notedPart = (x) => (x?.notedInWait > 0 ? ` (${notedWords(x.notedInWait, x.notedAtSec)})` : '');
 // Beside a wait named in a sentence, when the person walking marked that step's times unsure (#124 item 4).
 export const unsurePart = (x) => (x?.unsure ? ' (time unsure)' : '');
 
@@ -229,13 +239,14 @@ export function longestWalks(rg, records = null) {
   // A call last in the visit is named after the step before it (#246 point 1).
   const one = (l) => (l.after ? `${timeOf(l)} after “${l.after}”` : `${timeOf(l)} ${stood(l) ? 'at' : 'before'} “${l.name}”`);
   // "Mark a moment" during that wait (#219), with the walk it was noted on when there are two or more.
+  // Each walk's own notes, when in that wait where the walk kept it (#223 item 1): never added across walks.
   // "Time unsure" (#124 item 4) on the walks where the person walking marked that step.
   const noted = (l) => {
-    const said = l.walks.map((n) => [n, valOf(l, n)?.noted || 0]).filter((x) => x[1] > 0);
+    const said = l.walks.map((n) => [n, valOf(l, n)?.noted || 0, valOf(l, n)?.notedAt || null]).filter((x) => x[1] > 0);
     const unsure = l.walks.filter((n) => valOf(l, n)?.unsure);
     const tail = !unsure.length ? '' : l.walks.length === 1 ? ' (time unsure)' : ` (time unsure on walk ${unsure.join(' and ')})`;
     if (!said.length) return tail;
-    return `${l.walks.length === 1 ? ` (${notedWords(said[0][1])})` : ` (${said.map(([n, c]) => `${notedWords(c)} on walk ${n}`).join('; ')})`}${tail}`;
+    return `${l.walks.length === 1 ? ` (${notedWords(said[0][1], said[0][2])})` : ` (${said.map(([n, c, a]) => `${notedWords(c, a)} on walk ${n}`).join('; ')})`}${tail}`;
   };
   // A step that was only a call, message or form, read as inside that wait (#219 point 2), with its walk when there are two or more.
   const info = (l) => {
