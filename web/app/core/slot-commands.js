@@ -98,7 +98,7 @@ export function slotCommands(packs = []) {
     }
   }
   // What a person can do with an appointment that has no final status yet.
-  const waysOut = (a) => (a.state === 'booked' ? ['no-show', 'cancel'] : a.state === 'called' ? ['finished', 'seen-no-times', 'left'] : ['seen-no-times', 'left']);
+  const waysOut = (a) => (a.state === 'booked' ? ['no-show', 'seen-no-times', 'cancel'] : a.state === 'called' ? ['finished', 'seen-no-times', 'left'] : ['seen-no-times', 'left']);
   const invalid = (why, detail = null) => new CommandError('invalid-input', why, detail);
   const conflict = (why, detail = null) => new CommandError('conflict', why, detail);
   const typeOf = (id) => {
@@ -433,8 +433,10 @@ export function slotCommands(packs = []) {
       if (step === 'seen-no-times') {
         // For a patient who was seen but not tapped through. From the patient's own booked time on,
         // so it cannot stand in for the real steps before the visit could have happened.
-        if (a.state === 'booked') throw conflict('This patient has not been marked arrived. If they did not come, record a missed appointment. If they were seen, mark Arrived first: it records the time you tap it, not the time they came.', { state: a.state });
         if (!isOpenAppointment(a)) throw conflict(`This appointment is ${APPOINTMENT_STATES[a.state].name.toLowerCase()}. No more steps can be marked.`, { state: a.state });
+        // #144: straight from booked (seen, never marked Arrived): any day until the session is held; no arrival time.
+        const s = c.d.sessions.get(a.sessionId);
+        if (a.state === 'booked' && (!s || (s.state !== 'planned' && s.state !== 'reduced'))) throw conflict(`This session is marked as ${SESSION_STATES[s?.state]?.name.toLowerCase() || 'closed'}: its visits can no longer be closed. If one is wrong, tell the person who runs this session.`, { sessionState: s?.state ?? null });
         const due = dueMs(c.d, a);
         if (Date.parse(c.now) < due) throw conflict(`"${NO_TIMES_NAME}" is for a patient who was seen but not tapped through. It can be used from the patient's booked time, ${siteClock(c, due)}.`, { from: new Date(due).toISOString() });
         return { out: { appointmentId: a.id, state: 'finished' }, events: [ev('appointment.seen-no-times', a.id, role, c.now, null)],
@@ -493,7 +495,7 @@ export function slotCommands(packs = []) {
       may(type, ['stepRoles'], role, 'correct a step in');
       const { undo } = input;
       const close = UNDO_CLOSES[undo]; // #144: undo a close ("Left before being seen", "Seen, no times")
-      const back = close ? (a.calledAt ? 'called' : 'arrived') : UNDO_STEPS[undo];
+      const back = close ? (a.calledAt ? 'called' : a.arrivedAt ? 'arrived' : 'booked') : UNDO_STEPS[undo]; // #144: closed from booked goes back to booked
       const from = close ? (undo === 'left' ? 'cancelled' : 'finished') : undo; // the state the undo starts from
       const reason = input.reason ?? UNDO_REASON_DEFAULT;
       if (reason !== UNDO_REASON_DEFAULT && undo !== 'no-show') throw invalid(`"${reason}" is for undoing a missed appointment. Do not give a reason here.`, { reasons: [UNDO_REASON_DEFAULT] });
@@ -812,7 +814,7 @@ export function slotCommands(packs = []) {
     write({
       // #227: every step (arrived, called, finished, no-show, seen) is seen by a person who was there.
       verb: 'step', witness: true, roles: union('stepRoles'), target: (input) => ({ id: input.appointmentId, word: 'appointment' }),
-      summary: `Mark one step of an appointment: arrived, then called, then finished, in that order (arrived and called on the session's own day only, the site's date; finished afterwards closes out a late visit); or no-show, with a reason, only for a patient who never arrived and only after the booked time plus the grace (an example setting, not a standard; for a booking made or moved into a time already past, the grace counts from that booking or move). "seen-no-times" closes a patient who arrived and was seen but was not tapped through, from their booked time on: attended and finished with no call or finish time, left out of the waiting, start and overrun figures, which say how many. Each step is written once with its time; the same step sent twice answers done and writes nothing. No clinical step and no outcome is recorded.`,
+      summary: `Mark one step of an appointment: arrived, then called, then finished, in that order (arrived and called on the session's own day only, the site's date; finished afterwards closes out a late visit); or no-show, with a reason, only for a patient who never arrived and only after the booked time plus the grace (an example setting, not a standard; for a booking made or moved into a time already past, the grace counts from that booking or move). "seen-no-times" closes a patient who was seen but was not tapped through, from their booked time on: attended and finished with no call or finish time, left out of the waiting, start and overrun figures, which say how many. It also closes a patient seen but never marked Arrived, straight from booked, on any day until the session is held, with no arrival time. Each step is written once with its time; the same step sent twice answers done and writes nothing. No clinical step and no outcome is recorded.`,
       required: ['appointmentId', 'step'],
       properties: { appointmentId: APPOINTMENT_ID, step: { type: 'string', enum: ['arrived', 'called', 'finished', 'no-show', 'seen-no-times'], description: `arrived: the patient is here. called: called in from the wait. finished: the visit is over, tapped at the time it ended. no-show: never arrived. seen-no-times: "${NO_TIMES_NAME}", for a patient who was seen but not tapped through.` },
         reason: { type: 'string', enum: reasons.noShow, description: `Only for no-show, and needed then: ${reasons.noShow.join(', ')}.` }, expectedState: EXPECTED(APPOINTMENT_STATE, 'appointment') },
@@ -827,7 +829,7 @@ export function slotCommands(packs = []) {
     }),
     write({
       verb: 'step_correct', roles: union('stepRoles'), people: true, target: (input) => ({ id: input.appointmentId, word: 'appointment' }),
-      summary: 'Undo a step marked by mistake. Undo "arrived": back to booked, only before the patient is called in. Undo "called": back to arrived, keeping the arrival time, only before finished. Undo "finished": back to called, keeping the earlier times, only for a type of session set up to allow it (an operating list: "out of theatre" tapped on the wrong case; a clinic visit stays final). Undo "no-show" (a missed appointment): back to booked, only on the same day and before the session is marked held. Undo "left" (left before being seen) or "seen-no-times": back to called if the patient was called in, else to arrived, keeping the times, only on the site day the close was tapped and only on the phone that added the visit. Undo "cancelled": back to booked, only for a type of session set up to allow it (a home-visit round: "could not visit" tapped on the wrong stop), only for a cancel made before the patient arrived, on the same day, while its place is free; elsewhere book again. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.',
+      summary: 'Undo a step marked by mistake. Undo "arrived": back to booked, only before the patient is called in. Undo "called": back to arrived, keeping the arrival time, only before finished. Undo "finished": back to called, keeping the earlier times, only for a type of session set up to allow it (an operating list: "out of theatre" tapped on the wrong case; a clinic visit stays final). Undo "no-show" (a missed appointment): back to booked, only on the same day and before the session is marked held. Undo "left" (left before being seen) or "seen-no-times": back to called if the patient was called in, else to arrived, else (closed straight from booked) to booked, keeping the times, only on the site day the close was tapped and only on the phone that added the visit. Undo "cancelled": back to booked, only for a type of session set up to allow it (a home-visit round: "could not visit" tapped on the wrong stop), only for a cancel made before the patient arrived, on the same day, while its place is free; elsewhere book again. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.',
       required: ['appointmentId', 'undo'],
       properties: { appointmentId: APPOINTMENT_ID, undo: { type: 'string', enum: [...Object.keys(UNDO_STEPS), ...Object.keys(UNDO_CLOSES)], description: 'The step to undo, which must be the state the appointment is in now: arrived, called, finished or cancelled (each only where the type of session allows it) or no-show; or a close: left (left before being seen) or seen-no-times.' },
         reason: { type: 'string', enum: UNDO_REASONS, description: `Optional pick. Default: "${UNDO_REASON_DEFAULT}". "Patient arrived late" is for undoing a missed appointment only.` }, expectedState: EXPECTED(APPOINTMENT_STATE, 'appointment') },

@@ -10,7 +10,7 @@
 
 import { roundPercent } from '../../core/durations.js';
 import {
-  utilisation, noShowRate, waitInClinic, waitPastBooked, firstCalledVsStart, overrun, sessionFill, appointmentsOf, holdsPlace, slotTimes, placeTaken, dueMs, localInstant, localDate, addDays, weekdayOf,
+  utilisation, noShowRate, waitInClinic, waitPastBooked, firstCalledVsStart, overrun, sessionFill, appointmentsOf, holdsPlace, cameIn, slotTimes, placeTaken, dueMs, localInstant, localDate, addDays, weekdayOf,
 } from '../../core/slots.js';
 import { stageToFirstAttended, codeLabel, waitingDays, attendanceOf } from '../../core/codes.js';
 
@@ -150,7 +150,7 @@ export function usedSlots(d, { since, until, service = null }) {
     const kept = appointmentsOf(v, s.id).filter(holdsPlace);
     const m = Math.min(kept.filter((a) => a.state === 'no-show').length, f.capacity);
     const n = Math.min(f.booked, f.capacity);
-    used += n; missed += m; attended += Math.min(kept.filter((a) => a.arrivedAt).length, n - m);
+    used += n; missed += m; attended += Math.min(kept.filter(cameIn).length, n - m); // #144: seen from booked too
   }
   return { used, attended, missed };
 }
@@ -221,7 +221,7 @@ export function dayOf(d, s, now) {
     empty: s.state === 'cancelled' ? 0 : Math.max(0, fill.capacity - fill.booked),
     cancelled: count((a) => a.state === 'cancelled' && !a.arrivedAt), missed: count((a) => a.state === 'no-show'),
     cancelledOnTheDay: cancelledOnTheDay(d, s), // #185: of those, cancelled on the clinic's own day (site clock)
-    attended: count((a) => a.arrivedAt), finished: count((a) => a.state === 'finished'),
+    attended: count(cameIn), finished: count((a) => a.state === 'finished'),
     toCome: count((a) => a.state === 'booked'), waitingNow: waiting.length, longestWaitMinutes: waiting.length ? Math.max(...waiting) : null,
     withClinician: count((a) => a.state === 'called'), leftBeforeSeen: count((a) => a.state === 'cancelled' && a.arrivedAt),
     firstCalledMinutes: first.minutes, overrunMinutes: open.length ? null : end.minutes, // only once nobody is still booked, waiting or in

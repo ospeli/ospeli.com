@@ -534,7 +534,7 @@ function queueScreen(ctx) {
     if (mayCorrect && p.mayUndo && (p.state === 'cancelled' || p.state === 'finished')) {
       const name = p.state === 'cancelled' ? data.picks.leftReason : data.picks.noTimesName;
       extra.push(detailsBox('Closed by mistake?', 'wrong-closed', `unclose:${p.appointmentId}`,
-        h('p', { class: 'cl-hint' }, `${p.label} is back ${p.calledAt ? 'with the clinician' : 'waiting'}, with the times kept. Only today, before the clinic is finished. The close and the undo both stay in the record.`),
+        h('p', { class: 'cl-hint' }, `${p.label} is back ${p.calledAt ? 'with the clinician, with the times kept' : p.arrivedAt ? 'waiting, with the times kept' : 'as not arrived yet'}. Only today, before the clinic is finished. The close and the undo both stay in the record.`),
         undoBtn(p, p.state === 'cancelled' ? 'left' : 'seen-no-times', `Undo ${name}`)));
     }
     const done = ['finished', 'no-show', 'cancelled'].includes(p.state);
@@ -950,12 +950,10 @@ function summaryScreen(ctx) {
         : c.open.every((a) => a.elsewhere) ? `Still open (${c.open.length}): added on another phone, so that desk closes ${c.open.length === 1 ? 'it' : 'them'}.`
         : `Still open (${c.open.length}): close each one${c.open.some((a) => a.elsewhere) ? ' added on this phone' : ''}, then finish the clinic.`)),
       rows.length && mayStep ? h('p', { class: 'cl-hint', 'data-test': 'identity' }, IDENTITY_WORDS) : null,
-      // Issue #155: the queue link opens today's queue, and Arrived is marked on the clinic's own day,
-      // so a past day's close-out has no link and says what is true.
-      rows.some((a) => a.state === 'booked') ? h('p', { class: 'cl-hint', 'data-test': 'seen-not-arrived' }, pastDay
-        ? `Seen on ${shortDate(c.date)} but never marked Arrived? Do not record a missed appointment. Arrived is marked only on the clinic's own day, so this booking stays open: a way to close it on a later day is not built yet.`
-        : 'Seen but never marked Arrived? Do not record a missed appointment: mark Arrived on the clinic queue, then come back here for "Seen, no times".') : null,
-      rows.some((a) => a.state === 'booked') && !pastDay ? h('p', {}, h('a', { class: 'btn btn-ghost btn-small', href: '#/clinics/queue', 'data-test': 'to-queue' }, 'Open the clinic queue')) : null,
+      // #144 (panel 28 Dec item 4): seen but never marked Arrived is closed here straight from booked, on the
+      // day or a later one, with no arrival time; so no link to the queue (#155) and no false missed appointment.
+      rows.some((a) => !a.elsewhere && a.state === 'booked') ? h('p', { class: 'cl-hint', 'data-test': 'seen-not-arrived' },
+        `Seen${pastDay ? ` on ${shortDate(c.date)}` : ''} but never marked Arrived? Do not record a missed appointment: "${data.picks.noTimesName}" closes the visit as attended, with no arrival, call or finish time.`) : null,
       rows.some((a) => !a.elsewhere && a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'late-finish' }, 'A Finished tapped now is recorded at this time, after the clinic\'s end, so the overrun figure will include it.') : null,
       // #456 r11: these hints are for rows closed here; a row added on another phone has no buttons to explain.
       // #455: a patient already called in keeps the call time when closed this way, so their wait stays in the
@@ -974,7 +972,8 @@ function summaryScreen(ctx) {
           a.state === 'arrived' || a.state === 'called' ? step(a, 'seen-no-times', data.picks.noTimesName, { attrs: { 'data-test': 'seen-no-times' } }) : null,
           a.state === 'arrived' ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_cancel',
             onclick: (e) => { remember(e, a, 'Left before being seen'); e.currentTarget.disabled = true; act('ospeli_slots_cancel', { appointmentId: a.appointmentId, by: 'patient', reason: data.picks.leftReason, expectedState: 'arrived' }, `${a.label}: left before being seen`); } }, 'Left before being seen') : null,
-          a.state === 'booked' && a.mayMarkMissed ? data.picks.missedReasons.map((r) => step(a, 'no-show', `Missed appointment: ${r.toLowerCase()}`, { reason: r, attrs: { 'data-reason': r } })) : null)
+          a.state === 'booked' && a.mayMarkMissed ? data.picks.missedReasons.map((r) => step(a, 'no-show', `Missed appointment: ${r.toLowerCase()}`, { reason: r, attrs: { 'data-reason': r } })) : null,
+          a.state === 'booked' ? step(a, 'seen-no-times', data.picks.noTimesName, { attrs: { 'data-test': 'seen-no-times' } }) : null) // #144: last, never the first tap
           : h('p', { class: 'cl-hint' }, `Closed by ${roleNames('ospeli_slots_step')}.`))))));
   }
   function clinicCard(c) {

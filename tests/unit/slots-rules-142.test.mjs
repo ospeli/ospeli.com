@@ -67,7 +67,7 @@ test('a session cannot be marked held while a booking has no final state; the re
   const n0 = await core.eventCount();
   await assert.rejects(run(core, 'ospeli_slots_session_change', { sessionId: s.sessionId, change: 'held' }, 'ops-manager'), (e) => {
     assert.ok(code('conflict')(e));
-    assert.deepEqual(e.detail.open, [{ appointmentId: a.appointmentId, code: 'pc-00001', state: 'booked', can: ['no-show', 'cancel'] }, { appointmentId: b.appointmentId, code: 'pc-00002', state: 'arrived', can: ['seen-no-times', 'left'] }]);
+    assert.deepEqual(e.detail.open, [{ appointmentId: a.appointmentId, code: 'pc-00001', state: 'booked', can: ['no-show', 'seen-no-times', 'cancel'] }, { appointmentId: b.appointmentId, code: 'pc-00002', state: 'arrived', can: ['seen-no-times', 'left'] }]);
     assert.match(e.message, /2 patients in this session have no final status/);
     return true;
   });
