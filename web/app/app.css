@@ -985,6 +985,8 @@ html[data-site="connect"] .layout { display: block; }
 .walk-before-foot a { display: inline-block; padding: 12px 6px; font-weight: 700; }
 /* The map walked last, offered first on a first walk from the bottom bar (ospeli/ospeli#376): the next visit goes onto it. */
 .walk-add-box { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+/* The person's own map leads the screen (walk-one-map): the line goes under it, before the title for a new map. */
+.walk-add-box.is-first { padding: 0 0 8px; border-top: 0; border-bottom: 1px solid var(--line); }
 .walk-practice { margin: 0; line-height: 1.35; }
 @media (max-width: 379px), (max-height: 700px) { .walk-before { gap: 6px; padding: 12px; } .walk-before .walk-before-list, .walk-before .walk-practice { font-size: .9375rem; line-height: 1.3; gap: 2px; } }
 .walk-title-head { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }

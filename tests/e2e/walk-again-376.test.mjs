@@ -56,10 +56,12 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
       const r = await add.boundingBox();
       assert.ok(r.height >= 44 && r.x >= 0 && r.x + r.width <= width, `the offer is a 44 px target on the screen (${JSON.stringify(r)})`);
       assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('[data-test="walk-add"]')).fontSize)) >= 15);
-      // 25 Dec 2026, 30 reviews: the person's own walk comes first; the offer is the quieter button under "Start the walk".
+      // walk-one-map (28 Dec 2026): the person's own map leads, filled, above the title a new map needs; "Start the walk"
+      // (a new map) is the quieter button under it. Only the made-up example's map is the quieter choice (30 reviews, 25 Dec).
+      assert.ok(r.y < (await page.locator('#wk-title').boundingBox()).y);
       assert.ok((await page.locator('#wk-title').boundingBox()).y < (await page.locator('[data-test="walk-before-ok"]').boundingBox()).y);
-      assert.ok((await page.locator('[data-test="walk-before-ok"]').boundingBox()).y < r.y);
-      assert.ok(await add.evaluate((x) => x.classList.contains('btn-ghost')));
+      assert.ok(!(await add.evaluate((x) => x.classList.contains('btn-ghost'))));
+      assert.ok(await page.locator('[data-test="walk-before-ok"]').evaluate((x) => x.classList.contains('btn-ghost')));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'no sideways scroll');
       if (no === 2) await shot(page, `walk-again-offer-${width}`);
       await add.tap();
