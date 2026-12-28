@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, CommandError, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 import { deriveSlots, serviceMismatched } from '../../web/app/core/slots.js';
@@ -25,7 +25,7 @@ const opened = (c, service) => ev('code.opened', c, { kind: 'outpatient-referral
 async function site() {
   let t = Date.parse(NOW);
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t += 1000) });
-  await loadSyntheticHospital(core, { end: NOW, modules: false });
+  await loadHospital(core, { end: NOW, modules: false });
   await core.appendEvents([session('ses-00001', 'eye'), session('ses-00002', 'diabetes'), session('ses-00003', 'diabetes', '2026-11-10'),
     opened('pc-00001', 'eye'), opened('pc-00002', 'eye'), opened('pc-00003', 'diabetes')], 'system', 'hand-built clinics');
   const run = (name, input, role = 'booking-clerk', type = 'human') => runCommand(core, name, input, { type, role });

@@ -166,10 +166,13 @@ export function slotCommands(packs = []) {
   // purpose (serviceMismatch "on-purpose"). Without the pick the answer names both services, so a screen
   // asks "Book here anyway" or "Pick another clinic"; nothing is written. A move within the other service
   // a booking was already put in on purpose is no new pick. Returns true when the pick is taken.
+  // Only a service the session's own type lists counts: a list of another kind (a community programme
+  // booked onto a home-visit round) is how those sessions are filled, not another service.
   const serviceWordOf = (c, id) => ownServiceWord(c, id) ?? serviceWords[id] ?? id;
   function serviceMatch(c, s, code, input, from = null) {
     const codeService = c.d.codes.get(code)?.service ?? null;
-    const other = Boolean(s.service && codeService && s.service !== codeService && from?.service !== s.service);
+    const sameKind = Boolean(codeService && sessionTypes.get(s.sessionType)?.services?.[codeService]);
+    const other = Boolean(s.service && sameKind && s.service !== codeService && from?.service !== s.service);
     if (!other) {
       if (input.serviceMismatch != null) throw invalid('serviceMismatch is only for a code opened for another service than this session\'s: leave serviceMismatch out.');
       return false;
