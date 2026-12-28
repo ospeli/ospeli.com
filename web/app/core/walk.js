@@ -357,7 +357,7 @@ export const WAIT_REASONS_BASIS = 'Example setting, not a standard.';
 export const WAIT_REASON_MIN_SEC = 120;
 export const waitReasonText = (id) => WAIT_REASONS.find((r) => r.id === id)?.text || null;
 // What a step keeps when it is interrupted, carried on, ended or brought back by an undo.
-const carried = (s) => ({ ...(s.waitNotes?.length ? { waitNotes: s.waitNotes } : {}), ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason, stopOf: s.stopOf || 0 } : {}), ...(s.stopWas?.length ? { stopWas: s.stopWas } : {}), ...(s.typed ? { typed: true } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}) });
+const carried = (s) => ({ ...(s.waitNotes?.length ? { waitNotes: s.waitNotes } : {}), ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason, stopOf: s.stopOf || 0 } : {}), ...(s.stopWas?.length ? { stopWas: s.stopWas } : {}), ...(s.typed ? { typed: true } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}), ...(s.unsure ? { unsure: true } : {}) });
 // The answer for a stop is taken away (the stop was undone, or the reason was): the answer given
 // for the stop before it, if any, is the step's answer again (#190 points 1 and 2).
 function dropStopReason(s) {
@@ -497,6 +497,22 @@ export function noteWait(walk, at) {
   walk.waitNotes = [...(walk.waitNotes || []), at];
   walk.last = 'note';
   return walk;
+}
+// ---- time unsure (ospeli/ospeli#124 item 4; panel night list, 28 Dec 2026) ----
+// The person walking says a step's taps may be off (a tap came late or early). The times are kept as
+// tapped and every figure is worked out as before: the mark only says so beside them, on the map, the
+// Result and the CSV. Ended steps only (n from 1, the last ended step by default); on: false takes it
+// away. It is a tap like any other: Undo takes it back while it is the last tap (unsureTap holds the
+// step and what it was, nothing else).
+export function setUnsure(walk, { on = true, n = null } = {}) {
+  if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
+  const i = (n ?? walk.steps.length) - 1;
+  const s = walk.steps[i];
+  if (!s) throw new Error(n == null ? 'No step has ended yet.' : `This walk has ${walk.steps.length} ended steps.`);
+  walk.unsureTap = { i, was: !!s.unsure };
+  if (on) s.unsure = true; else delete s.unsure;
+  walk.last = 'unsure';
+  return s;
 }
 // Start a step. Notes made during the wait before it go with it.
 export function stepStart(walk, at, opts = {}) {
@@ -673,6 +689,12 @@ export function undoLast(walk) {
   if (walk.last === 'resume' && pauses.length && pauses[pauses.length - 1].endAt) { delete pauses[pauses.length - 1].endAt; walk.last = null; return 'resume'; }
   if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
   if (walk.last === 'skip' && walk.skipped?.length) { walk.skipped.pop(); walk.last = null; return 'skip'; }
+  // "Time unsure" (#124 item 4) taken back: the step's mark is as it was before that tap.
+  if (walk.last === 'unsure' && walk.unsureTap && walk.steps[walk.unsureTap.i]) {
+    const { i, was } = walk.unsureTap; if (was) walk.steps[i].unsure = true; else delete walk.steps[i].unsure;
+    delete walk.unsureTap; walk.last = null; return 'unsure';
+  }
+  delete walk.unsureTap;
   // A note made during a wait is a tap like any other (#219).
   if (walk.last === 'note' && walk.waitNotes?.length) { walk.waitNotes.pop(); if (!walk.waitNotes.length) delete walk.waitNotes; walk.last = null; return 'note'; }
   // The newest "did not happen" still standing, when every tap made after it has been taken back
@@ -745,6 +767,8 @@ export function walkSteps(walk) {
       ...(s.msg && !s.moment && s.planIndex == null && s.listN == null ? { inWait: true } : {}),
       // How many times something was noted during the wait before this step (#219): a count, never words.
       ...(s.waitNotes?.length ? { notedInWait: s.waitNotes.length } : {}),
+      // The person walking said the step's taps may be off (#124 item 4). The times are as tapped.
+      ...(s.unsure ? { unsure: true } : {}),
       // What its hands-on time was for, as the person walking marked it (#331; core/walk-hands-on.js). Absent: not recorded.
       ...(s.handsOn ? { handsOn: s.handsOn } : {}),
     };
@@ -804,8 +828,12 @@ function mapStepsOfWalk(walk, mapId) {
     ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
     ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
     ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}),
+    ...tapsOf(s),
   }));
 }
+// What a record or a map step keeps from a step for #124 item 4, only when there is something to keep,
+// so a walk without it reads as before (additive: no version mark, #226).
+const tapsOf = (s) => (s.unsure ? { unsure: true } : {});
 
 // A map's steps with times in seconds: measured seconds where a walk gave them, otherwise the
 // step's minutes. A step whose minutes were changed by hand no longer carries seconds.
@@ -1152,7 +1180,9 @@ export function recordFromWalk(walk, { finishedAt, mapId = null, leftover = 'not
       ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
       ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}), ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
       // A step not on the list says itself whether it only passed on information; a list step's own tick is on the list.
-      ...(walk.plan && s.planIndex == null && s.msg ? { msg: true } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}) })),
+      ...(walk.plan && s.planIndex == null && s.msg ? { msg: true } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}),
+      // "Time unsure" (#124 item 4).
+      ...tapsOf(s) })),
     ...(walk.plan ? { didNotHappen: [...(walk.skipped || []).map((i) => ids[i]), ...(leftover === 'did-not-happen' ? left : [])] } : {}),
     // A first walk's list steps not tapped before the last one tapped (#467 item 6): not timed, in no total.
     ...((gaps) => (gaps.length ? { notTimed: gaps.map((g) => g.id) } : {}))(!walk.plan && mapId ? firstWalkGaps(walk, mapId) : []),
@@ -1167,7 +1197,8 @@ export function recordFromMap(map) {
   return { id: map.walk.id, startedAt: map.walk.startedAt, finishedAt: map.walk.finishedAt, guidanceSeen: map.walk.guidanceSeen,
     ...(map.walk.clockMoved ? { clockMoved: true } : {}), ...(map.walk.notSeenSec ? { notSeenSec: map.walk.notSeenSec } : {}),
     steps: map.today.filter((s) => s.waitSec != null && s.workSec != null).map((s) => ({ stepId: s.id, waitSec: s.waitSec, workSec: s.workSec,
-      ...(s.waitNotSeenSec ? { waitNotSeenSec: s.waitNotSeenSec } : {}), ...(s.workNotSeenSec ? { workNotSeenSec: s.workNotSeenSec } : {}), ...(s.interrupted ? { interrupted: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}) })) };
+      ...(s.waitNotSeenSec ? { waitNotSeenSec: s.waitNotSeenSec } : {}), ...(s.workNotSeenSec ? { workNotSeenSec: s.workNotSeenSec } : {}), ...(s.interrupted ? { interrupted: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}),
+      ...tapsOf(s) })) };
 }
 // A map's walks as stored: in the order they were added to this phone (core/walk-order.js, #444).
 export const storedWalks = (map) => (map.walk ? (map.walks?.length ? map.walks : [recordFromMap(map)]) : []);
@@ -1237,19 +1268,21 @@ export function walkRanges(list, records) {
   // from the step before the call (#259 point 2): later walks' lists leave the call out. The call's own row is as timed.
   const whole = new Map(used.map((r) => [r, wholeWaits(r.steps, isInfo, (s) => !!s.afterVisit || (!!s.stepId && laterIds.has(s.stepId)))]));
   const steps = list.map((st, li) => {
-    const work = []; const wait = []; let happened = 0; let again = 0; let didNot = 0;
+    const work = []; const wait = []; let happened = 0; let again = 0; let didNot = 0; let unsure = 0;
     const info = infoIds.has(st.id); const prevId = info ? order[li - 1] : order.slice(0, li).filter((id) => !infoIds.has(id)).at(-1);
     for (const r of used) {
       const at = r.steps.map((s, p) => ({ ...s, p })).filter((s) => s.stepId === st.id);
       if (!at.length) { if ((r.didNotHappen || []).includes(st.id)) didNot += 1; continue; }
       happened += 1; if (at.length > 1) again += 1;
+      // A time the person walking marked unsure stays in the range as tapped (#124 item 4); the walks are counted.
+      if (at.some((s) => s.unsure)) unsure += 1;
       work.push([at.reduce((n, s) => n + s.workSec, 0), at.some((s) => s.workNotSeenSec)]);
       // A step after the visit waits from the visit's last step, whichever step that was.
       const seq = info ? r.steps : whole.get(r); const k = seq.findIndex((s) => s.stepId === st.id);
       const first = seq[k]; const before = k > 0 ? seq[k - 1].stepId : null;
       if (first.afterVisit || (prevId == null ? k === 0 : before === prevId)) wait.push([waitBeforeOf(first), !!first.waitNotSeenSec]);
     }
-    return { stepId: st.id, happened, of: used.length, didNotHappen: didNot, again, work: span(work), wait: span(wait), ...(st.afterVisit ? { afterVisit: true } : {}) };
+    return { stepId: st.id, happened, of: used.length, didNotHappen: didNot, again, work: span(work), wait: span(wait), ...(st.afterVisit ? { afterVisit: true } : {}), ...(unsure ? { unsureOn: unsure } : {}) };
   });
   // Where the longest wait fell, walk by walk: the test of whether it stays in one place.
   const tally = new Map();

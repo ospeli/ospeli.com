@@ -131,6 +131,8 @@ export function recordFromSteps(list, walk, stored = null) {
       ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
       // "Mark a moment" during the wait before it (#219): a count only.
       ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
+      // "Time unsure" (#124 item 4).
+      ...(s.unsure ? { unsure: true } : {}),
       // What its hands-on time was for (#331): absent when nobody marked it.
       ...(s.handsOn ? { handsOn: s.handsOn } : {}) })),
     notTimed: list.filter((s) => !timed.includes(s)).map((s) => s.id),
@@ -156,6 +158,8 @@ export function walkItems(list, rec) {
       interruptions: interruptionsOf(s), stoppedSec: s.interruptedWaitSec || 0, waitBeforeSec: waitBeforeOf(s), reason: waitReasonOf(s), rec: s,
       // How many times "Mark a moment" was tapped during the wait before it (#219): a count, no words.
       noted: s.notedInWait || 0,
+      // The person walking said its times may be off (#124 item 4): said beside them, every figure as tapped.
+      unsure: !!s.unsure,
       // Only a call, message or form (the list step's own tick, or the walk's for a step not on the list);
       // inWait: it is read as inside the wait it happened in when the longest wait is picked (#219 point 2).
       info: on ? !!st.msg : !!s.msg, inWait: on ? isInfoInWait(st) : !!s.inWait,
@@ -242,7 +246,7 @@ export function walksLongest(list, records, rg, only = null) {
       && !momentOf(s, s.p, list.find((x) => x.id === s.stepId)).clockStart);
     const max = Math.max(0, ...open.map(waitBeforeOf));
     const longest = inSet[k] && max >= MIN_LONGEST_WAIT_SEC ? open.filter((s) => waitBeforeOf(s) === max).map((s) => ({ key: s.stepId || `off:${s.name}`, name: s.stepId ? nameOf(s.stepId) : s.name,
-      ...afterName(s, nameOf), waitSec: max, before: true, ...(s.waitNotSeenSec ? { atLeast: true } : {}), ...(s.notedInWait ? { noted: s.notedInWait } : {}), ...(s.infoInWait ? { info: s.infoInWait, infoSec: s.infoSec, ownWaitSec: s.ownWaitSec } : {}), ...(waitReasonText(s.waitReason) ? { reason: waitReasonText(s.waitReason) } : {}) })) : [];
+      ...afterName(s, nameOf), waitSec: max, before: true, ...(s.waitNotSeenSec ? { atLeast: true } : {}), ...(s.notedInWait ? { noted: s.notedInWait } : {}), ...(s.unsure ? { unsure: true } : {}), ...(s.infoInWait ? { info: s.infoInWait, infoSec: s.infoSec, ownWaitSec: s.ownWaitSec } : {}), ...(waitReasonText(s.waitReason) ? { reason: waitReasonText(s.waitReason) } : {}) })) : [];
     return { n: k + 1, usable: inSet[k], longest };
   });
   const tally = new Map();
@@ -642,9 +646,10 @@ function cellOf(at, rec, stepId, leftOut = false) {
   const reason = at.map((x) => waitReasonText(x.rec.waitReason)).find(Boolean);
   const stop = at.map((x) => waitReasonText(x.rec.stopReason)).find(Boolean);
   return { status: 'timed', times: at.length, ...(reason ? { reason: `Reason recorded on the walk: ${reason}` } : {}), ...(stop ? { stopReason: `What stopped it, recorded on the walk: ${stop}` } : {}),
-    each: at.map((x) => ({ waitSec: x.waitBeforeSec, workSec: x.workSec, waitNotSeenSec: x.waitNotSeenSec, workNotSeenSec: x.workNotSeenSec, interruptions: x.interruptions, stoppedSec: x.stoppedSec, noted: x.noted, ...(x.moment ? { moment: true } : {}), ...(x.clockStart ? { clockStart: true } : {}) })),
+    each: at.map((x) => ({ waitSec: x.waitBeforeSec, workSec: x.workSec, waitNotSeenSec: x.waitNotSeenSec, workNotSeenSec: x.workNotSeenSec, interruptions: x.interruptions, stoppedSec: x.stoppedSec, noted: x.noted, ...(x.unsure ? { unsure: true } : {}), ...(x.moment ? { moment: true } : {}), ...(x.clockStart ? { clockStart: true } : {}) })),
     ...(at.every((x) => x.moment) ? { moment: true } : {}), ...(at.length === 1 && at[0].clockStart ? { clockStart: true } : {}), waitSec: sum('waitBeforeSec'), workSec: sum('workSec'), waitNotSeenSec: sum('waitNotSeenSec'), workNotSeenSec: sum('workNotSeenSec'),
-    interruptions: sum('interruptions'), stoppedSec: sum('stoppedSec'), noted: sum('noted') };
+    interruptions: sum('interruptions'), stoppedSec: sum('stoppedSec'), noted: sum('noted'),
+    ...(at.some((x) => x.unsure) ? { unsure: true } : {}) };
 }
 
 // A cell in words (#218, #228): the wait by the one rule for a wait ("wait 9 s", "wait 1 min 31 s", "wait 13 min"), the
@@ -665,10 +670,13 @@ function onceWords(c) {
   const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastWait(c.workSec) : waitWords(c.workSec);
   const times = c.interruptions ? `interrupted ${c.interruptions} ${c.interruptions === 1 ? 'time' : 'times'}` : '';
   const stood = c.interruptions ? ` · ${c.stoppedSec ? `stood still ${waitWords(c.stoppedSec)}, ` : ''}${times}` : '';
-  return `wait ${wait} · ${work}${stood}${notedTail(c)}`;
+  return `wait ${wait} · ${work}${stood}${notedTail(c)}${unsureTail(c)}`;
 }
 // "Mark a moment" during this wait (#219), after the cell's other words: " · 1 time noted during this wait".
 const notedTail = (c) => (c.noted > 0 ? ` · ${notedWords(c.noted)}` : '');
+// "Time unsure" (#124 item 4), last on the cell: the times beside it are as tapped.
+const unsureTail = (c) => (c.unsure ? ` · ${UNSURE_WORDS}` : '');
+export const UNSURE_WORDS = 'time unsure';
 export function cellWords(c) {
   if (c.status === 'did-not-happen') return 'did not happen';
   if (c.status === 'not-timed') return 'not timed';
@@ -681,7 +689,7 @@ export function cellWords(c) {
 // before a step: how long after the visit it started and what it took (Domain lead, 28 Nov).
 // Done more than once on a walk: the usual words.
 export function rowCellWords(r, c) {
-  if (r.afterVisit && c.status === 'timed' && !(c.times > 1)) return `${afterVisitText(waitWords(c.waitSec), waitWords(c.workSec))}${notedTail(c)}`;
+  if (r.afterVisit && c.status === 'timed' && !(c.times > 1)) return `${afterVisitText(waitWords(c.waitSec), waitWords(c.workSec))}${notedTail(c)}${unsureTail(c)}`;
   return cellWords(c);
 }
 
