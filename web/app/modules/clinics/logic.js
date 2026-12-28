@@ -228,7 +228,7 @@ export function dayOf(d, s, now) {
     // #144 point 4: when nobody had arrived by the planned start (the first booked patients missed or came
     // late), the start figure alone blames the clinic; beside it, the first call against the first arrival.
     firstCalledFromArrivalMinutes: first.minutesFromFirstArrival, nobodyHereAtStart: first.nobodyHereAtStart === true,
-    // Patients closed as "Seen, no times" have no call or finish time: the start figure may be later than
+    // Patients closed as "Seen, no times" have no finish time, and no call time unless Call in was tapped: the start figure may be later than
     // the truth (atMost) and the overrun only the earliest the clinic can have ended (atLeast).
     noTimes: count((a) => a.state === 'finished' && a.noTimes), firstCalledAtMost: Boolean(first.atMost), overrunAtLeast: !open.length && Boolean(end.atLeast),
     corrections: appts.reduce((n, a) => n + (a.corrections?.length || 0), 0),

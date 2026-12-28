@@ -959,7 +959,7 @@ function summaryScreen(ctx) {
       // #456 r11: these hints are for rows closed here; a row added on another phone has no buttons to explain.
       // #455: a patient already called in keeps the call time when closed this way, so their wait stays in the
       // figures; only the finish is missing. The hint says so for called-in rows, never that the wait is left out.
-      rows.some((a) => !a.elsewhere && a.state === 'arrived') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Seen but not tapped through? "${data.picks.noTimesName}" closes the visit as attended with no call or finish time. The start, wait and overrun figures leave it out and say how many.`,
+      rows.some((a) => !a.elsewhere && a.state === 'arrived') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Seen, not every step tapped? "${data.picks.noTimesName}" closes the visit as attended with no call or finish time. The start, wait and overrun figures leave it out and say how many.`,
         rows.some((a) => a.state === 'called') ? ` For a patient already called in, the call time stays: their wait still counts, and only the overrun figure leaves the finish out.` : '')
         : rows.some((a) => a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Called in but Finished not tapped? "${data.picks.noTimesName}" closes the visit as attended. The call time stays, so their wait to be seen still counts; only the overrun figure leaves the finish out and says how many.`) : null,
       h('ul', { class: 'cl-moves' }, rows.map((a) => (!openIds.has(a.appointmentId) ? keepPx(h('li', { class: 'is-done', 'data-appointment': a.appointmentId, 'data-state': 'closed', 'data-test': 'closed-here' },

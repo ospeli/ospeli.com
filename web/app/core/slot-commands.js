@@ -431,14 +431,14 @@ export function slotCommands(packs = []) {
       if (a.state === step || (step === 'seen-no-times' && a.state === 'finished' && a.noTimes)) return { out: { appointmentId: a.id, state: a.state }, events: [] };
       if (input.expectedState && a.state !== input.expectedState) throw conflict('This appointment changed since you opened it.', { state: a.state });
       if (step === 'seen-no-times') {
-        // For a patient who was seen but not tapped through. From the patient's own booked time on,
+        // For a patient who was seen but not every step was tapped. From the patient's own booked time on,
         // so it cannot stand in for the real steps before the visit could have happened.
         if (!isOpenAppointment(a)) throw conflict(`This appointment is ${APPOINTMENT_STATES[a.state].name.toLowerCase()}. No more steps can be marked.`, { state: a.state });
         // #144: straight from booked (seen, never marked Arrived): any day until the session is held; no arrival time.
         const s = c.d.sessions.get(a.sessionId);
         if (a.state === 'booked' && (!s || (s.state !== 'planned' && s.state !== 'reduced'))) throw conflict(`This session is marked as ${SESSION_STATES[s?.state]?.name.toLowerCase() || 'closed'}: its visits can no longer be closed. If one is wrong, tell the person who runs this session.`, { sessionState: s?.state ?? null });
         const due = dueMs(c.d, a);
-        if (Date.parse(c.now) < due) throw conflict(`"${NO_TIMES_NAME}" is for a patient who was seen but not tapped through. It can be used from the patient's booked time, ${siteClock(c, due)}.`, { from: new Date(due).toISOString() });
+        if (Date.parse(c.now) < due) throw conflict(`"${NO_TIMES_NAME}" is for a patient who was seen but not every step was tapped. It can be used from the patient's booked time, ${siteClock(c, due)}.`, { from: new Date(due).toISOString() });
         return { out: { appointmentId: a.id, state: 'finished' }, events: [ev('appointment.seen-no-times', a.id, role, c.now, null)],
           audit: ['appointment.seen-no-times', a.id, { sessionId: a.sessionId, from: a.state }] };
       }
@@ -814,9 +814,9 @@ export function slotCommands(packs = []) {
     write({
       // #227: every step (arrived, called, finished, no-show, seen) is seen by a person who was there.
       verb: 'step', witness: true, roles: union('stepRoles'), target: (input) => ({ id: input.appointmentId, word: 'appointment' }),
-      summary: `Mark one step of an appointment: arrived, then called, then finished, in that order (arrived and called on the session's own day only, the site's date; finished afterwards closes out a late visit); or no-show, with a reason, only for a patient who never arrived and only after the booked time plus the grace (an example setting, not a standard; for a booking made or moved into a time already past, the grace counts from that booking or move). "seen-no-times" closes a patient who was seen but was not tapped through, from their booked time on: attended and finished with no call or finish time, left out of the waiting, start and overrun figures, which say how many. It also closes a patient seen but never marked Arrived, straight from booked, on any day until the session is held, with no arrival time. Each step is written once with its time; the same step sent twice answers done and writes nothing. No clinical step and no outcome is recorded.`,
+      summary: `Mark one step of an appointment: arrived, then called, then finished, in that order (arrived and called on the session's own day only, the site's date; finished afterwards closes out a late visit); or no-show, with a reason, only for a patient who never arrived and only after the booked time plus the grace (an example setting, not a standard; for a booking made or moved into a time already past, the grace counts from that booking or move). "seen-no-times" closes a patient who was seen but not every step was tapped, from their booked time on: attended and finished with no finish time. A call time already tapped stays, so that wait still counts; with no call time the visit is left out of the waiting and start figures. The overrun figure leaves out every such visit. Each figure says how many it leaves out. It also closes a patient seen but never marked Arrived, straight from booked, on any day until the session is held, with no arrival time. Each step is written once with its time; the same step sent twice answers done and writes nothing. No clinical step and no outcome is recorded.`,
       required: ['appointmentId', 'step'],
-      properties: { appointmentId: APPOINTMENT_ID, step: { type: 'string', enum: ['arrived', 'called', 'finished', 'no-show', 'seen-no-times'], description: `arrived: the patient is here. called: called in from the wait. finished: the visit is over, tapped at the time it ended. no-show: never arrived. seen-no-times: "${NO_TIMES_NAME}", for a patient who was seen but not tapped through.` },
+      properties: { appointmentId: APPOINTMENT_ID, step: { type: 'string', enum: ['arrived', 'called', 'finished', 'no-show', 'seen-no-times'], description: `arrived: the patient is here. called: called in from the wait. finished: the visit is over, tapped at the time it ended. no-show: never arrived. seen-no-times: "${NO_TIMES_NAME}", for a patient who was seen but not every step was tapped.` },
         reason: { type: 'string', enum: reasons.noShow, description: `Only for no-show, and needed then: ${reasons.noShow.join(', ')}.` }, expectedState: EXPECTED(APPOINTMENT_STATE, 'appointment') },
       example: { input: { appointmentId: 'apt-00001', step: 'arrived' }, needs: `${NEED_APPOINTMENT} For arrived, in a session on today's date (the site's own day).` },
     }),

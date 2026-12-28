@@ -331,7 +331,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
       }
       case 'appointment.called': { const a = appointments.get(e.subject); if (a?.state === 'arrived') Object.assign(a, { state: 'called', calledAt: e.at, recordedOffline: offlineMark(a, 'called', e) }); break; }
       case 'appointment.finished': { const a = appointments.get(e.subject); if (a?.state === 'called') Object.assign(a, { state: 'finished', finishedAt: e.at, closedAt: e.at, attendedAt: e.at, recordedOffline: offlineMark(a, 'finished', e) }); break; }
-      // Seen, but not tapped through: attended and finished, with no call or finish time made up.
+      // Seen, not every step tapped: attended and finished, with no time made up (a call time already tapped stays).
       // #144: also from booked (never marked Arrived), from the booked time while the session is open; no arrival time.
       case 'appointment.seen-no-times': {
         const a = appointments.get(e.subject);

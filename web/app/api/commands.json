@@ -23513,7 +23513,7 @@
     },
     {
       "name": "ospeli_slots_step",
-      "summary": "Mark one step of an appointment: arrived, then called, then finished, in that order (arrived and called on the session's own day only, the site's date; finished afterwards closes out a late visit); or no-show, with a reason, only for a patient who never arrived and only after the booked time plus the grace (an example setting, not a standard; for a booking made or moved into a time already past, the grace counts from that booking or move). \"seen-no-times\" closes a patient who was seen but was not tapped through, from their booked time on: attended and finished with no call or finish time, left out of the waiting, start and overrun figures, which say how many. It also closes a patient seen but never marked Arrived, straight from booked, on any day until the session is held, with no arrival time. Each step is written once with its time; the same step sent twice answers done and writes nothing. No clinical step and no outcome is recorded.",
+      "summary": "Mark one step of an appointment: arrived, then called, then finished, in that order (arrived and called on the session's own day only, the site's date; finished afterwards closes out a late visit); or no-show, with a reason, only for a patient who never arrived and only after the booked time plus the grace (an example setting, not a standard; for a booking made or moved into a time already past, the grace counts from that booking or move). \"seen-no-times\" closes a patient who was seen but not every step was tapped, from their booked time on: attended and finished with no finish time. A call time already tapped stays, so that wait still counts; with no call time the visit is left out of the waiting and start figures. The overrun figure leaves out every such visit. Each figure says how many it leaves out. It also closes a patient seen but never marked Arrived, straight from booked, on any day until the session is held, with no arrival time. Each step is written once with its time; the same step sent twice answers done and writes nothing. No clinical step and no outcome is recorded.",
       "kind": "write",
       "roles": [
         "clinic-receptionist",
@@ -23550,7 +23550,7 @@
               "no-show",
               "seen-no-times"
             ],
-            "description": "arrived: the patient is here. called: called in from the wait. finished: the visit is over, tapped at the time it ended. no-show: never arrived. seen-no-times: \"Seen, no times\", for a patient who was seen but not tapped through."
+            "description": "arrived: the patient is here. called: called in from the wait. finished: the visit is over, tapped at the time it ended. no-show: never arrived. seen-no-times: \"Seen, no times\", for a patient who was seen but not every step was tapped."
           },
           "reason": {
             "type": "string",

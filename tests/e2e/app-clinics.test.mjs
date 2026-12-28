@@ -518,7 +518,7 @@ test('after a clinic\'s end the manager closes each open appointment with the sh
   const co = gm().locator('[data-test="close-out"]');
   if (await co.locator('li[data-state="arrived"]').count()) {
     const li = co.locator('li[data-state="arrived"]').first();
-    assert.match(await co.locator('[data-test="not-tapped"]').textContent(), /"Seen, no times" closes the visit as attended with no call or finish time\. The start, wait and overrun figures leave it out and say how many\./);
+    assert.match(await co.locator('[data-test="not-tapped"]').textContent(), /^Seen, not every step tapped\? "Seen, no times" closes the visit as attended with no call or finish time\. The start, wait and overrun figures leave it out and say how many\./); // #144: today's words
     assert.deepEqual(await li.locator('button').allTextContents(), ['Seen, no times', 'Left before being seen'], 'Seen, no times first, then Left before being seen');
   }
   const noTimesExpected = await co.locator('li[data-state="arrived"]').count();
