@@ -87,13 +87,27 @@ test('core/walk.js fmtRange: never "at least under 1 min", and an "at least" tim
   assert.doesNotMatch(fmtRange(rg.steps[1].wait, { count: false }), /at least 3 min/);
   assert.doesNotMatch(fmtRange(rg.steps[1].wait, { count: false }), /at least under/);
 });
-// #182 item 1, meaning, not words: the core's span() marks the high end "at least" whenever any walk
-// was paused (its rule: the true time of the paused walk may be higher than every other), and other
-// screens read that flag as "partly not seen". Whether "at least" belongs only to the walk that gave
-// the end, as the result page says it, is a decision on meaning, left open.
-test('core/walk.js span(): "at least" only on the end a paused walk gave (a decision on meaning, #182 item 1)', { todo: 'core/walk.js span(): needs a decision on meaning' }, () => {
-  const rg = walkRanges(LIST, [W1, W2]);
-  assert.doesNotMatch(fmtRange(rg.steps[1].wait, { count: false }), /to at least/);
+// #182 item 1, meaning (panel, 28 Dec 2026, decision 3): the core's span() is not a defect. After any
+// pause the true highest may exceed every value seen, so the core marks the high end "at least"
+// whenever any walk was paused, and the low end only when the walk that gave it was. The Result's
+// words, rebuilt from each walk's own numbers, are also true: "at least" only on the end a paused
+// walk gave, "partly not seen" otherwise. Both are pinned here.
+test('core/walk.js span(): the high end is "at least" after any pause; the Result says "partly not seen" when an unpaused walk gave it (#182 item 1)', () => {
+  // Walk 1 paused during the wait (40 s seen), walk 2 not paused (2 min 30 s).
+  const wait = walkRanges(LIST, [W1, W2]).steps[1].wait;
+  assert.equal(wait.maxAtLeast, true, 'a walk was paused: its true time may be higher than every other');
+  assert.equal(wait.minAtLeast, true, 'the paused walk gave the low end');
+  assert.equal(fmtRange(wait, { count: false }), 'under 1 min seen to at least 2 min');
+  assert.equal(rangeWords(fromCoreSpan(wait)), '40 s to 2 min 30 s · partly not seen', 'the Result: the unpaused walk gave the high end');
+  // The paused walk gave the high end: the low end, from the unpaused walk, is exact in both.
+  const high = walkRanges(LIST, [{ ...W1, steps: [W1.steps[0], { ...W1.steps[1], waitSec: 400 }] }, W2]).steps[1].wait;
+  assert.equal(high.maxAtLeast, true);
+  assert.equal(high.minAtLeast, undefined, 'the walk that gave the low end was not paused');
+  assert.match(fmtRange(high, { count: false }), /^3 to at least 6 min$/);
+  // No pause on any walk: no "at least" anywhere.
+  const plain = walkRanges(LIST, [{ ...W1, steps: [W1.steps[0], { stepId: 'm-s2', waitSec: 40, workSec: 60 }] }, W2]).steps[1].wait;
+  assert.equal(plain.maxAtLeast, undefined);
+  assert.doesNotMatch(fmtRange(plain, { count: false }), /at least/);
 });
 
 test('one walk: the headline names the wait before a step, never the time a step stood still (#180 point 2), and the part not seen, in whole minutes', () => {
