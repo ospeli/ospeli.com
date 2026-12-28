@@ -53,8 +53,9 @@ async function saved(page) {
   assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)), 'the app\'s own copy is in charge (test set-up)');
 }
 // Close the "where do you work" sheet a first open asks, as a person who keeps the department given.
+// A browser that keeps nothing asks again on every open (data-asking="true"): the same answer.
 async function notNow(page) {
-  if (await page.locator('#dept-sheet[open][data-asking="first"]').count()) {
+  if (await page.locator('#dept-sheet[open][data-asking]').count()) {
     await page.locator('#dept-sheet [data-test="dept-close"]').press('Enter');
     await page.waitForFunction(() => !document.querySelector('#dept-sheet[open]'));
   }
@@ -153,6 +154,7 @@ test('390x844, a browser that blocks storage (a private window): the app opens, 
   for (const hash of PILOT_SCREENS) assert.equal(await opens(page, hash), null, hash);
   await setRole(page, 'clinic-receptionist');
   await opens(page, '#/clinics/queue');
+  await notNow(page);
   const btn = page.locator('.cl li[data-appointment] [data-step="arrived"]:not([disabled])').first();
   await btn.waitFor({ timeout: 20000 });
   const id = await btn.evaluate((b) => b.closest('li').dataset.appointment);
@@ -174,7 +176,18 @@ test('390x844, a phone whose storage refuses to save (full): Save weekly file, E
   // by the browser itself, with QuotaExceededError on its transaction.
   const cdp = await context.newCDPSession(page);
   await cdp.send('Storage.overrideQuotaForOrigin', { origin: env.base, quotaSize: 1 });
-  assert.equal(await page.evaluate(async () => { try { await window.ospeli.core.setMeta('reliability-probe', 1); return 'saved'; } catch (e) { return e.name; } }), 'QuotaExceededError', 'the browser refuses writes (test set-up)');
+  // The browser checks its quota against a figure it keeps for a few seconds, so a write is tried
+  // until it is refused (up to a minute). Each try waits for its transaction to finish: a refused
+  // write fails only when the transaction ends, not when the record is handed over.
+  const probe = () => page.evaluate(() => new Promise((resolve) => {
+    const tx = window.ospeli.core.db.db.transaction('meta', 'readwrite');
+    tx.objectStore('meta').put({ id: 'reliability-probe', value: Date.now() });
+    tx.oncomplete = () => resolve('saved');
+    tx.onabort = () => resolve(tx.error?.name || 'aborted');
+  }));
+  let refused = await probe();
+  for (let i = 0; i < 60 && refused === 'saved'; i += 1) { await page.waitForTimeout(1000); refused = await probe(); }
+  assert.equal(refused, 'QuotaExceededError', 'the browser refuses writes (test set-up)');
   let downloads = 0;
   page.on('download', () => { downloads += 1; });
   // Save weekly file: no file, and the words say why.

@@ -79,7 +79,8 @@ const caches = (page) => page.evaluate(async () => (await globalThis.caches.keys
 const settle = (page) => page.evaluate(async () => {
   const reg = await navigator.serviceWorker.getRegistration();
   try { await reg.update(); } catch { /* no connection, or the new release did not arrive */ }
-  for (let i = 0; i < 150 && (reg.installing || reg.waiting); i += 1) await new Promise((r) => setTimeout(r, 100));
+  // A new worker that has taken over clears the old release while it is still activating: wait for that too.
+  for (let i = 0; i < 150 && (reg.installing || reg.waiting || reg.active?.state === 'activating'); i += 1) await new Promise((r) => setTimeout(r, 100));
   await new Promise((r) => setTimeout(r, 300));
   return { keys: (await caches.keys()).filter((k) => k.startsWith('ospeli-app-')), active: reg.active?.state || null, waiting: !!reg.waiting, installing: !!reg.installing };
 });
