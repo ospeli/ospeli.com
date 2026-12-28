@@ -1233,16 +1233,21 @@ export function walkRanges(list, records) {
   });
   const used = records.filter((r) => !r.clockMoved);
   const full = walks.filter((w) => w.complete);
+  // A call, message or form inside a wait is inside the wait of the step after it, which is compared
+  // from the step before the call (#259 point 2): later walks' lists leave the call out. The call's own row is as timed.
+  const whole = new Map(used.map((r) => [r, wholeWaits(r.steps, isInfo, (s) => !!s.afterVisit || (!!s.stepId && laterIds.has(s.stepId)))]));
   const steps = list.map((st, li) => {
     const work = []; const wait = []; let happened = 0; let again = 0; let didNot = 0;
+    const info = infoIds.has(st.id); const prevId = info ? order[li - 1] : order.slice(0, li).filter((id) => !infoIds.has(id)).at(-1);
     for (const r of used) {
       const at = r.steps.map((s, p) => ({ ...s, p })).filter((s) => s.stepId === st.id);
       if (!at.length) { if ((r.didNotHappen || []).includes(st.id)) didNot += 1; continue; }
       happened += 1; if (at.length > 1) again += 1;
       work.push([at.reduce((n, s) => n + s.workSec, 0), at.some((s) => s.workNotSeenSec)]);
       // A step after the visit waits from the visit's last step, whichever step that was.
-      const first = at[0]; const before = first.p > 0 ? r.steps[first.p - 1].stepId : null;
-      if (first.afterVisit || (li === 0 ? first.p === 0 : before === order[li - 1])) wait.push([waitBeforeOf(first), !!first.waitNotSeenSec]);
+      const seq = info ? r.steps : whole.get(r); const k = seq.findIndex((s) => s.stepId === st.id);
+      const first = seq[k]; const before = k > 0 ? seq[k - 1].stepId : null;
+      if (first.afterVisit || (prevId == null ? k === 0 : before === prevId)) wait.push([waitBeforeOf(first), !!first.waitNotSeenSec]);
     }
     return { stepId: st.id, happened, of: used.length, didNotHappen: didNot, again, work: span(work), wait: span(wait), ...(st.afterVisit ? { afterVisit: true } : {}) };
   });
@@ -1262,7 +1267,7 @@ export function walkRanges(list, records) {
 // What the guide says about a map with two or more walks: it reads the range, never a middle value.
 export const RANGE_BASIS = {
   range: `Local definition, not a standard: a range is the lowest to the highest value across the walks. No average is given: ${WALKS_AIM} walks are examples, not a sample. The aim of ${WALKS_AIM} to ${WALKS_AIM_UP_TO} walks, spread across the times of day, is an example setting.`,
-  compare: 'Local definition: the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list; time the step stood still after an interruption is not in it. A step\'s hands-on time on a walk is the sum of the times it was done on that walk. A walk that stopped early or whose clock moved back is left out.',
+  compare: 'Local definition: the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list; time the step stood still after an interruption is not in it. A step added as only a call, message or form is inside the wait of the step after it, compared from the step before the call. A step\'s hands-on time on a walk is the sum of the times it was done on that walk. A walk that stopped early or whose clock moved back is left out.',
   when: 'Practice, no published source: walks at one hour of one day show that hour, not the service.',
 };
 export const ASK_WAITING_FOR = 'Ask what it was waiting for: a person, information, a room, equipment or supplies, transport, a decision, or a queue. A wait belongs to the process, not to the role that comes next.';

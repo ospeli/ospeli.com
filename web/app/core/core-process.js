@@ -12,7 +12,7 @@ import {
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
   WALKS_AIM, WALKS_AIM_UP_TO, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, storedWalks, walkRanges, suggestWalks,
   WAIT_REASONS, WAIT_REASONS_BASIS, WAIT_REASON_MIN_SEC, setReason, reasonAsk,
-  visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS, mapTitleOf,
+  visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS, mapTitleOf, isInfoInWait,
 } from './walk.js';
 import { percentOf } from './durations.js';
 import { inStartOrder, markInStartOrder } from './walk-order.js';
@@ -279,7 +279,7 @@ const MAP_COMMANDS = [
           notSeenSec: { type: 'integer', minimum: 1, description: 'Seconds of the walk that were not seen (the person walking paused and stepped out). Inside start to finish; neither waiting nor hands-on.' },
           guidanceSeen: { type: 'boolean', description: 'The person confirmed the before-you-walk points before the first tap. Absent on walks made before this was recorded.' },
           department: { type: 'string', enum: WALK_DEPARTMENTS, description: 'The department chosen on the device when the walk began. Absent on walks made before this was recorded.' } } },
-      range: { type: 'object', description: `Present when the map was made from a walk: every walk of this step list, and the lowest and highest value across them (ospeli_walks_start with mapId adds a walk). Local definitions, not a standard: a range is lowest to highest, never an average; no percentage is given for more than one walk; totals use the walks walked to their end on a clock that did not move back; the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list. ${WALKS_AIM} to ${WALKS_AIM_UP_TO} walks, spread across the times of day, is the aim before reading a range (example setting); walks from other phones are added with a walk file on the Data page. A few walks are examples, not a measurement of the service.`,
+      range: { type: 'object', description: `Present when the map was made from a walk: every walk of this step list, and the lowest and highest value across them (ospeli_walks_start with mapId adds a walk). Local definitions, not a standard: a range is lowest to highest, never an average; no percentage is given for more than one walk; totals use the walks walked to their end on a clock that did not move back; the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list (a call, message or form added inside a wait is inside the next step's wait, compared from the step before the call). ${WALKS_AIM} to ${WALKS_AIM_UP_TO} walks, spread across the times of day, is the aim before reading a range (example setting); walks from other phones are added with a walk file on the Data page. A few walks are examples, not a measurement of the service.`,
         required: ['count', 'aim', 'walks', 'totals', 'steps', 'longest'], properties: {
           count: { type: 'integer' }, usable: { type: 'integer', description: 'Walks whose clock did not move back.' }, complete: { type: 'integer', description: 'Usable walks that were walked to the end of the list.' }, aim: { type: 'integer' },
           aimUpTo: { type: 'integer', description: 'The top of the aim (the aim is aim to aimUpTo walks).' }, times: { type: 'object', description: 'The times of day the walks started in on this device\'s clock (morning before 11:00, midday to 13:59, afternoon to 16:59, evening from 17:00), and those still to walk.', properties: { walked: { type: 'array', items: { type: 'string' } }, missing: { type: 'array', items: { type: 'string' } } } },
@@ -857,7 +857,8 @@ const WALK_COMMANDS = [
         const store = walkStore(raw);
         const open = store.walks.find((w) => w.status === 'walking');
         if (open) throw new CommandError('conflict', `A walk is already in progress on this device (${open.title}). Continue it, finish it or delete it first.`, { existing: open.id });
-        // A repeat walk: the saved step list is the map's steps as they stand now.
+        // A repeat walk: the saved step list is the map's steps as they stand now, less a step added on
+        // walk 1 as only a call, message or form inside a wait: walk 1 keeps it (#259 point 2).
         let again = {};
         if (input.mapId) {
           const { map } = await loadMap(core, input.mapId);
@@ -865,7 +866,7 @@ const WALK_COMMANDS = [
           if (!map.today.length) throw new CommandError('conflict', 'This map has no steps to walk again.');
           const count = walkRecords(map).length;
           if (count >= MAX_WALKS_PER_MAP) throw new CommandError('conflict', `A map holds at most ${MAX_WALKS_PER_MAP} walks. Start a new first walk for a new map.`);
-          again = { department: WALK_DEPARTMENTS.includes(map.walk.department) ? map.walk.department : null, walk: { plan: map.today.map((x) => ({ id: x.id, name: x.name, role: x.role, msg: !!x.msg, ...(x.afterVisit ? { afterVisit: true } : {}), ...(x.moment ? { moment: true } : {}) })), repeatOf: map.id, walkNo: count + 1 } };
+          again = { department: WALK_DEPARTMENTS.includes(map.walk.department) ? map.walk.department : null, walk: { plan: map.today.filter((x) => !isInfoInWait(x)).map((x) => ({ id: x.id, name: x.name, role: x.role, msg: !!x.msg, ...(x.afterVisit ? { afterVisit: true } : {}), ...(x.moment ? { moment: true } : {}) })), repeatOf: map.id, walkNo: count + 1 } };
         }
         const id = `walk-${String(store.nextId).padStart(3, '0')}`;
         const w = newWalk({ id, title: again.walk ? (await loadMap(core, input.mapId)).map.title : input.title || `Walk ${store.nextId}`, at: core.now(), role: actor.role, guidanceSeen: input.guidanceSeen === true, department: input.department || again.department || null, ...again.walk });
