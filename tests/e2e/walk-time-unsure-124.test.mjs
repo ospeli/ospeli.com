@@ -43,7 +43,8 @@ async function seriousFaults(page) {
 // The toggle and its words: 44 px, a tap at its centre lands on it, text 15 px or more (whole on the screen: assertShownInView).
 const lookAt = (page, sel) => page.evaluate((s) => {
   const b = document.querySelector(s); if (!b) return null;
-  b.scrollIntoView({ block: 'nearest' });
+  // As a person does: scrolled clear of the sheet's foot, which stays pinned at its bottom.
+  b.scrollIntoView({ block: 'center' });
   const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   const row = b.closest('[data-test="walk-unsure-row"]');
   const px = [...row.querySelectorAll('button, span')].map((e) => parseFloat(getComputedStyle(e).fontSize));
