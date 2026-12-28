@@ -129,3 +129,36 @@ test('390x844, opened from the phone\'s own copy with no connection: every pilot
   await context.close();
 });
 
+test('390x844, a browser that blocks storage (a private window): the app opens, the queue and the walk work, and every line says nothing is kept', { timeout: 180000 }, async () => {
+  const { context, page, errors } = await openPage(env, { ...PHONE, clock: '2026-11-11T14:00:00Z', example: 'polyclinic', department: null });
+  // From the next load on, the browser refuses the app's storage, as a private window may.
+  await context.addInitScript(() => {
+    IDBFactory.prototype.open = function () { throw new DOMException('The user denied permission to access the database.', 'SecurityError'); };
+  });
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
+  await notNow(page);
+  assert.equal(await page.evaluate(() => window.ospeli.core.db.kind), 'memory', 'kept in the page only');
+  await setRole(page, 'outpatient-manager');
+  await page.evaluate(() => { location.hash = '#/me'; });
+  await page.waitForSelector('#main #storage-status');
+  assert.equal(await page.textContent('#main #storage-status'), 'Not saved: this browser blocks storage');
+  // The Data page says so, and no line on it says the browser keeps the data.
+  assert.equal(await opens(page, '#/data'), null);
+  assert.match(await page.innerText('main .page-head'), /This browser is blocking storage, so changes will be lost when you close the page\./);
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#main [data-test="storage-kept"]').isVisible(), false, 'no line about the browser keeping the data');
+  assert.doesNotMatch(await page.innerText('main'), /Kept on this device|has not agreed to keep/);
+  // The pilot screens still open, and a tap at the desk is taken (for this page only).
+  for (const hash of PILOT_SCREENS) assert.equal(await opens(page, hash), null, hash);
+  await setRole(page, 'clinic-receptionist');
+  await opens(page, '#/clinics/queue');
+  const btn = page.locator('.cl li[data-appointment] [data-step="arrived"]:not([disabled])').first();
+  await btn.waitFor({ timeout: 20000 });
+  const id = await btn.evaluate((b) => b.closest('li').dataset.appointment);
+  await read(page); await btn.tap();
+  await page.waitForFunction((x) => document.querySelector(`.cl li[data-appointment="${x}"]`)?.dataset.state === 'arrived', id, { timeout: 15000 });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
