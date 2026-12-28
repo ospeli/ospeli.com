@@ -733,7 +733,9 @@ export async function render(el, ctx) {
   const workOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.work, { fine: true }); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.work), { fine: true }) : walkedNow ? stepTime(s.work) : T(s.work); };
   const stoodOf = (s) => (walkedNow && !stepRange(s) && s.interruptedWaitSec > 0 ? ` · stood still ${stepTime(s.interruptedWaitSec)} after it started` : '');
   const walksNote = (s) => { const r = stepRange(s); if (!r) return ''; const sp = spanAt(s); const n = sp ? sp.happened : r.happened; const of = sp ? sp.of : r.of; const again = sp ? sp.again || 0 : r.again;
-    return `${n < of ? ` · on ${n} of ${of} walks` : ''}${again ? ` · done again on ${again} ${again === 1 ? 'walk' : 'walks'}` : ''}`; };
+    // A time the person walking marked unsure is in the range as tapped (#124 item 4): on how many walks, said once.
+    const unsure = r.unsureOn || 0;
+    return `${n < of ? ` · on ${n} of ${of} walks` : ''}${again ? ` · done again on ${again} ${again === 1 ? 'walk' : 'walks'}` : ''}${unsure ? ` · time unsure on ${unsure} ${unsure === 1 ? 'walk' : 'walks'}` : ''}`; };
   // The wait before a step. On a walked map it opens one choice: mark the wait as planned or
   // required (ospeli_maps_step_update with plannedWait). Two taps; the rule is shown with the choice.
   function waitLine(s, hot, m) {
@@ -767,7 +769,7 @@ export async function render(el, ctx) {
           h('span', { class: 'num' }, String(i + 1)),
           h('div', { class: 'what' }, h('div', { class: 'name-line' }, h('b', {}, s.name),
             h('button', { type: 'button', class: 'step-change', 'data-test': 'step-change', 'aria-label': `Change step ${i + 1}`, 'aria-expanded': String(ui.editing === s.id), onclick: () => edit(s.id) }, '✎ Change')),
-            h('span', {}, h('span', { class: 'role-dot', style: `background:${colour(s.role)}` }), notWalked1(s) && !stepRange(s) ? `${roleWords(s.role)} · ${NOT_TIMED_1}` : `${roleWords(s.role)} · ${walkedNow ? 'hands-on' : 'work'} ${workOf(s)}${walksNote(s)}${s.msg ? ' · passes on information' : ''}${rangeOf ? '' : s.interrupted ? ' · interrupted' : s.interruptions ? ` · interrupted ${s.interruptions === 1 ? 'once' : `${s.interruptions} times`}, then carried on` : ''}${s.workNotSeenSec ? ` · ${T(s.workNotSeenSec)} more not seen` : ''}${s.edited ? ' · time changed by hand' : ''}${notWalked1(s) ? ` · ${NOT_TIMED_1}` : walkedNow && s.waitSec == null && s.workSec == null && !s.edited ? ' · added by hand' : ''}`)),
+            h('span', {}, h('span', { class: 'role-dot', style: `background:${colour(s.role)}` }), notWalked1(s) && !stepRange(s) ? `${roleWords(s.role)} · ${NOT_TIMED_1}` : `${roleWords(s.role)} · ${walkedNow ? 'hands-on' : 'work'} ${workOf(s)}${walksNote(s)}${s.msg ? ' · passes on information' : ''}${rangeOf ? '' : s.interrupted ? ' · interrupted' : s.interruptions ? ` · interrupted ${s.interruptions === 1 ? 'once' : `${s.interruptions} times`}, then carried on` : ''}${s.workNotSeenSec ? ` · ${T(s.workNotSeenSec)} more not seen` : ''}${!rangeOf && walkedNow && s.unsure ? ' · time unsure' : ''}${s.edited ? ' · time changed by hand' : ''}${notWalked1(s) ? ` · ${NOT_TIMED_1}` : walkedNow && s.waitSec == null && s.workSec == null && !s.edited ? ' · added by hand' : ''}`)),
           h('div', { class: 'ctl' },
             h('button', { type: 'button', class: 'icon', 'data-cmd': 'ospeli_maps_step_move', 'aria-label': `Move step ${i + 1} up`, disabled: i === 0 ? true : null, onclick: mv('up') }, '↑'),
             h('button', { type: 'button', class: 'icon', 'data-cmd': 'ospeli_maps_step_move', 'aria-label': `Move step ${i + 1} down`, disabled: i === steps.length - 1 ? true : null, onclick: mv('down') }, '↓'),

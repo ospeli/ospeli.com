@@ -3,7 +3,7 @@
 // patient, Print, Copy as text, Download CSV, Share). Built from ospeli_maps_get and the walks'
 // own records; every typed name goes on screen as text, never as HTML.
 import { h } from './ui.js';
-import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart, withHoldUp } from './result-words.js';
+import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart, unsurePart, withHoldUp } from './result-words.js';
 import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, finishWaitReasonOf, scaleTicks, compareModel, changeLine, markWords, CHANGE_WHAT, CHANGE_EXPECT, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaiting, stoodTop } from './result-data.js';
 import { waitReasonText, infoWords, MIN_LONGEST_WAIT_SEC, roleGiven, roleInText } from '../core/walk.js';
 import { runChartCard } from './result-chart.js';
@@ -45,7 +45,8 @@ const waitWord = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.wholeWaitSec ?? x.
 // "Mark a moment" during that wait (#219): " (1 time noted during this wait)".
 // A call last in the visit is named after the step before it (#246 point 1).
 const whereOf = (x) => (x.afterName ? `after “${x.afterName}”` : `before “${x.name}”`);
-const restOf = (x) => `${notedPart({ notedInWait: x.noted })}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;
+// "Time unsure" when the person walking marked it (#124 item 4).
+const restOf = (x) => `${notedPart({ notedInWait: x.noted })}${unsurePart(x)}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;
 const placeOf = (x) => `${whereOf(x)}${restOf(x)}`;
 
 // The words under a walk's bar for its longest wait. stood: the steps that stood still longest

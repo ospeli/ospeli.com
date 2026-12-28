@@ -1193,6 +1193,10 @@ html[data-site="connect"] .layout { display: block; }
 .walk.has-list .walk-end { margin-top: 6px; }
 @media (max-height: 720px) { .walk.has-list .walk-sub { display: none; } .walk.has-list { gap: 8px; padding-top: 8px; } .walk.has-list .btn.walk-main { min-height: 72px; } .walk.has-list .walk-bar, .walk-bar:has(> .walk-reason) { gap: 5px; padding-top: 6px; } .walk.has-list .btn.walk-other { min-height: 44px; } }
 .walk-pick .walk-chips { max-height: 40vh; overflow-y: auto; }
+/* "Time unsure" on a done step's Change sheet (#124 item 4): one 44 px toggle, its words beside it. */
+.walk-unsure-row { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
+.walk-unsure-row .walk-chip { min-height: 44px; flex: none; }
+.walk-unsure-row .walk-sheet-hint { flex: 1 1 12em; }
 .walk-saved.walk-flash { background: var(--surface); }
 .walk-title { display: grid; gap: 4px; min-width: 0; }
 .walk-before .walk-title input { min-height: 44px; padding-block: 6px; }

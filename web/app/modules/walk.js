@@ -326,6 +326,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
           h('p', { class: 'field-note', id: 'wk-role-hint', 'data-test': 'walk-role-hint' }, 'A role, never a name.')),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-msg', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-again', 'data-test': 'walk-again-tick', checked: (ui.again ?? !!last.again) ? true : null, onchange: (e) => { ui.again = e.target.checked; } }), 'This step was done again on this visit'),
+        unsureRow(last),
         w.state === 'waiting' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-next', checked: ui.next ? true : null, onchange: (e) => { ui.next = e.target.checked; } }), 'The next step has already started') : null) : null,
       ui.question ? h('div', { class: 'name-question', role: 'alert', 'data-test': 'name-question' },
         h('p', {}, h('b', {}, `Is “${ui.question.looks}” a person's name?`)),
@@ -437,6 +438,13 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
         onclick: async () => { const out = await tap('ospeli_walks_reason', { of: g.of, reason: null }); if (out) ui.given = null; draw(); } }, 'Change reason'));
   }
 
+  // "Time unsure" (ospeli/ospeli#124 item 4; panel night list, 28 Dec 2026): on the Change sheet of the step
+  // that just ended, one tap says its taps may be off (one came late or early). A second tap, or Undo,
+  // takes it back. The times stay as tapped; the map, the Result and the CSV say "time unsure" beside them.
+  const unsureRow = (last) => h('div', { class: 'walk-unsure-row', 'data-test': 'walk-unsure-row' },
+    h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-test': 'walk-unsure', 'data-cmd': 'ospeli_walks_step_unsure', 'aria-pressed': String(!!last.unsure), 'aria-describedby': 'wk-unsure-hint',
+      onclick: async () => { const on = !last.unsure; const out = await tap('ospeli_walks_step_unsure', { unsure: on }); if (out) { showUndo(); say(on ? 'Marked: time unsure. The times stay as tapped.' : 'Time unsure taken off.'); draw(); } } }, 'Time unsure'),
+    h('span', { class: 'walk-sheet-hint', id: 'wk-unsure-hint' }, 'A tap came late or early. Times stay as tapped.'));
   // Repeat walk: the step that just ended took its name from the list. One line says so, with one
   // way out when the visit differed: pick the list step it really was, or say it is not on the list.
   function savedLine(w) {
@@ -449,11 +457,12 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
             onclick: async () => { const out = await tap('ospeli_walks_step_name', { listStep: p.n }); if (out) { ui.sheet = 'saved'; say(`Saved as ${p.name}.`); draw(); } } }, `${p.n}. ${p.name}`)),
           h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-test': 'walk-pick-off', 'data-cmd': 'ospeli_walks_step_name',
             onclick: async () => { const out = await tap('ospeli_walks_step_name', { offList: true }); if (out) { resetSheet(); ui.sheet = true; draw(); } } }, 'Another step, not on the list')),
+        unsureRow(last),
         h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { ui.sheet = 'saved'; draw(); } }, 'Back')));
     }
     return h('p', { class: 'walk-saved', 'data-test': 'walk-saved' },
       // The number is the step's place on the saved list, the same number the list and "Next" use (#181 point 3).
-      h('span', {}, `Step ${listNumberWord(listNumber(last))} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : stepTime(last.workSec))),
+      h('span', {}, `Step ${listNumberWord(listNumber(last))} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : stepTime(last.workSec)), last.unsure ? ' · time unsure' : ''),
       h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-change', onclick: () => { ui.sheet = 'pick'; draw(); } }, 'Change'));
   }
   // Repeat walk: the list step that comes next (or is running), above the timer.
@@ -867,7 +876,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
         onclick: async () => { const out = await tap('ospeli_walks_step_skip'); if (out) { if (ui.sheet !== true) ui.sheet = false; say(`Marked as did not happen: ${rp.next.name}.`); showUndo(); draw(); } } }, `Step ${rp.next.n} did not happen`) : null;
     const pauseBtn = h('button', { type: 'button', class: 'btn btn-ghost walk-pause', 'data-test': 'walk-pause', 'data-cmd': 'ospeli_walks_pause', 'aria-label': 'Pause walk: I have stepped out',
       onclick: async () => { const out = await tap('ospeli_walks_pause'); if (out) { say('Paused. Nothing is counted until you are back.'); showPauseUndo(); draw(); box.querySelector('[data-test="walk-main"]')?.focus({ preventScroll: true }); } } }, 'Pause walk');
-    const undo = canUndo ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { resetSheet(); ui.flash = null; ui.canUndo = false; const msg = out.undone === 'note' ? 'Undone. The moment is taken back.' : out.undone === 'skip' ? 'Undone. The step is back on the list.' : out.undone === 'resume' ? 'Undone. Paused again.' : out.undone === 'step-resume' ? 'Undone. The step is held up again.' : out.undone === 'step-done' ? 'Undone. The step is running again.' : out.walk.state === 'step' ? 'Undone. The step is running.' : 'Undone. Waiting again.'; say(msg); ctx.toast(msg); draw(); } }) : null;
+    const undo = canUndo ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { resetSheet(); ui.flash = null; ui.canUndo = false; const msg = out.undone === 'note' ? 'Undone. The moment is taken back.' : out.undone === 'unsure' ? 'Undone. Time unsure taken off.' : out.undone === 'skip' ? 'Undone. The step is back on the list.' : out.undone === 'resume' ? 'Undone. Paused again.' : out.undone === 'step-resume' ? 'Undone. The step is held up again.' : out.undone === 'step-done' ? 'Undone. The step is running again.' : out.walk.state === 'step' ? 'Undone. The step is running.' : 'Undone. Waiting again.'; say(msg); ctx.toast(msg); draw(); } }) : null;
     // Finishing keeps what was chosen in the sheet, like the main button does.
     const listed0 = !rp && !!w.list;
     const finish = async (input = {}) => { const out = await tap('ospeli_walks_finish', input); if (out) { location.hash = `#/process/${out.mapId}`; } };

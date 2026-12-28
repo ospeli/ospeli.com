@@ -7,7 +7,7 @@ import {
 } from './processmap.js';
 import {
   MAX_WALK_STEPS, WALK_STEP_CHIPS, WALK_ROLE_CHIPS, newWalk, walkState, walkReady, walkAllDone, sinceAt, stepStart, stepDone, isDoubleTap, clockMoved, nameLast, nameRunning, canNameRunning, undoLast, walkSteps, walkTotals, stoodSoFar,
-  walkUnder, pausedSec, pauseWalk, noteWait, MAX_WAIT_NOTES, resumeWalk, waitShareOf, WALK_BEFORE, walkBefore, PLANNED_WAIT_RULE,
+  walkUnder, pausedSec, pauseWalk, noteWait, MAX_WAIT_NOTES, resumeWalk, setUnsure, waitShareOf, WALK_BEFORE, walkBefore, PLANNED_WAIT_RULE,
   mapStepsFromWalk, stepsInSeconds, dropStaleSeconds, suggestWalk, longestWaits, MIN_LONGEST_WAIT_SEC,
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
   WALKS_AIM, WALKS_AIM_UP_TO, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, storedWalks, walkRanges, suggestWalks,
@@ -48,6 +48,8 @@ const HANDS_ON = { type: 'string', enum: HANDS_ON_KINDS, description: 'On a walk
 // A note ("Mark a moment", #219) is a time-only tap: it keeps no words, so it cannot say what happened or why.
 // Said to agents in every read that returns a note count (ospeli/ospeli#223 item 2, as #205 item 3 does for reasons).
 const NOTE_READ = 'Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later.';
+// "Time unsure" (#124 item 4): optional, so a walk saved before it reads as before.
+const UNSURE = { type: 'boolean', description: 'The person walking said the times of this step may be off (a tap came late or early). The times are kept as tapped and every figure uses them; the mark only says so. Absent: not marked.' };
 const MAP_STEP = {
   type: 'object', required: ['id', 'name', 'role', 'wait', 'work', 'msg', 'par'],
   properties: {
@@ -68,6 +70,7 @@ const MAP_STEP = {
     inWait: { type: 'boolean', description: 'On a map made from a walk: the person walking added this step themselves (it was not taken from a step list) and marked it as only a call, message or form. While msg is also true, the step is read as inside the wait it happened in when the longest wait is picked: the wait before it, its own length and the wait after it are one wait before the next step. Its own times and every total are unchanged. Local definition, not a standard.' },
     handsOn: HANDS_ON,
     notedInWait: { type: 'integer', minimum: 1, description: 'On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard). ' + NOTE_READ },
+    unsure: UNSURE,
     nameFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the step name came from. list means it was the step an example list offered next and the person walking did not change it: NOT confirmed by the observer. confirmed: it came from the list and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     roleFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the role came from. list means it only came with the list step: do not use it to say who does what. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     again: { type: 'boolean', description: 'On a map made from a walk: the step was done again on that visit (its own taps). Nothing is recorded about why.' },
@@ -290,7 +293,7 @@ const MAP_COMMANDS = [
             steps: { type: 'integer' }, offList: { type: 'integer', description: 'Steps timed on this walk that are not on the saved list.' },
             longest: { type: 'array', description: 'This walk\'s own longest wait or waits (ties).', items: { type: 'object', properties: { key: { type: 'string' }, name: { type: 'string' }, after: { type: 'string', description: 'Set when the step is only a call, message or form with no visit step after it: the wait is named after this step (the one before it), never by the call itself.' }, waitSec: { type: 'integer', description: 'The wait before the step. Where info is set it holds the whole wait: ownWaitSec plus the information-only steps inside it and the waits before them.' }, atLeast: { type: 'boolean' }, info: { type: 'integer', description: 'How many steps marked as only a call, message or form are read as inside this wait.' }, infoSec: { type: 'integer', description: 'Their own length together, in seconds.' }, ownWaitSec: { type: 'integer', description: 'The wait before the step as timed, without them.' } } } } } } },
           totals: { type: 'object', description: 'Lowest and highest, in seconds, over n complete walks.', properties: { elapsed: { type: 'object' }, wait: { type: 'object' }, work: { type: 'object' } } },
-          steps: { type: 'array', items: { type: 'object', required: ['stepId', 'happened', 'of'], properties: { stepId: STEP_ID, happened: { type: 'integer', description: 'Usable walks on which the step was timed.' }, of: { type: 'integer' }, didNotHappen: { type: 'integer' }, again: { type: 'integer', description: 'Walks on which the step was done more than once.' },
+          steps: { type: 'array', items: { type: 'object', required: ['stepId', 'happened', 'of'], properties: { stepId: STEP_ID, happened: { type: 'integer', description: 'Usable walks on which the step was timed.' }, of: { type: 'integer' }, didNotHappen: { type: 'integer' }, again: { type: 'integer', description: 'Walks on which the step was done more than once.' }, unsureOn: { type: 'integer', minimum: 1, description: 'Walks on which the person walking marked a time of this step unsure. Those times are in the range as tapped. Absent when none.' },
             work: { type: 'object', description: '{ min, max, n } in seconds.' }, wait: { type: 'object', description: '{ min, max, n, maxAtLeast, minAtLeast } in seconds; n is the number of walks the wait could be compared on. maxAtLeast is set whenever any of those walks was paused during the wait, because the paused walk\'s true wait may be higher than every value seen; minAtLeast only when the walk or walks that gave the lowest were paused (#182 item 1).' } } } },
           longest: { type: 'array', description: 'Where each walk\'s longest wait fell, most walks first.', items: { type: 'object', properties: { stepId: { type: ['string', 'null'] }, name: { type: 'string' }, walks: { type: 'array', items: { type: 'integer' } } } } },
           longestOf: { type: 'integer' } } },
@@ -686,6 +689,7 @@ const WALK_VIEW = {
       interruptions: { type: 'integer', description: 'How many times the work on this step stopped before it was finished.' },
       inWait: { type: 'boolean', description: 'The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged.' },
       notedInWait: { type: 'integer', minimum: 1, description: 'How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. ' + NOTE_READ },
+      unsure: UNSURE,
       handsOn: HANDS_ON,
       waitReason: REASON_ID_WAIT, stopReason: REASON_ID_STOP,
       typed: { type: 'boolean', description: 'true when the step name was typed by the person, not chosen from the words offered.' },
@@ -1030,8 +1034,20 @@ const WALK_COMMANDS = [
     example: { kind: 'helps' },
   }),
   walkWrite({
+    name: 'ospeli_walks_step_unsure', audit: 'walk.step-unsure', required: ['unsure'],
+    summary: 'Say, with one tap, that the times of a step that has ended may be off: a tap came late or early. The times are kept as tapped and every figure still uses them; the map and the Result say "time unsure" beside them (a range keeps the value). unsure false takes the mark away, and ospeli_walks_undo takes back the last mark. The step that ended last, or step (its number). Never needed: a walk is the same without it.',
+    props: { unsure: { type: 'boolean', description: 'true marks the step\'s times as unsure; false takes the mark away.' },
+      step: { type: 'integer', minimum: 1, maximum: MAX_WALK_STEPS, description: 'The ended step to mark (its number, from 1). Leave out for the step that ended last.' } },
+    mutate: (w, input) => {
+      if (walkState(w) === 'paused') throw new CommandError('conflict', PAUSED_FIRST, { state: 'paused' });
+      const s = setUnsure(w, { on: input.unsure === true, n: input.step ?? null });
+      return { audit: { step: input.step ?? w.steps.indexOf(s) + 1, unsure: input.unsure === true } };
+    },
+    example: { unsure: true },
+  }),
+  walkWrite({
     name: 'ospeli_walks_undo', audit: 'walk.tap-undone',
-    summary: 'Take back the last tap on the walk in progress: a step that just started goes back to waiting; a step that just carried on after an interruption is interrupted again, as it was; a step that just ended runs again as if it had not been marked done; a pause that just began is dropped; a coming back that was just tapped is paused again.',
+    summary: 'Take back the last tap on the walk in progress: a step that just started goes back to waiting; a step that just carried on after an interruption is interrupted again, as it was; a step that just ended runs again as if it had not been marked done; a pause that just began is dropped; a coming back that was just tapped is paused again; a time just marked unsure (ospeli_walks_step_unsure) is as it was before.',
     mutate: (w) => {
       if (!w.current && !w.steps.length && !(w.pauses || []).length && !(w.skipped || []).length) throw new CommandError('conflict', 'There is nothing to undo yet.', { state: 'waiting' });
       const undone = undoLast(w);

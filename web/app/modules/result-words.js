@@ -76,6 +76,8 @@ export const interruptedPart = (x) => (x.interruptedWaitSec > 0 ? ` (${waitWords
 export const notedWords = (n) => (n > 0 ? `${n} ${n === 1 ? 'time' : 'times'} noted during this wait` : '');
 // Beside a wait named in a sentence: " (2 times noted during this wait)". x: a step with notedInWait.
 export const notedPart = (x) => (x?.notedInWait > 0 ? ` (${notedWords(x.notedInWait)})` : '');
+// Beside a wait named in a sentence, when the person walking marked that step's times unsure (#124 item 4).
+export const unsurePart = (x) => (x?.unsure ? ' (time unsure)' : '');
 
 export const sameWithin = (a, b) => Math.max(a, b) === 0 || Math.abs(a - b) <= SAME_WITHIN * Math.max(a, b);
 
@@ -140,12 +142,12 @@ export function rangeWords(r, { of = null, fine = false } = {}) {
 // whole (#219), and on a tie every tied step in walk order. stepsSec: the map's steps in seconds.
 export const oneWalkTop = (stepsSec) => longestWaits(wholeWaits(stepsSec).map((x) => ({ ...x, wait: Math.max(0, (x.wait || 0) - (x.interruptedWaitSec || 0)), interruptedWaitSec: 0 })));
 // One walk: top is core/walk.js longestWaits(steps in seconds). Null when no wait reaches the floor.
-const oneWaitPlain = (x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0) && !(x.infoInWait > 0) && !x.afterOf;
+const oneWaitPlain = (x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0) && !(x.infoInWait > 0) && !x.afterOf && !x.unsure;
 // The tied waits of one walk as tiedWords parts; at(x): its place in walk order (for a tie with a hold-up, #430).
-export const oneWalkParts = (top, at = () => 0) => top.map((x) => ({ at: at(x), time: longestAmount(x), place: waitPlace(x), rest: `${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${infoWords(x)}`, plain: oneWaitPlain(x) }));
+export const oneWalkParts = (top, at = () => 0) => top.map((x) => ({ at: at(x), time: longestAmount(x), place: waitPlace(x), rest: `${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${unsurePart(x)}${infoWords(x)}`, plain: oneWaitPlain(x) }));
 export function longestOneWalk(top) {
   if (!top.length) return null;
-  const whole = (x) => `${longestAmount(x)} ${waitPlace(x)}${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${infoWords(x)}`;
+  const whole = (x) => `${longestAmount(x)} ${waitPlace(x)}${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${unsurePart(x)}${infoWords(x)}`;
   if (top.length === 1) return { lead: 'Longest wait: ', text: whole(top[0]) };
   // Tied: the one tie rule (core/durations.js tiedWords): every tied step in walk order, the time said once when plain.
   return { lead: 'Longest waits, tied: ', text: tiedWords(oneWalkParts(top)) };
@@ -227,10 +229,13 @@ export function longestWalks(rg, records = null) {
   // A call last in the visit is named after the step before it (#246 point 1).
   const one = (l) => (l.after ? `${timeOf(l)} after “${l.after}”` : `${timeOf(l)} ${stood(l) ? 'at' : 'before'} “${l.name}”`);
   // "Mark a moment" during that wait (#219), with the walk it was noted on when there are two or more.
+  // "Time unsure" (#124 item 4) on the walks where the person walking marked that step.
   const noted = (l) => {
     const said = l.walks.map((n) => [n, valOf(l, n)?.noted || 0]).filter((x) => x[1] > 0);
-    if (!said.length) return '';
-    return l.walks.length === 1 ? ` (${notedWords(said[0][1])})` : ` (${said.map(([n, c]) => `${notedWords(c)} on walk ${n}`).join('; ')})`;
+    const unsure = l.walks.filter((n) => valOf(l, n)?.unsure);
+    const tail = !unsure.length ? '' : l.walks.length === 1 ? ' (time unsure)' : ` (time unsure on walk ${unsure.join(' and ')})`;
+    if (!said.length) return tail;
+    return `${l.walks.length === 1 ? ` (${notedWords(said[0][1])})` : ` (${said.map(([n, c]) => `${notedWords(c)} on walk ${n}`).join('; ')})`}${tail}`;
   };
   // A step that was only a call, message or form, read as inside that wait (#219 point 2), with its walk when there are two or more.
   const info = (l) => {
