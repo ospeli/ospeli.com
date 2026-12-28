@@ -92,7 +92,15 @@ export function weekCard(ctx, after = async () => {}) {
   const ask = h('div', { class: 'walks-ask', role: 'group', 'aria-label': 'Add walks to a map on this phone?', 'data-test': 'week-ask', hidden: true });
   const saveBtn = h('button', { class: 'btn', type: 'button', 'data-test': 'week-save', onclick: async () => {
     if (core.practice) { status.textContent = PRACTICE_REFUSED; return; }
-    const res = await weekFileFrom(core, actor);
+    let res;
+    // The save is recorded in the audit trail first; a phone whose storage refuses it (full, or blocked)
+    // makes no file, and says so here (reliability lane, 28 Dec: it said nothing).
+    try { res = await weekFileFrom(core, actor); } catch (err) {
+      status.dataset.ok = 'false';
+      status.textContent = `No file was saved: this phone could not save (${String(err?.message || err).slice(0, 200)}). Try again.`;
+      seen();
+      return;
+    }
     // #462: a phone that ran its own set-up saves the file before any tap, so other phones can take
     // the set-up from it (#439) with no test walk or test patient in the site's real data. The file then
     // holds the set-up only (site, clinic and opening-hour names, days and times): no tap, no walk.

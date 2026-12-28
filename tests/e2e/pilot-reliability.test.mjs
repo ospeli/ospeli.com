@@ -162,3 +162,51 @@ test('390x844, a browser that blocks storage (a private window): the app opens, 
   await context.close();
 });
 
+test('390x844, a phone whose storage refuses to save (full): Save weekly file, Export and Add a phone\'s weekly file each say so; once it can save, all three work', { timeout: 240000 }, async () => {
+  const file = await otherPhoneFile();
+  const { context, page, errors } = await openPage(env, { ...PHONE, clock: T('08:20'), example: null, department: null });
+  await ownSetUp(page);
+  await setRole(page, 'outpatient-manager');
+  assert.equal(await opens(page, '#/data'), null);
+  await page.waitForSelector('[data-test="week-add"]');
+  // From here the phone is full: the browser's quota for the app is set below what it already holds
+  // (Chromium's own control, as DevTools' "Simulate custom storage quota"), so every write is refused
+  // by the browser itself, with QuotaExceededError on its transaction.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin: env.base, quotaSize: 1 });
+  assert.equal(await page.evaluate(async () => { try { await window.ospeli.core.setMeta('reliability-probe', 1); return 'saved'; } catch (e) { return e.name; } }), 'QuotaExceededError', 'the browser refuses writes (test set-up)');
+  let downloads = 0;
+  page.on('download', () => { downloads += 1; });
+  // Save weekly file: no file, and the words say why.
+  await read(page); await page.locator('[data-test="week-save"]').tap();
+  let s = await weekSaid(page);
+  assert.equal(s.ok, 'false', s.words);
+  assert.match(s.words, /^No file was saved: this phone could not save \(.+\)\. Try again\.$/);
+  // Export: no file, and the words say why.
+  await read(page); await page.locator('#main button:text-is("Export JSON")').tap();
+  await page.waitForFunction(() => /^The export was not saved\./.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 10000 });
+  // Add a phone's weekly file: not added, said in words.
+  await clearSaid(page);
+  await page.setInputFiles('[data-test="week-file"]', file);
+  s = await weekSaid(page);
+  assert.equal(s.ok, 'false', s.words);
+  assert.match(s.words, /^Not added\. Nothing was changed\. Walks not added\. Nothing was changed\. .+/);
+  assert.equal(downloads, 0, 'no file was handed over');
+  // The phone has space again: each works, and the file's walk and tap are in once.
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin: env.base });
+  await clearSaid(page);
+  await page.setInputFiles('[data-test="week-file"]', file);
+  s = await weekSaid(page);
+  assert.equal(s.ok, 'true', s.words);
+  assert.match(s.words, /^Walks: 1 new walk/);
+  await clearSaid(page);
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), (async () => { await read(page); await page.locator('[data-test="week-save"]').tap(); })()]);
+  assert.match(dl.suggestedFilename(), /^ospeli-week-/);
+  assert.equal((await weekSaid(page)).ok, 'true');
+  const [ex] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), (async () => { await read(page); await page.locator('#main button:text-is("Export JSON")').tap(); })()]);
+  assert.match(ex.suggestedFilename(), /^ospeli-export-/);
+  assert.deepEqual(await page.evaluate(() => window.ospeli.core.verifyAudit()), { ok: true });
+  assert.deepEqual(errors, [], 'nothing went unsaid: no page errors');
+  await context.close();
+});
+

@@ -478,8 +478,9 @@ export async function render(el, ctx) {
   const practising = () => { if (!core.practice) return false; ctx.toast(PRACTICE_REFUSED); return true; };
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
     if (practising()) return;
-    // The same file as the clinic day's "Save today's backup" (core/backup-save.js).
-    if (!(await saveBackupFile(ctx))) return;
+    // The same file as the clinic day's "Save today's backup" (core/backup-save.js), and the same words
+    // when the phone's storage refuses to record it (reliability lane, 28 Dec: it said nothing).
+    try { if (!(await saveBackupFile(ctx))) return; } catch (err) { ctx.toast(`The export was not saved. ${err?.message || ''}`.trim()); return; }
     ctx.toast('Export downloaded');
     await refresh();
   } }, 'Export JSON');
