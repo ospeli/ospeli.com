@@ -11,7 +11,7 @@
 import { roundPercent } from '../../core/durations.js';
 import {
   utilisation, noShowRate, waitInClinic, waitPastBooked, firstCalledVsStart, overrun, sessionFill, appointmentsOf, holdsPlace, cameIn, slotTimes, placeTaken, dueMs, localInstant, localDate, addDays, weekdayOf,
-  serviceMismatched,
+  serviceMismatched, dueAddedOnTheDay, usedAddedOnTheDay,
 } from '../../core/slots.js';
 import { stageToFirstAttended, codeLabel, waitingDays, attendanceOf } from '../../core/codes.js';
 
@@ -137,6 +137,10 @@ export const missedRate = (d, { since, until, service = null }) => noShowRate(cl
 // 2. Slot utilisation: slots used (a missed appointment used its slot) out of slots released in
 //    clinic sessions held in the period, after reductions. Helper utilisation.
 export const slotUtilisation = (d, { since, until, service = null }) => utilisation(clinicView(d, service), { since, until, sessionType: SESSION_TYPE });
+// #144 "added on the day" (booked on the clinic's own day, walk-ins included), beside measures 1 and 2:
+// of the appointments due, and of the slots used, those added on the day. Each keeps its figure.
+export const missedAddedOnTheDay = (d, { since, until, service = null }) => dueAddedOnTheDay(clinicView(d, service), { since, until, sessionType: SESSION_TYPE });
+export const usedSlotsAddedOnTheDay = (d, { since, until, service = null }) => usedAddedOnTheDay(clinicView(d, service), { since, until, sessionType: SESSION_TYPE });
 // Beside it (#184), the same used slots split into attended and missed, so a reader can see that a
 // missed appointment counts as a used slot. The same sessions as the helper utilisation (held,
 // released, started in the period) and the same "kept its place" rule (holdsPlace); capped at the

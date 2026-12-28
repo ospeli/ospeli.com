@@ -37235,6 +37235,10 @@
                   "type": "integer",
                   "description": "Slot utilisation only: of the used slots, those marked \"Missed appointment\" (a missed appointment counts as a used slot)."
                 },
+                "addedOnTheDay": {
+                  "type": "integer",
+                  "description": "Missed appointment rate and slot utilisation only (#144): of the appointments due (missed rate) or of the slots used (utilisation), those booked on the clinic's own day (the site's calendar), walk-ins included. Shown beside the figure; the figure keeps them."
+                },
                 "lateMaybe": {
                   "type": "integer",
                   "description": "Start punctuality only: sessions counted late on the first recorded call that may have started on time, because a patient seen with no times arrived before that call."
