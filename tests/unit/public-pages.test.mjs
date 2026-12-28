@@ -83,7 +83,7 @@ test('the limit stands beside every "Works today": one device; only timed visits
   assert.match(list, /Works today and [^<]*<br>On one device for now: other phones do not see it\.</);
   for (const a of areas) {
     const html = read(`areas/${a.slug}/index.html`);
-    const said = ['X1', 'A1'].includes(a.id) ? 'On one device; phones combine timed visits and clinic lists by file.' : 'On one device for now: other phones do not see it.';
+    const said = ['X1', 'A1'].includes(a.id) ? 'Saved on one device. Timed visits and clinic lists can be passed to another by file.' : 'On one device for now: other phones do not see it.';
     assert.equal(html.includes(`>Works today</h2><p class="meta limit">${said}</p>`), html.includes('>Works today</h2>'), a.slug);
   }
 });

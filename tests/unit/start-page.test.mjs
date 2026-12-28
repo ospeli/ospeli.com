@@ -12,7 +12,7 @@ const main = (h) => h.match(/<main[\s\S]*<\/main>/)[0];
 const app = ['modules', 'core'].flatMap((d) => readdirSync(new URL(`app/${d}/`, web)).filter((f) => f.endsWith('.js')).map((f) => read(`app/${d}/${f}`))).join('\n') + read('app/app.js');
 
 test('every button the page names is in the app', () => {
-  const said = [...main(start).matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]).filter((w) => !/^(Subject:|If you own|At the end|More than one|Hours:|Whose phone)/.test(w));
+  const said = [...main(start).matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]).filter((w) => !/^(Subject:|If you own|At the end|More than one|Hours:|Whose phone|Asked for)/.test(w));
   assert.ok(said.length >= 10, said.join(' | '));
   for (const w of new Set(said)) {
     if (w === 'Patient arrived') { assert.match(app, /Patient arrived/); continue; }

@@ -269,7 +269,7 @@ def area_page(a, by_id):
 # The limit beside every "Works today". Only timed visits and the clinic list go from phone to phone, in the
 # weekly file (app/core/week-pool.js); every other module says itself that other phones do not see it.
 LIMIT = "On one device for now: other phones do not see it."
-LIMIT_FILE = "On one device; phones combine timed visits and clinic lists by file."
+LIMIT_FILE = "Saved on one device. Timed visits and clinic lists can be passed to another by file."
 BY_FILE = ("X1", "A1")
 LIMIT_FULL = "Ready to try on one device, not to run a ward. Phones combine timed visits and clinic lists by file; live sharing and sign-in are in development."
 GROUPS = [

@@ -158,13 +158,21 @@ button.btn { font-family: inherit; border: 0; cursor: pointer; }
 .paper th, .paper td { border: 1px solid var(--navy); padding: 8px; height: 46px; color: var(--ink); overflow-wrap: break-word; }
 .paper thead th { font-size: var(--small); vertical-align: bottom; }
 .paper tbody th { font-size: 16px; font-weight: 700; }
-.paper th:first-child { width: 24%; }
+.paper th:first-child { width: 22%; }
+.paper th:nth-child(2) { width: 15%; }
+.paper th:nth-child(3), .paper th:nth-child(4), .paper th:nth-child(5) { width: 11.5%; }
+.paper .off { text-align: center; color: var(--soft); }
+.sheet .pg { font-size: var(--small); font-weight: 700; color: var(--soft); margin-bottom: 6px; }
+.swipe { display: none; font-size: var(--small); color: var(--soft); }
+@media (max-width: 720px) { .swipe { display: block; } }
 .wide-table { overflow-x: auto; margin-top: 10px; }
 .wide-table table { min-width: 620px; }
 .wide-table + p { margin-top: 12px; }
 @media print {
   .wide-table { overflow: visible; }
   .wide-table table { min-width: 0; }
+  .swipe { display: none; }
+  .poster .pg { display: none; }
   .sheets .noprint, .sheets ~ *, .site-head, .site-foot, .skip { display: none !important; }
   html, body { background: #FFFFFF; }
   .sheet { border: 0; padding: 0; margin: 0 !important; max-width: none; font-size: 12.5pt; line-height: 1.45; break-after: page; }
@@ -291,8 +299,11 @@ main.priv > section { margin-top: clamp(40px, 5vw, 56px); }
   .facts { padding: 2px 18px; }
   .src-l { display: inline; font-weight: 700; }
 }
-/* A phone's header keeps two links on one row; "Start today" is the home page's second section and in the footer */
-@media (max-width: 560px) { .site-head nav .wide { display: none; } }
+/* A phone's header keeps all three links on one row: "Data and privacy" is shown as "Privacy" */
+.slim { display: none; }
+@media (max-width: 560px) { .site-head nav .wide { display: none; } .site-head nav .slim { display: inline; } .site-head .wrap { column-gap: 10px; } .site-head nav { column-gap: 13px; } }
+@media (max-width: 374px) { .site-head nav { column-gap: 11px; } .site-head nav a { font-size: 15px; } }
+@media (max-width: 350px) { .site-head nav a:nth-child(2) { display: none; } }
 @media (max-width: 560px) {
   .mods { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .links { gap: 8px; }
