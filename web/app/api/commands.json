@@ -5647,7 +5647,7 @@
                     },
                     "wait": {
                       "type": "object",
-                      "description": "{ min, max, n, atLeast } in seconds; n is the number of walks the wait could be compared on."
+                      "description": "{ min, max, n, maxAtLeast, minAtLeast } in seconds; n is the number of walks the wait could be compared on. maxAtLeast is set whenever any of those walks was paused during the wait, because the paused walk's true wait may be higher than every value seen; minAtLeast only when the walk or walks that gave the lowest were paused (#182 item 1)."
                     }
                   }
                 }
