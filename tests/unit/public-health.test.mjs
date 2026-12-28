@@ -207,8 +207,11 @@ test('an agent\'s report waits for a person; undo and the guide switch are peopl
   assert.equal(p.status, 'proposed');
   assert.equal(await core.eventCount(), n, 'nothing recorded');
   assert.equal((await today()).sessions[0].outcome, null);
-  const pt = await run('ospeli_publichealth_temperature_record', { deviceId: 'coldbox-1', celsius: 5 }, bot);
-  assert.equal(pt.status, 'proposed');
+  // A reading and a session that ran are seen by a person who was there (#316): refused, nothing queued.
+  const queued = (await core.proposals()).length;
+  await assert.rejects(run('ospeli_publichealth_temperature_record', { deviceId: 'coldbox-1', celsius: 5 }, bot), (e) => code('forbidden')(e) && e.detail?.witness === true);
+  await assert.rejects(run('ospeli_publichealth_session_report', { ...commandByName('ospeli_publichealth_session_report').example.input, sessionId: s1, outcome: 'held' }, bot), (e) => code('forbidden')(e) && e.detail?.witness === true);
+  assert.equal((await core.proposals()).length, queued, 'nothing queued');
   await assert.rejects(run('ospeli_publichealth_undo', { deviceId: 'coldbox-1' }, bot), (e) => e instanceof CommandError, 'undo is people only');
   await assert.rejects(run('ospeli_publichealth_guide_set', { on: false }, { type: 'agent', role: 'immunisation-manager', agent: 'outreach-bot' }), (e) => e instanceof CommandError);
   await run('ospeli_proposals_accept', { id: p.proposal.id }, 'outreach-worker');

@@ -32,6 +32,9 @@ const WITNESS_COMMANDS = [
   'ospeli_support_meals_record',
   'ospeli_transfers_step_undo', // #216: a person who was there knows the step did not happen
   'ospeli_workorders_complete', 'ospeli_workorders_start',
+  // #316 (panel 28 Dec): a shared task done (clean finished, delivered), a journey step, a patient in or
+  // out of a critical care bed, a cold-chain reading.
+  'ospeli_tasks_complete', 'ospeli_transfers_step', 'ospeli_critcare_admit', 'ospeli_critcare_record_left', 'ospeli_publichealth_temperature_record',
 ];
 const WITNESS_STEPS = {
   ospeli_budgets_actual_record: { field: 'source', values: ['entered'] },
@@ -40,6 +43,7 @@ const WITNESS_STEPS = {
   ospeli_codes_open: { field: 'hereNow', values: [true] }, // #400: a code opened for a patient at the desk now
   ospeli_slots_session_change: { field: 'change', values: ['held'] },
   ospeli_stores_order_step: { field: 'step', values: ['delivered'] },
+  ospeli_publichealth_session_report: { field: 'outcome', values: ['held'] }, // #316: a session that ran, doses given
 };
 // The shared action object (core/action-commands.js, ospeli/ospeli#274) is offered once a module
 // declares ACTION_SOURCES. Then marking an action done and recording whether it worked are on the rule.
