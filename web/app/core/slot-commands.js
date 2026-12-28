@@ -19,8 +19,9 @@ import {
   TEMPLATE_ID_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, CODE_PATTERN, DATE_PATTERN, HHMM_PATTERN, AREA_PATTERN,
   SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, BOOKED_IN_ERROR, NO_TIMES_NAME, UNDO_STEPS, UNDO_CLOSES, closedAs, undoFinishedFor, undoCancelledFor, UNDO_REASONS, UNDO_REASON_DEFAULT, ARRIVED_EARLIER_MINUTES, placedLate, localInstant, BOOKED_FROM, REMINDER_REPLIES, CANCEL_BY, MAX_SESSION_MINUTES, MAX_CAPACITY, SLOT_EVENT_TYPES,
   slotCatalogue, deriveSlots, validDate, weekdayOf, localDate, addDays, slotGrid, slotTimes, capacityOf, holdsPlace, isOpenAppointment, templateOn,
-  nextTemplateId, nextSessionId, nextAppointmentId, codeState, appointmentsOf, placeTaken, sessionFill, dueMs, noShowFromMs, waitMinutes,
+  nextTemplateId, nextSessionId, nextAppointmentId, codeState, appointmentsOf, placeTaken, sessionFill, dueMs, noShowFromMs, waitMinutes, SERVICE_MISMATCH,
 } from './slots.js';
+import { codeLabel } from './codes.js';
 import { inTimeOrder } from './clinic-measures.js';
 
 const REPEAT = 2 * MIN; // the same reminder reply again within this time is a double tap
@@ -71,6 +72,8 @@ export function slotCommands(packs = []) {
     if (service == null || !type.services[service]) throw invalid(`A ${type.word.toLowerCase()} is held for one service. Send service: ${Object.keys(type.services).join(', ')}.`, { services: Object.keys(type.services) });
     return service;
   }
+  // #144 point 5: the pick that books a code into a session of another service.
+  const MISMATCH = serviceIds.length ? { serviceMismatch: { type: 'string', enum: [SERVICE_MISMATCH], description: `Only for a patient code opened for one service, put in a session of another (the answer without it says so and names both): send "${SERVICE_MISMATCH}" when a person picked "Book here anyway". Kept on the booking and counted on the clinic's day. Refused when the services match.` } } : {};
   const SESSION_STATE = { type: 'string', enum: Object.keys(SESSION_STATES) };
   const APPOINTMENT_STATE = { type: 'string', enum: Object.keys(APPOINTMENT_STATES) };
   const EXPECTED = (schema, what) => ({ ...schema, description: `The state the caller last saw. If the ${what} has changed since, the command is refused (conflict). The same step sent twice still answers done.` });
@@ -157,6 +160,25 @@ export function slotCommands(packs = []) {
     const taken = placeTaken(c.d, s, want, exceptId);
     if (!s.timed && want.visitOrder > s.plannedCapacity) throw invalid(`This session was planned with ${s.plannedCapacity} place${s.plannedCapacity === 1 ? '' : 's'}: choose a place from 1 to ${s.plannedCapacity}.`, { places: s.plannedCapacity });
     if (taken) throw conflict(s.timed ? 'That slot is already taken.' : 'That place in the visit order is already taken.', s.timed ? { free: freeSlots(s).slice(0, 12) } : { takenOrders: appointmentsOf(c.d, s.id).filter(holdsPlace).map((a) => a.visitOrder).sort((x, y) => x - y) });
+  }
+  // #144 point 5 (Domain lead, 20 Nov: warn with a required pick, and count it; do not refuse): a code
+  // opened for one service is booked or moved into a session of another only when a person picks it on
+  // purpose (serviceMismatch "on-purpose"). Without the pick the answer names both services, so a screen
+  // asks "Book here anyway" or "Pick another clinic"; nothing is written. A move within the other service
+  // a booking was already put in on purpose is no new pick. Returns true when the pick is taken.
+  const serviceWordOf = (c, id) => ownServiceWord(c, id) ?? serviceWords[id] ?? id;
+  function serviceMatch(c, s, code, input, from = null) {
+    const codeService = c.d.codes.get(code)?.service ?? null;
+    const other = Boolean(s.service && codeService && s.service !== codeService && from?.service !== s.service);
+    if (!other) {
+      if (input.serviceMismatch != null) throw invalid('serviceMismatch is only for a code opened for another service than this session\'s: leave serviceMismatch out.');
+      return false;
+    }
+    if (input.serviceMismatch !== SERVICE_MISMATCH) {
+      throw conflict(`${codeLabel(code)} was added to the ${serviceWordOf(c, codeService)} list, and this session is the ${serviceWordOf(c, s.service)}. Pick a session of its own service, or send serviceMismatch "${SERVICE_MISMATCH}" to book it here on purpose (counted on the clinic's day).`,
+        { serviceMismatch: true, codeService, sessionService: s.service, confirm: SERVICE_MISMATCH });
+    }
+    return true;
   }
   function codeOpenElsewhere(c, s, code, exceptId = null) {
     const other = appointmentsOf(c.d, s.id).find((a) => a.id !== exceptId && a.code === code && isOpenAppointment(a));
@@ -355,6 +377,7 @@ export function slotCommands(packs = []) {
       if (!walkIn && s.timed && !slotTimes(s).includes(want.slotTime)) throw invalid('That time is not a slot in this session.', { free: freeSlots(s).slice(0, 12) });
       codeOpenElsewhere(c, s, input.code);
       if (!walkIn) freePlace(c, s, want);
+      const otherService = serviceMatch(c, s, input.code, input);
       if (input.rebookOf) {
         const old = c.d.appointments.get(input.rebookOf);
         if (!old) throw new CommandError('not-found', 'rebookOf names no appointment. Leave it out unless this booking replaces a cancelled or missed one.');
@@ -365,12 +388,13 @@ export function slotCommands(packs = []) {
       }
       const id = nextAppointmentId(c.events);
       const data = { sessionId: s.id, sessionType: s.sessionType, ...(walkIn ? {} : s.timed ? { slotTime: want.slotTime } : { visitOrder: want.visitOrder }), ...(input.area ? { area: input.area } : {}),
-        code: input.code, slotType: input.slotType, bookedFrom: input.bookedFrom, ...(input.rebookOf ? { rebookOf: input.rebookOf } : {}), ...(input.requestRef ? { requestRef: { module: input.requestRef.module, id: input.requestRef.id } } : {}) };
+        code: input.code, slotType: input.slotType, bookedFrom: input.bookedFrom, ...(input.rebookOf ? { rebookOf: input.rebookOf } : {}), ...(input.requestRef ? { requestRef: { module: input.requestRef.module, id: input.requestRef.id } } : {}),
+        ...(otherService ? { serviceMismatch: SERVICE_MISMATCH } : {}) };
       const events = [ev('appointment.booked', id, role, c.now, data)];
       if (here) events.push(ev('appointment.arrived', id, role, c.now, null));
       if (missed) events.push(ev('appointment.no-show', id, role, c.now, { reason: input.missedReason }));
       return { out: { appointmentId: id, sessionId: s.id, state: here ? 'arrived' : missed ? 'no-show' : 'booked' }, events,
-        audit: ['appointment.booked', id, { sessionId: s.id, sessionType: s.sessionType, slotType: input.slotType, bookedFrom: input.bookedFrom, ...(here ? { arrivedNow: true } : {}), ...(missed ? { missedNow: true } : {}) }] };
+        audit: ['appointment.booked', id, { sessionId: s.id, sessionType: s.sessionType, slotType: input.slotType, bookedFrom: input.bookedFrom, ...(here ? { arrivedNow: true } : {}), ...(missed ? { missedNow: true } : {}), ...(otherService ? { serviceMismatch: SERVICE_MISMATCH } : {}) }] };
     },
 
     move(c, input, role) {
@@ -388,8 +412,10 @@ export function slotCommands(packs = []) {
       if (!offered.includes(a.slotType)) throw conflict(`That session does not offer this appointment's slot type. It offers: ${offered.join(', ')}.`, { slotTypes: offered });
       codeOpenElsewhere(c, s, a.code, a.id);
       freePlace(c, s, want, a.id);
-      return { out: { appointmentId: a.id, sessionId: s.id, state: 'booked' }, events: [ev('appointment.moved', a.id, role, c.now, { sessionId: s.id, ...(s.timed ? { slotTime: want.slotTime } : { visitOrder: want.visitOrder }) })],
-        audit: ['appointment.moved', a.id, { sessionId: s.id, fromSessionId: a.sessionId }] };
+      const otherService = serviceMatch(c, s, a.code, input, c.d.sessions.get(a.sessionId));
+      const picked = otherService ? { serviceMismatch: SERVICE_MISMATCH } : {};
+      return { out: { appointmentId: a.id, sessionId: s.id, state: 'booked' }, events: [ev('appointment.moved', a.id, role, c.now, { sessionId: s.id, ...(s.timed ? { slotTime: want.slotTime } : { visitOrder: want.visitOrder }), ...picked })],
+        audit: ['appointment.moved', a.id, { sessionId: s.id, fromSessionId: a.sessionId, ...picked }] };
     },
 
     cancel(c, input, role) {
@@ -788,7 +814,7 @@ export function slotCommands(packs = []) {
         requestRef: REF,
         arrivedNow: { type: 'boolean', enum: [true], description: 'Send true only when the patient is here now, at the desk: Arrived is marked at the same moment. A walk-in (bookedFrom "walk-in") in a session with timed slots then takes no slot time. Only on the session\'s own day.' },
         missedNow: { type: 'boolean', enum: [true], description: 'Send true only for a patient booked for slotTime on the site\'s own list who did not come: the booking and the missed appointment are written together, on the session\'s own day, once the booked time plus the grace has passed (example setting, not a standard). Needs missedReason. People only: an agent\'s call is refused.' },
-        missedReason: { type: 'string', enum: reasons.noShow, description: `Only with missedNow, and needed then: ${reasons.noShow.join(', ')}.` } },
+        missedReason: { type: 'string', enum: reasons.noShow, description: `Only with missedNow, and needed then: ${reasons.noShow.join(', ')}.` }, ...MISMATCH },
       example: { input: { sessionId: 'ses-00001', ...(first.timed ? { slotTime: '09:00' } : { visitOrder: 1, ...(first.areas ? { area: first.areas[0] } : {}) }), code: 'pc-00001', slotType: slotTypeIds[0] ?? 'none', bookedFrom: BOOKED_FROM[0] },
         needs: `${NEED_SESSION} And an open patient code: pc-00001 is an example.` },
     }),
@@ -797,7 +823,7 @@ export function slotCommands(packs = []) {
       summary: 'Move a booked appointment to a free place in the same session or another session of the same type. It keeps its id and stays booked. Refused once the patient has arrived, or if the place is taken.',
       required: ['appointmentId', 'sessionId'],
       properties: { appointmentId: APPOINTMENT_ID, sessionId: { ...SESSION_ID, description: 'The session to move it into (it may be the one it is in). ospeli_slots_sessions lists the sessions with their free slots.' },
-        slotTime: SLOT_TIME, visitOrder: VISIT_ORDER, expectedState: EXPECTED(APPOINTMENT_STATE, 'appointment') },
+        slotTime: SLOT_TIME, visitOrder: VISIT_ORDER, expectedState: EXPECTED(APPOINTMENT_STATE, 'appointment'), ...MISMATCH },
       example: { input: { appointmentId: 'apt-00001', sessionId: 'ses-00001', ...(first.timed ? { slotTime: '09:20' } : { visitOrder: 2 }) }, needs: `${NEED_APPOINTMENT} And a free place to move it to: ospeli_slots_sessions shows the free slots.` },
     }),
     write({

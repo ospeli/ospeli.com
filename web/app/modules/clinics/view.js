@@ -652,7 +652,7 @@ function referralsScreen(ctx) {
   // so a row never vanishes and lets the next row's button slide under the finger.
   // The clinics' names: the site's own (P23, #360) where it set them up, else the example list.
   let words = SERVICES;
-  const ui = { service: SERVICES[ctx.rest[1]] ? ctx.rest[1] : 'all', picked: { service: null, source: null }, ask: null, rebook: new Map(), today: null,
+  const ui = { service: SERVICES[ctx.rest[1]] ? ctx.rest[1] : 'all', picked: { service: null, source: null }, ask: null, rebook: new Map(), today: null, otherService: new Map(),
     order: [], rows: new Map(), bookedNow: new Map(), removedNow: new Set(), scrollTo: null, keepHeight: new Map() };
   let data = null;
   const props = proposals(ctx, 'referrals');
@@ -739,7 +739,35 @@ function referralsScreen(ctx) {
           act('ospeli_slots_book', input(x), `${r.label} booked: ${slotWords(x.date, x.slotTime)}`, {
             onDone: (out) => { openPanels.delete(`book:${r.code}`); ui.bookedNow.set(r.code, { appointmentId: out.appointmentId, words: slotWords(x.date, x.slotTime) }); } });
         } },
-      `Book ${slotWords(x.date, x.slotTime)}`))));
+      `Book ${slotWords(x.date, x.slotTime)}`))),
+      otherClinic(r, input));
+  }
+  // #144 point 5 (Domain lead: warn with a required pick, and count it): a slot in a clinic of another
+  // service, for a booking a person means (a shared session, no room in its own). The core asks first,
+  // so the person always picks: "Book here anyway" (kept on the booking, counted on Clinic day) or
+  // "Pick another clinic". Each other clinic's next free slot only; nothing is offered by itself.
+  function otherClinic(r, input) {
+    const nowMs = Date.parse(data.asOf);
+    const others = Object.keys(words).filter((id) => id !== r.service)
+      .flatMap((id) => nextFreeSlots(data.sessions, { service: id, nowMs, limit: 1 }).map((x) => ({ ...x, service: id })))
+      .sort((a, b) => a.atMs - b.atMs);
+    if (!others.length) return null;
+    const ask = ui.otherService.get(r.code);
+    const send = (x, picked) => act('ospeli_slots_book', { ...input(x), ...(picked ? { serviceMismatch: 'on-purpose' } : {}) }, `${r.label} booked: ${slotWords(x.date, x.slotTime)}, ${words[x.service]}`, {
+      onDone: (out) => { ui.otherService.delete(r.code); openPanels.delete(`book:${r.code}`); ui.bookedNow.set(r.code, { appointmentId: out.appointmentId, words: `${slotWords(x.date, x.slotTime)}, ${words[x.service]}` }); },
+      onError: (err) => { if (err.detail?.serviceMismatch && !picked) { ui.otherService.set(r.code, x); return true; } return false; } });
+    if (ask) {
+      return h('div', { class: 'cl-ask', role: 'alert', 'data-test': 'other-service' },
+        h('p', {}, h('b', {}, 'Another clinic\'s list')),
+        h('p', { class: 'cl-hint' }, `${r.label} was added to the ${r.serviceWord} list. ${slotWords(ask.date, ask.slotTime)} is in the ${words[ask.service]}. Book here only if this clinic will see them.`),
+        h('div', { class: 'cl-reasons' },
+          h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': 'ospeli_slots_book', 'data-test': 'other-service-yes', onclick: (e) => { e.currentTarget.disabled = true; send(ask, true); } }, 'Book here anyway'),
+          h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'other-service-no', onclick: () => { ui.otherService.delete(r.code); draw(); } }, 'Pick another clinic')));
+    }
+    return detailsBox('Another clinic?', 'other-clinic', `other:${r.code}`,
+      h('p', { class: 'cl-hint' }, `Next free in other clinics. ${r.label} stays on the ${r.serviceWord} list; you are asked before it is booked.`),
+      h('div', { class: 'cl-reasons' }, others.map((x) => h('button', { class: 'btn btn-ghost btn-small cl-slot', type: 'button', 'data-cmd': 'ospeli_slots_book', 'data-test': 'other-slot', 'data-session': x.sessionId, 'data-slot': x.slotTime,
+        onclick: (e) => { e.currentTarget.disabled = true; send(x, false); } }, `${words[x.service].replace(/ clinic$/, '')}, ${slotWords(x.date, x.slotTime)}`))));
   }
   // "Booked by mistake": the shared cancel, by the site, reason "Booked in error", after one confirm.
   function mistakeBooking(r, appointmentId, words) {
@@ -1012,6 +1040,8 @@ function summaryScreen(ctx) {
         h('p', { class: 'cl-sum', 'data-test': 'day-sum' }, `Used ${c.used}${usedOf.length ? ` (of which ${usedOf.join(', ')})` : ''} + empty ${c.empty} = ${c.capacity} offered${c.templateSlots !== c.capacity ? ` (${c.templateSlots} in the template, reduced)` : ' (as in the template)'}.`),
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
         onDay,
+        // #144 point 5: bookings a person put here from another clinic's list, on purpose (counted per clinic and day).
+        c.otherService ? h('p', { class: 'cl-hint', 'data-test': 'other-service-count' }, `Booked here from another clinic's list, on purpose: ${c.otherService}.`) : null,
         // #475: a visit closed one way here and another way on another phone: say which close is kept.
         (c.twoCloses || []).length ? h('p', { class: 'cl-hint', 'data-test': 'two-closes' }, h('b', {}, c.twoCloses.map((x) => twoClosesWords({ label: x.label, kept: x.kept, other: x.other,
           keptWhen: x.keptDate && x.keptClock ? slotWords(x.keptDate, x.keptClock) : '', otherWhen: x.otherDate && x.otherClock ? slotWords(x.otherDate, x.otherClock) : '' })).join(' '))) : null,
@@ -1248,7 +1278,7 @@ function describeProposal(p, words = new Map()) {
   const i = p.input || {};
   if (p.command === 'ospeli_slots_step' && words.has(i.appointmentId)) return `${words.get(i.appointmentId)}: ${STEP_WORDS[i.step] || i.step}`;
   switch (p.command) {
-    case 'ospeli_slots_book': return `Book Patient ${String(i.code || '').replace(/^pc-0*/, 'P')} at ${i.slotTime || ''}`;
+    case 'ospeli_slots_book': return `Book Patient ${String(i.code || '').replace(/^pc-0*/, 'P')} at ${i.slotTime || ''}${i.serviceMismatch ? ', in a clinic of another service, on purpose' : ''}`; // #144 point 5
     case 'ospeli_slots_move': return `Move appointment ${i.appointmentId} to ${i.slotTime || 'another slot'}`;
     case 'ospeli_slots_cancel': return `Cancel appointment ${i.appointmentId}: ${String(i.reason || '').toLowerCase()}`;
     case 'ospeli_slots_step': return `Mark appointment ${i.appointmentId}: ${i.step === 'no-show' ? 'missed appointment' : i.step === 'seen-no-times' ? 'seen, no times' : i.step}`;

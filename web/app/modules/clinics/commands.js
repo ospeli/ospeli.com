@@ -240,6 +240,7 @@ const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 
   firstCalledAtMost: { type: 'boolean', description: 'Day summary: true when a patient seen with no times arrived before the first recorded call, so the first call may have been sooner than shown.' },
   overrunAtLeast: { type: 'boolean', description: 'Day summary: true when some patients have no finish time, so the last recorded finish is only the earliest the clinic can have ended.' },
   corrections: { type: 'integer', description: 'Day summary: steps undone in this clinic (marked by mistake). The wrong step and the undo both stay in the log.' },
+  otherService: { type: 'integer', description: 'Day summary (#144 point 5): bookings on this clinic\'s list whose patient code was added to another clinic\'s list (another service), booked here on purpose (serviceMismatch "on-purpose"). A count for the day, never a person.' },
   cancelledOnTheDay: { type: 'object', required: ['total', 'bySite', 'byPatient'], description: 'Day summary: short-notice cancellations. Bookings cancelled on the clinic\'s own date (the site\'s clock) before the patient arrived, by the site or by the patient (both are in total, split beside it). Bookings cancelled as made in error are left out. Also inside cancelled.',
     properties: { total: { type: 'integer' }, bySite: { type: 'integer' }, byPatient: { type: 'integer' } } } } };
 
@@ -454,7 +455,7 @@ async function daySummary(core, input) {
     const day = dayOf(st.d, s, st.now);
     const base = { ...clinicOut(st, s), templateSlots: day.templateSlots, capacity: day.capacity, used: day.used, empty: day.empty, cancelled: day.cancelled, cancelledOnTheDay: day.cancelledOnTheDay, missed: day.missed,
       attended: day.attended, leftBeforeSeen: day.leftBeforeSeen, firstCalledMinutes: day.firstCalledMinutes, firstCalledFromArrivalMinutes: day.firstCalledFromArrivalMinutes, nobodyHereAtStart: day.nobodyHereAtStart, overrunMinutes: day.overrunMinutes,
-      noTimes: day.noTimes, firstCalledAtMost: day.firstCalledAtMost, overrunAtLeast: day.overrunAtLeast, corrections: day.corrections,
+      noTimes: day.noTimes, firstCalledAtMost: day.firstCalledAtMost, overrunAtLeast: day.overrunAtLeast, corrections: day.corrections, otherService: day.otherService,
       ended: nowMs >= s.endMs, openCount: day.open.length, neverCalledCount: day.open.filter((a) => a.state === 'arrived').length,
       // #475: visits closed one way here and another way on another phone (kept: the earliest close).
       twoCloses: s.appointments.map((id) => st.d.appointments.get(id)).filter((a) => a?.otherCloses?.length)
