@@ -147,13 +147,13 @@ test('"Seen, no times": a patient seen but not tapped through is closed as atten
   assert.equal((await run(core, 'ospeli_slots_session_change', { sessionId: s.sessionId, change: 'held' }, 'ops-manager')).state, 'held');
 });
 
-test('a Finished tapped at its true time after the planned end still counts as an overrun; a booked patient cannot be "seen, no times"', async () => {
+// A booked patient closed as "seen, no times" straight from booked: tests/unit/seen-from-booked-144.test.mjs (panel 28 Dec item 4).
+test('a Finished tapped at its true time after the planned end still counts as an overrun', async () => {
   const { core, time } = await site();
   const s = await clinic(core);
   const a = await book(core, { sessionId: s.sessionId, slotTime: '10:00', code: 'pc-00001' });
-  const b = await book(core, { sessionId: s.sessionId, slotTime: '09:00', code: 'pc-00002' });
+  await book(core, { sessionId: s.sessionId, slotTime: '09:00', code: 'pc-00002' });
   time.now = at(MON, '10:30');
-  await assert.rejects(step(core, b.appointmentId, 'seen-no-times'), (e) => code('conflict')(e) && /not been marked arrived/.test(e.message));
   await step(core, a.appointmentId, 'arrived'); await step(core, a.appointmentId, 'called');
   time.now = at(MON, '10:40'); await step(core, a.appointmentId, 'finished');
   assert.deepEqual(slots.overrun(await derive(core), { sessionId: s.sessionId }), { minutes: 20, leftOut: 0, atLeast: false });

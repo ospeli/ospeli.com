@@ -256,7 +256,8 @@ const OPEN_APPOINTMENT = ['booked', 'arrived', 'called'];
 export function attendanceOf(index, code) {
   const mine = index?.get(code) || [];
   let last = null;
-  for (const a of mine) if (a.arrivedAt && (!last || a.arrivedAt > last)) last = a.arrivedAt;
+  // #144: a visit closed as "seen, no times" straight from booked has no arrival: it counts at its booked time.
+  for (const a of mine) { const t = a.arrivedAt || (a.noTimes ? a.attendedAt : null); if (t && (!last || t > last)) last = t; }
   const addedByMistake = mine.length > 0 && mine.every((a) => a.state === 'cancelled' && (a.corrections || []).some((x) => x.undo === 'arrived' && x.reason === 'Booked in error'));
   return { count: mine.length, open: mine.filter((a) => OPEN_APPOINTMENT.includes(a.state)), lastAttendedAt: last, everAttended: last != null, addedByMistake };
 }
@@ -270,8 +271,9 @@ export function firstAttendedAfter(d, index, code, stage) {
   const reached = c?.stages.find((s) => s.stage === stage);
   if (!reached) return null;
   let first = null;
-  // A visit closed as "seen, no times" was attended: it counts from the patient's arrival, the one true time it has.
-  const when = (a) => a.finishedAt ?? (a.noTimes ? a.arrivedAt : null);
+  // A visit closed as "seen, no times" was attended: it counts from the patient's arrival, the one true time it has
+  // (#144: closed straight from booked, from the booked time; attendedAt holds the one or the other).
+  const when = (a) => a.finishedAt ?? (a.noTimes ? a.attendedAt : null);
   for (const a of index?.get(code) || []) if (when(a) && when(a) >= reached.at && (!first || when(a) < when(first))) first = a;
   return { fromAt: reached.at, attendedAt: first ? when(first) : null, appointmentId: first?.id ?? null, days: first ? (Date.parse(when(first)) - Date.parse(reached.at)) / DAY : null };
 }

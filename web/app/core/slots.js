@@ -67,7 +67,8 @@ export const SESSION_CHANGE_REASONS = ['Staff short', 'Room or vehicle not avail
 export const LEFT_REASON = 'Left before being seen';
 // #144: a close tapped by mistake at the desk, undone by a person ("Left before being seen", "Seen, no
 // times"): on the site day the close was tapped, before the session is held, and (the command checks) on
-// the phone that added the visit. The visit goes back to called if it was called in, else to arrived.
+// the phone that added the visit. The visit goes back to called if it was called in, else to arrived, else
+// (closed straight from booked) to booked.
 export const UNDO_CLOSES = { left: LEFT_REASON, 'seen-no-times': NO_TIMES_NAME };
 export const closedAs = (a, undo) => (undo === 'left' ? a.state === 'cancelled' && Boolean(a.arrivedAt) : undo === 'seen-no-times' && a.state === 'finished' && a.noTimes);
 // #402: the site's reason for taking off a walk-in added by mistake (one of the cancel reasons below).
@@ -203,6 +204,8 @@ export function waitOfflineMark(a) {
   return !x.length ? null : x.includes('time-unsure') ? 'time-unsure' : 'tapped';
 }
 export const holdsPlace = (a) => a.state !== 'cancelled' || Boolean(a.arrivedAt);
+// The patient came: marked Arrived, or (#144) closed as "Seen, no times" straight from booked, with no arrival time.
+export const cameIn = (a) => Boolean(a.arrivedAt) || Boolean(a.noTimes);
 export const isOpenAppointment = (a) => OPEN_APPOINTMENT_STATES.includes(a.state);
 
 // The version of a template in force on a date: the latest one whose `from` is on or before it.
@@ -222,7 +225,8 @@ export function templateOn(template, date) {
 //                 state, bookedAt, placedAt, bookedByRole, arrivedAt, calledAt, finishedAt, closedAt, noTimes, attendedAt, noShowReason, cancelBy,
 //                 cancelReason, moves, reminders, corrections: [{ undo, reason, at, byRole, stepAt }] }
 // placedAt: when the booking was put in the place it has now (booked, or last moved). noTimes: seen, but the
-// call and finish were not tapped, so finishedAt is null. attendedAt: the finish, or for noTimes the arrival.
+// call and finish were not tapped, so finishedAt is null. attendedAt: the finish, or for noTimes the arrival
+// (#144: closed from booked, with no arrival time, the booked time).
 // #475: a visit closed one way on one phone and another way on another (a found desk phone and its
 // restored replacement both hold it as their own). The replay keeps the earliest close, as before; a
 // later close that says a different outcome is not applied but kept here, so the combining phone can
@@ -328,9 +332,12 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
       case 'appointment.called': { const a = appointments.get(e.subject); if (a?.state === 'arrived') Object.assign(a, { state: 'called', calledAt: e.at, recordedOffline: offlineMark(a, 'called', e) }); break; }
       case 'appointment.finished': { const a = appointments.get(e.subject); if (a?.state === 'called') Object.assign(a, { state: 'finished', finishedAt: e.at, closedAt: e.at, attendedAt: e.at, recordedOffline: offlineMark(a, 'finished', e) }); break; }
       // Seen, but not tapped through: attended and finished, with no call or finish time made up.
+      // #144: also from booked (never marked Arrived), from the booked time while the session is open; no arrival time.
       case 'appointment.seen-no-times': {
         const a = appointments.get(e.subject);
-        if (a && (a.state === 'arrived' || a.state === 'called')) Object.assign(a, { state: 'finished', noTimes: true, closedAt: e.at, attendedAt: a.arrivedAt });
+        if (a && (a.state === 'arrived' || a.state === 'called')) { Object.assign(a, { state: 'finished', noTimes: true, closedAt: e.at, attendedAt: a.arrivedAt }); break; }
+        const due = a?.state === 'booked' && openSession(a.sessionId) ? dueMs({ sessions, offsetMinutes }, a) : null;
+        if (due != null && Date.parse(e.at) >= due) Object.assign(a, { state: 'finished', noTimes: true, closedAt: e.at, attendedAt: new Date(due).toISOString() });
         break;
       }
       // A step marked by mistake, undone by a person. An undo that does not fit the record is ignored.
@@ -339,7 +346,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
         // #144: a close undone, only on the site day it was tapped and while the session is open.
         if (a && closedAs(a, d.undo) && openSession(a.sessionId) && localDate(a.closedAt, offsetMinutes) === localDate(e.at, offsetMinutes)) {
           a.corrections.push({ undo: d.undo, reason: UNDO_REASON_DEFAULT, at: e.at, byRole: e.actorRole, stepAt: a.closedAt });
-          Object.assign(a, { state: a.calledAt ? 'called' : 'arrived', closedAt: null, noTimes: false, attendedAt: null, cancelBy: null, cancelReason: null });
+          Object.assign(a, { state: a.calledAt ? 'called' : a.arrivedAt ? 'arrived' : 'booked', closedAt: null, noTimes: false, attendedAt: null, cancelBy: null, cancelReason: null });
           break;
         }
         if (!a || a.state !== d.undo || !UNDO_STEPS[d.undo]) break;
@@ -519,7 +526,7 @@ export function firstCalledVsStart(d, { sessionId }) {
     minutesFromFirstArrival: firstCall == null ? null : (firstCall - Math.max(s.startMs, firstArrival ?? s.startMs)) / MIN,
     nobodyHereAtStart: s && firstArrival != null ? firstArrival > s.startMs : null,
     leftOut: mine.filter((a) => a.noTimes && !a.calledAt).length,
-    atMost: firstCall != null && mine.some((a) => a.noTimes && !a.calledAt && Date.parse(a.arrivedAt) < firstCall),
+    atMost: firstCall != null && mine.some((a) => a.noTimes && !a.calledAt && (!a.arrivedAt || Date.parse(a.arrivedAt) < firstCall)), // #144: no arrival time: may have been first
   };
 }
 // Minutes from the session's planned end to the last patient finished (below zero: ended early). null: nobody
@@ -549,6 +556,6 @@ export function rebookCount(d, { since, until, sessionType = null } = {}) {
 // Patients who arrived and left before being seen, out of those who arrived, for appointments due in the period. Local definition.
 export function leftBeforeSeen(d, { since, until, sessionType = null } = {}) {
   const inPeriod = period({ since, until });
-  const arrived = [...d.appointments.values()].filter((a) => a.arrivedAt && inPeriod(dueMs(d, a)) && (!sessionType || a.sessionType === sessionType));
+  const arrived = [...d.appointments.values()].filter((a) => cameIn(a) && inPeriod(dueMs(d, a)) && (!sessionType || a.sessionType === sessionType));
   return rate(arrived.filter((a) => a.state === 'cancelled').length, arrived.length);
 }
