@@ -1339,7 +1339,7 @@ div.walk-rowbtn.is-own { cursor: default; }
 .rt-only { display: block; font-weight: 800; color: #5C3B00; }
 .rtable tr.is-extra > *, .rtable tr.is-again > * { background: var(--mango-tint); }
 .rt-again { display: block; font-weight: 800; color: #5C3B00; }
-.rtable td[data-status="did-not-happen"], .rtable td[data-status="not-timed"], .rtable td[data-status="not-on-walk"] { color: var(--ink-soft); font-style: italic; }
+.rtable td[data-status="did-not-happen"], .rtable td[data-status="not-timed"], .rtable td[data-status="not-on-list"], .rtable td[data-status="not-on-walk"] { color: var(--ink-soft); font-style: italic; }
 .rtable .old6 { display: none; }
 .note-phone { display: none; }
 @media screen and (max-width: 640px) { .rtable .old3 { display: none; } .note-phone { display: block; } .note-wide { display: none; } }

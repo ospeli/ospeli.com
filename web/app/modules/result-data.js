@@ -624,14 +624,17 @@ export function resultTable(list, records) {
   rows.push(...(extrasAfter.get('') || []));
   list.forEach((st, i) => {
     rows.push({ kind: 'step', order: i + 1, stepId: st.id, name: st.name, role: st.role, ...(st.again ? { marked: true } : {}), ...(st.afterVisit ? { afterVisit: true } : {}), ...(st.moment ? { moment: true } : {}),
-      cells: records.map((r, k) => cellOf(perWalk[k].filter((x) => x.stepId === st.id), r, st.id)) });
+      cells: records.map((r, k) => cellOf(perWalk[k].filter((x) => x.stepId === st.id), r, st.id, k > 0 && isInfoInWait(st))) });
     rows.push(...(extrasAfter.get(st.id) || []));
   });
   return rows;
 }
-function cellOf(at, rec, stepId) {
+// leftOut: a call, message or form walk 1 added inside a wait, which later walks' lists leave out
+// (#259 point 2): untimed there, it was not on that walk, not missed.
+function cellOf(at, rec, stepId, leftOut = false) {
   if (!at.length) {
     if (stepId && (rec.didNotHappen || []).includes(stepId)) return { status: 'did-not-happen' };
+    if (leftOut && !(rec.notTimed || []).includes(stepId)) return { status: 'not-on-list' };
     return { status: 'not-timed' };
   }
   const sum = (k) => at.reduce((n, x) => n + (x[k] || 0), 0);
@@ -669,6 +672,7 @@ const notedTail = (c) => (c.noted > 0 ? ` · ${notedWords(c.noted)}` : '');
 export function cellWords(c) {
   if (c.status === 'did-not-happen') return 'did not happen';
   if (c.status === 'not-timed') return 'not timed';
+  if (c.status === 'not-on-list') return 'not on this walk'; // #259 point 2: left out of this walk's list
   if (c.status === 'not-on-walk') return '–';
   if (c.times > 1 && c.each) return c.each.map((x, i) => `${ordinal(i + 1)}: ${onceWords(x)}`).join('; ');
   return onceWords(c);
