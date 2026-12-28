@@ -12,7 +12,7 @@ const main = (h) => h.match(/<main[\s\S]*<\/main>/)[0];
 const app = ['modules', 'core'].flatMap((d) => readdirSync(new URL(`app/${d}/`, web)).filter((f) => f.endsWith('.js')).map((f) => read(`app/${d}/${f}`))).join('\n') + read('app/app.js');
 
 test('every button the page names is in the app', () => {
-  const said = [...main(start).matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]).filter((w) => !/^(Subject:|If you own|At the end)/.test(w));
+  const said = [...main(start).matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]).filter((w) => !/^(Subject:|If you own|At the end|More than one|Hours:|Whose phone)/.test(w));
   assert.ok(said.length >= 10, said.join(' | '));
   for (const w of new Set(said)) {
     if (w === 'Patient arrived') { assert.match(app, /Patient arrived/); continue; }
@@ -22,8 +22,8 @@ test('every button the page names is in the app', () => {
 
 test('its links open the walk, the own-clinic set-up, the three sheets and the limits', () => {
   const hrefs = [...main(start).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  for (const h of ['../app/#/process/walk', '../app/#/welcome/own', 'sheets/#staff', 'sheets/#patient', 'sheets/#paper', '../privacy/#it']) assert.ok(hrefs.includes(h), h);
-  for (const id of ['staff', 'patient', 'paper']) assert.match(sheets, new RegExp(`id="${id}"`));
+  for (const h of ['../app/#/process/walk', '../app/#/welcome/own', 'sheets/#staff', 'sheets/#patient', 'sheets/#room', 'sheets/#paper', '../privacy/#it']) assert.ok(hrefs.includes(h), h);
+  for (const id of ['staff', 'patient', 'room', 'paper']) assert.match(sheets, new RegExp(`id="${id}"`));
   for (const id of ['practise', 'approval', 'team', 'after', 'pilot']) assert.match(start, new RegExp(`id="${id}"`));
 });
 

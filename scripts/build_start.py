@@ -18,12 +18,12 @@ MAIL = "hello@ospeli.com"
 ASK_SUBJECT = "Approval to time some clinic visits"
 ASK = [
     "Dear [name],",
-    "I would like to follow 8 to 10 patient visits in [clinic] between [date] and [date], and time each step, to find where patients wait longest.",
+    "I would like to follow 8 to 10 patient visits in [clinic] between [date] and [date], and time each step, to find where patients wait longest. After we change one thing, I would follow 5 more to see if it helped.",
     ["One member of staff follows one patient at a time, and only if the patient agrees. The patient or any staff member can stop it.",
-     "It would take one person about [15] hours in all.",
+     "It would take one person, [name or role], about [22] hours in all. [Who] covers their usual work.",
      "We write down the step, the job role and the times. No names, no record numbers and nothing about anyone’s health.",
      "It times the visit, not the staff. It will not be used for appraisal, pay or staffing.",
-     "The times stay on [one phone and one saved copy, or one paper folder] and are deleted by [date]. Nothing leaves the clinic.",
+     "The times stay on [a clinic phone and one saved copy, or a paper folder], kept at the clinic, and are deleted by [date].",
      "We would use a paper sheet, or Ospeli, an app that is free to try, still in development and not yet used at a real site."],
     "Please reply to say if you agree, and what you would like changed. I will not start before that.",
     "[Your name and job]",
@@ -49,16 +49,16 @@ WAITS = [
 ]
 
 START = f"""<div class="page-top"><h1>Start today</h1>
-<p class="lead">For the person who runs the clinic. In under an hour, with no real patients and no sign-up, you can time a practice visit, ask for approval, and print what your team needs. Timing ten real visits comes later, and takes one person about 15 hours.</p>
+<p class="lead">For the person who runs the clinic. In under an hour, with no real patients and no sign-up, you can time a practice visit, ask for approval, and print what your team needs. Timing ten real visits comes later, and takes one person about 15 hours if a visit lasts an hour and a half.</p>
 <p class="near"><a href="#practise">1. Practise</a><a href="#approval">2. Ask for approval</a><a href="#team">3. Tell the team</a><a href="#after">4. Once approved</a></p></div>
 
 <section class="do" id="practise" aria-labelledby="practise-h"><h2 id="practise-h">1. Practise with a colleague</h2>
 <p class="time">About 20 minutes, before or after clinic</p>
 <ol class="how">
 <li>Ask a colleague to play the patient. Use the real route: door, front desk, nurse’s room, doctor’s room, out. Stand still for a minute or two wherever a patient would wait.</li>
-<li>Open the timer on your phone and tap <b>Start the walk</b>. The app calls a visit you follow “a walk”.</li>
+<li>Open the timer on your phone (reading this on a computer? On the phone, go to <span class="nw">ospeli.com/start</span>) and tap <b>Start the walk</b>. The app calls a visit you follow “a walk”.</li>
 <li>Tap <b>Patient arrived</b>. Then tap the big button each time a step starts and each time it is done. To skip a step, tap the next one in the list.</li>
-<li>When your colleague leaves, tap <b>Left</b>, then <b>Finish walk</b>, then <b>Yes, all correct</b>. The longest wait is at the top.</li>
+<li>When your colleague leaves, tap <b>Left</b>, then <b>Finish walk</b>, then <b>Yes, all correct</b>. The longest wait is at the top. Stop there, and come back to this page for step 2.</li>
 </ol>
 <p class="go"><a class="btn" href="../app/#/process/walk">Open the timer</a></p>
 <p class="meta">The practice visit stays on that phone, with the made-up example. To keep nothing at all, first tap <b>Not now</b>, then <b>Me</b>, then <b>Start practice</b>, and tap <b>Walk</b>.</p></section>
@@ -66,16 +66,18 @@ START = f"""<div class="page-top"><h1>Start today</h1>
 <section class="do" id="approval" aria-labelledby="approval-h"><h2 id="approval-h">2. Ask for approval</h2>
 <p class="time">About 10 minutes</p>
 <p><b>If you own the clinic,</b> fill this in and keep it as your own record. Otherwise a real patient’s visit needs your organisation’s approval in writing: change the message and send it.</p>
+<ul class="before"><li><b>More than one service?</b> Start with one: the one that gets the most complaints about waiting.</li><li><b>Hours:</b> 15 visits, times how long a usual visit lasts.</li><li><b>Whose phone?</b> Best is one that belongs to the clinic and stays there.</li></ul>
 <blockquote class="msg"><p><b>Subject:</b> {b.e(ASK_SUBJECT)}</p>{message(ASK)}</blockquote>
 <p class="go"><a class="act" href="{mailto("", ASK_SUBJECT, ASK)}">Open it as an email</a></p>
 <p class="meta">Your own rules on privacy and consent come first. This is a starting point, not legal advice. For IT questions, send <a href="../privacy/#it">the table for data protection and IT</a>.</p></section>
 
 <section class="do" id="team" aria-labelledby="team-h"><h2 id="team-h">3. Tell the team</h2>
 <p class="time">About 10 minutes</p>
-<p>Three pages to print and talk through. Leave them on the table until approval comes.</p>
-<ul class="links three">
+<p>Four pages to print and talk through. Leave them on the table until approval comes.</p>
+<ul class="links four">
 <li><a href="sheets/#staff">Staff notice</a></li>
 <li><a href="sheets/#patient">What to say to a patient</a></li>
+<li><a href="sheets/#room">Notice for the waiting room</a></li>
 <li><a href="sheets/#paper">Timing sheet on paper</a></li>
 </ul>
 <p class="meta">The timing sheet works with a watch and a pen. You do not need the app to find your longest wait.</p></section>
@@ -105,8 +107,8 @@ BLANK = '<span class="fill" role="img" aria-label="blank to fill in"></span>'
 ROWS = ["Arrived", "Checked in at reception", "Seen by a nurse", "Seen by a doctor", "", "", "", "Next visit booked", "Left"]
 SHEETS = f"""<div class="page-top noprint"><a class="crumb" href="../">Start today</a>
 <h1>Sheets to print</h1>
-<p class="lead">Three pages, for A4 or Letter paper. Fill in the blanks by hand. Your own rules on privacy and consent come first, so change anything that does not fit.</p>
-<p class="go"><button class="btn" type="button" onclick="print()">Print all three</button></p>
+<p class="lead">Four pages, for A4 or Letter paper. Fill in the blanks by hand. Your own rules on privacy and consent come first, so change anything that does not fit.</p>
+<p class="go"><button class="btn" type="button" onclick="print()">Print all four</button></p>
 <p class="meta">To print one page, choose its number in the print window. No printer? Share this page’s link with someone who has one.</p></div>
 
 <section class="sheet" id="staff" aria-labelledby="staff-h"><h2 id="staff-h">We are timing visits, not people</h2>
@@ -126,9 +128,13 @@ SHEETS = f"""<div class="page-top noprint"><a class="crumb" href="../">Start tod
 <p>I time the steps, not you. I will not write down your name or anything about your health.</p>
 <p>If you would rather not, that is fine. Your care stays exactly the same. You can tell me to stop at any time, and I will step out for anything private.”</p></blockquote>
 <ul><li>Follow the visit only if the answer is a clear yes.</li><li>If someone cannot agree for themselves, ask the person who speaks for them, or choose another visit.</li><li>If the patient looks unwell, stop and tell the person in charge.</li><li>You give no care and no advice while you are timing.</li></ul>
-<div class="notice"><h3>For the waiting room</h3>
-<p><b>We are working to cut your wait.</b></p>
-<p>This month a member of our team may follow some visits and note the time at each step. We write down no names and nothing about your health. We always ask you first, and saying no changes nothing about your care. Questions? Ask at the front desk.</p></div></section>
+</section>
+
+<section class="sheet poster" id="room" aria-labelledby="room-h"><h2 id="room-h">We are working to cut your wait</h2>
+<p>This month a member of our team may follow some visits and note the time at each step.</p>
+<p>We write down no names and nothing about your health.</p>
+<p><b>We always ask you first. Saying no changes nothing about your care.</b></p>
+<p>Questions? Ask at the front desk.</p></section>
 
 <section class="sheet" id="paper" aria-labelledby="paper-h"><h2 id="paper-h">Timing sheet: one visit</h2>
 <p>Date {BLANK} Clinic {BLANK} Visit number {BLANK}</p>
