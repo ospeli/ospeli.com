@@ -91,3 +91,20 @@ for (const [width, height] of SIZES) {
     await context.close();
   });
 }
+
+for (const [width, height] of SIZES) {
+  test(`#144 added on the day at ${width}x${height}: the missed rate and utilisation keep their figure and say how many were added on the day`, { timeout: 120000 }, async () => {
+    const { context, page, errors } = await at(width, height, 'outpatient-manager', 'summary');
+    await page.waitForSelector('[data-kpi="slot-utilisation"] [data-test="added-on-day"]');
+    const s = await run(page, 'ospeli_clinics_day_summary', {}, 'outpatient-manager');
+    const k = Object.fromEntries(s.kpis.map((x) => [x.id, x]));
+    const said = (id) => page.textContent(`[data-kpi="${id}"] [data-test="added-on-day"]`);
+    assert.equal(await said('missed-appointment-rate'), `Of the ${k['missed-appointment-rate'].denominator} due, added on the day: ${k['missed-appointment-rate'].addedOnTheDay} (booked on the clinic's own day, walk-ins included).`);
+    assert.equal(await said('slot-utilisation'), `Of the ${k['slot-utilisation'].numerator} used, added on the day: ${k['slot-utilisation'].addedOnTheDay} (booked on the clinic's own day, walk-ins included).`);
+    assert.ok(k['slot-utilisation'].addedOnTheDay <= k['slot-utilisation'].numerator && k['missed-appointment-rate'].addedOnTheDay <= k['missed-appointment-rate'].denominator);
+    await checkPart(page, '[data-kpi="missed-appointment-rate"]');
+    await checkPart(page, '[data-kpi="slot-utilisation"]');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

@@ -467,11 +467,13 @@ const rate = (numerator, denominator) => ({ value: denominator ? numerator / den
 // Slots used out of slots offered, for sessions that were held and started in the period, after
 // any reduction, released sessions only. A no-show counts as used: the slot could not be
 // given to anyone else. Local definition.
-export function utilisation(d, { since, until, sessionType = null } = {}) {
+const heldIn = (d, { since, until, sessionType = null }) => {
   const inPeriod = period({ since, until });
+  return [...d.sessions.values()].filter((s) => s.state === 'held' && s.released && inPeriod(s.startMs) && (!sessionType || s.sessionType === sessionType));
+};
+export function utilisation(d, { since, until, sessionType = null } = {}) {
   let used = 0; let offered = 0;
-  for (const s of d.sessions.values()) {
-    if (s.state !== 'held' || !s.released || !inPeriod(s.startMs) || (sessionType && s.sessionType !== sessionType)) continue;
+  for (const s of heldIn(d, { since, until, sessionType })) {
     const f = sessionFill(d, s.id);
     used += Math.min(f.booked, f.capacity); offered += f.capacity;
   }
@@ -480,17 +482,35 @@ export function utilisation(d, { since, until, sessionType = null } = {}) {
 // No-shows out of appointments due in the period, leaving out those cancelled before the
 // day of the appointment (site date). Filter by session type: a clinic's rate never includes
 // "no answer at the door" on a round. Local definition.
-export function noShowRate(d, { since, until, sessionType = null } = {}) {
+function dueIn(d, { since, until, sessionType = null }) {
   const inPeriod = period({ since, until });
-  let missed = 0; let due = 0;
-  for (const a of d.appointments.values()) {
+  return [...d.appointments.values()].filter((a) => {
     const s = d.sessions.get(a.sessionId);
-    if (!s || (sessionType && a.sessionType !== sessionType) || !inPeriod(dueMs(d, a))) continue;
-    if (a.state === 'cancelled' && !a.arrivedAt && Date.parse(a.closedAt) < localInstant(s.date, '00:00', d.offsetMinutes)) continue;
-    due++;
-    if (a.state === 'no-show') missed++;
+    if (!s || (sessionType && a.sessionType !== sessionType) || !inPeriod(dueMs(d, a))) return false;
+    return !(a.state === 'cancelled' && !a.arrivedAt && Date.parse(a.closedAt) < localInstant(s.date, '00:00', d.offsetMinutes));
+  });
+}
+export function noShowRate(d, { since, until, sessionType = null } = {}) {
+  const due = dueIn(d, { since, until, sessionType });
+  return rate(due.filter((a) => a.state === 'no-show').length, due.length);
+}
+// #144 "added on the day" (panel 28 Dec, settled: booked on the session's own day, walk-ins included):
+// the booking was made on the session's own date on the site's calendar. A count shown beside the
+// missed rate and utilisation, never taken out of them. Local definition.
+export const addedOnTheDay = (d, a) => {
+  const s = a ? d.sessions.get(a.sessionId) : null;
+  return Boolean(s && a.bookedAt && localDate(a.bookedAt, d.offsetMinutes ?? 0) === s.date);
+};
+// Of noShowRate's appointments due, those added on the day.
+export const dueAddedOnTheDay = (d, opts) => dueIn(d, opts).filter((a) => addedOnTheDay(d, a)).length;
+// Of utilisation's slots used, those used by a booking added on the day (capped as used is, per session).
+export function usedAddedOnTheDay(d, opts) {
+  let n = 0;
+  for (const s of heldIn(d, opts)) {
+    const f = sessionFill(d, s.id);
+    n += Math.min(appointmentsOf(d, s.id).filter((a) => holdsPlace(a) && addedOnTheDay(d, a)).length, f.booked, f.capacity);
   }
-  return rate(missed, due);
+  return n;
 }
 // Arrived to called, for appointments called in the period: { n, medianMinutes, leftOut }.
 // leftOut: patients seen with no call time recorded (closed in the period); they have no wait

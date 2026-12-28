@@ -31,7 +31,7 @@ import {
 import { CODE_EVENT_TYPES, deriveCodes, appointmentsByCode, codeLabel } from '../../core/codes.js';
 import { changeAt as monthChangeAt, WEEK, MONTH_WEEKS } from '../../core/example-month.js';
 import {
-  SESSION_TYPE, CODE_KIND, GUIDE_SUBJECT, ON_TIME_MINUTES, MIN_GROUP, GUIDE_RULES, guideOn, clinicView, missedRate, slotUtilisation, usedSlots, referralToFirst, clinicWait, clinicWaitPastBooked,
+  SESSION_TYPE, CODE_KIND, GUIDE_SUBJECT, ON_TIME_MINUTES, MIN_GROUP, GUIDE_RULES, guideOn, clinicView, missedRate, slotUtilisation, usedSlots, missedAddedOnTheDay, usedSlotsAddedOnTheDay, referralToFirst, clinicWait, clinicWaitPastBooked,
   startPunctuality, queueOf, dayOf, moveTargets, sessionsFromDerived, waitingReferrals, MOVE_NOTICE_HOURS, LATE_MINUTES, pastBookedMinutes, arrivedAfterBookedMinutes, ruleMissedHigh, ruleEmptySoon, ruleArrivalsBunched,
   WAIT_LIMIT_MINUTES, WAIT_LIMIT_PICKS, CHECK_IN_WORDS, CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, waitLimitOf, defaultWaitLimit, isOwnSite, waitLimitWords, checksByAppointment, checkInPrompt,
 } from './logic.js';
@@ -198,6 +198,7 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], pro
   noCallTimes: { type: 'integer', description: 'Start punctuality only: sessions held whose patients were seen but closed with no call time ("Seen, no times"); left out.' },
   attended: { type: 'integer', description: 'Slot utilisation only: of the used slots, those whose patient arrived.' },
   missed: { type: 'integer', description: 'Slot utilisation only: of the used slots, those marked "Missed appointment" (a missed appointment counts as a used slot).' },
+  addedOnTheDay: { type: 'integer', description: 'Missed appointment rate and slot utilisation only (#144): of the appointments due (missed rate) or of the slots used (utilisation), those booked on the clinic\'s own day (the site\'s calendar), walk-ins included. Shown beside the figure; the figure keeps them.' },
   lateMaybe: { type: 'integer', description: 'Start punctuality only: sessions counted late on the first recorded call that may have started on time, because a patient seen with no times arrived before that call.' },
   definition: { type: 'string' }, counts: { type: 'string' }, outOf: { type: 'string' }, leavesOut: { type: 'string' }, source: { type: 'string' }, targetText: { type: 'string' } } };
 const SUGGESTION = { type: 'object', required: ['rule', 'id', 'text', 'why', 'basis'], properties: {
@@ -392,8 +393,8 @@ function kpisOut(st, { since, until }, short) {
   const ref = referralToFirst(st.codesD, st.index, { since, until });
   const wait = clinicWait(st.d, { since, until });
   const values = {
-    'missed-appointment-rate': ratio((o) => missedRate(st.d, o)),
-    'slot-utilisation': (() => { const u = usedSlots(st.d, { since, until }); return { ...ratio((o) => slotUtilisation(st.d, o)), attended: u.attended, missed: u.missed }; })(),
+    'missed-appointment-rate': { ...ratio((o) => missedRate(st.d, o)), addedOnTheDay: missedAddedOnTheDay(st.d, { since, until }) },
+    'slot-utilisation': (() => { const u = usedSlots(st.d, { since, until }); return { ...ratio((o) => slotUtilisation(st.d, o)), attended: u.attended, missed: u.missed, addedOnTheDay: usedSlotsAddedOnTheDay(st.d, { since, until }) }; })(),
     'referral-to-first-appointment': { value: ref.medianDays, n: ref.n, waiting: ref.waiting, numerator: null, denominator: null,
       byService: services.map((s) => ({ service: s, name: st.words[s], value: ref.byService[s]?.medianDays ?? null, n: ref.byService[s]?.n ?? 0,
         waiting: referralToFirst({ ...st.codesD, codes: new Map([...st.codesD.codes].filter(([, c]) => c.service === s)) }, st.index, { since, until }).waiting })) },
@@ -407,7 +408,7 @@ function kpisOut(st, { since, until }, short) {
     const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, numerator: v.numerator, denominator: v.denominator, n: v.n, waiting: v.waiting ?? null, targetText: k.targetText };
     if (short) return base;
     return { ...base, byService: v.byService, ...(v.nobodyCalled != null ? { nobodyCalled: v.nobodyCalled, noCallTimes: v.noCallTimes, lateMaybe: v.lateMaybe } : {}),
-      ...(v.leftOut != null ? { leftOut: v.leftOut } : {}), ...(v.underMinute != null ? { underMinute: v.underMinute, offline: v.offline, offlineUnsure: v.offlineUnsure } : {}), ...(v.pastBooked ? { pastBooked: v.pastBooked } : {}), ...(v.attended != null ? { attended: v.attended, missed: v.missed } : {}), definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
+      ...(v.leftOut != null ? { leftOut: v.leftOut } : {}), ...(v.underMinute != null ? { underMinute: v.underMinute, offline: v.offline, offlineUnsure: v.offlineUnsure } : {}), ...(v.pastBooked ? { pastBooked: v.pastBooked } : {}), ...(v.attended != null ? { attended: v.attended, missed: v.missed } : {}), ...(v.addedOnTheDay != null ? { addedOnTheDay: v.addedOnTheDay } : {}), definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
 }
 function templatesOut(st) {

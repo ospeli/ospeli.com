@@ -1235,7 +1235,9 @@ function kpiSection(d) {
       h('p', { class: 'cl-hint' }, sub(k)),
       ['missed-appointment-rate', 'referral-to-first-appointment'].includes(k.id) ? h('p', { class: 'cl-hint', 'data-test': 'episodes' }, EPISODES_WORDS) : null,
       k.id === 'clinic-wait' && k.pastBooked ? h('p', { class: 'cl-hint', 'data-test': 'past-booked' }, `Headline: arrived to called. Beside it, wait past booked time: ${k.pastBooked.medianMinutes == null ? 'none yet' : `median ${fmtWait(k.pastBooked.medianMinutes)}`}, from the later of arrival and the booked time, so an early arrival is not the clinic running late.`) : null,
-      k.id === 'slot-utilisation' && k.attended != null ? h('p', { class: 'cl-hint', 'data-test': 'used-split' }, `A missed appointment counts as a used slot: of the ${k.numerator} used, ${k.attended} attended and ${k.missed} missed.`) : null,
+      // #144: beside the figure, never taken out of it: bookings made on the clinic's own day, walk-ins included.
+      k.addedOnTheDay != null ? h('p', { class: 'cl-hint', 'data-test': 'added-on-day' }, `Of the ${k.id === 'slot-utilisation' ? `${k.numerator} used` : `${k.denominator} due`}, added on the day: ${k.addedOnTheDay} (booked on the clinic's own day, walk-ins included).`) : null,
+      k.id === 'slot-utilisation' && k.attended != null ? h('p', { class: 'cl-hint', 'data-test': 'used-split' },`A missed appointment counts as a used slot: of the ${k.numerator} used, ${k.attended} attended and ${k.missed} missed.`) : null,
       h('ul', { class: 'cl-breakdown' }, k.byService.map((b) => h('li', {}, `${b.name.replace(/ clinic$/, '')}: ${by(k, b)}`))),
       h('details', { class: 'cl-def' }, h('summary', {}, 'How it is counted'),
         h('p', {}, k.definition), h('p', {}, `Counts: ${k.counts}`), h('p', {}, `Out of: ${k.outOf}`), h('p', {}, `Leaves out: ${k.leavesOut}`), h('p', {}, `Source: ${k.source}`), h('p', {}, `Target: ${k.targetText}`))))));
