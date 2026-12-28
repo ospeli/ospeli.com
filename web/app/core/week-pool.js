@@ -61,10 +61,14 @@ export function weekFileName({ exportedAt, role, sites = [], offsetMinutes = 0 }
 
 // { file: { walks, clinic } } (each part a checked file, or null when it holds nothing), or { error }.
 const NOT_WEEK_FILE = 'This is not an Ospeli weekly file.';
+// An Ospeli file that stops part way (a chat app or a USB stick that did not copy it whole) is said as
+// cut short, so the person asks for it again rather than for another file (reliability lane, 28 Dec).
+const CUT_SHORT = 'This file was cut short, so it cannot be read. Save it again on the phone it came from, and send it again.';
+const OSPELI_START = /^\s*\{\s*"format"\s*:\s*"ospeli-(week|walks|clinic-taps)"/; // the three files the weekly control takes
 export function readWeekFile(text) {
   if (typeof text !== 'string' || !text.length || text.length > MAX_FILE_CHARS) return { error: NOT_WEEK_FILE };
   let f;
-  try { f = JSON.parse(text); } catch { return { error: NOT_WEEK_FILE }; }
+  try { f = JSON.parse(text); } catch { return { error: OSPELI_START.test(text) ? CUT_SHORT : NOT_WEEK_FILE }; }
   if (!isObj(f)) return { error: NOT_WEEK_FILE };
   const about = { savedAt: savedAtOf(f.exportedAt), phone: PHONE_TAG.test(f.phone || '') ? f.phone : null };
   if (f.format === WALK_FILE_FORMAT) { const r = readWalkFile(text); return r.error ? r : { ...about, file: { walks: r.file.maps.length ? r.file : null, clinic: null } }; }
