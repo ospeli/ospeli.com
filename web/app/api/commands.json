@@ -36472,7 +36472,7 @@
                 },
                 "noTimes": {
                   "type": "integer",
-                  "description": "Day summary: patients closed as \"Seen, no times\" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures."
+                  "description": "Day summary: patients closed as \"Seen, no times\" (seen, not every step tapped). They are left out of the start, wait and overrun figures."
                 },
                 "nobodyHereAtStart": {
                   "type": "boolean",
@@ -36673,7 +36673,7 @@
                 },
                 "noTimes": {
                   "type": "boolean",
-                  "description": "true: closed as \"Seen, no times\": seen, but the call and finish were not tapped, so there is no call or finish time."
+                  "description": "true: closed as \"Seen, no times\": seen, not every step tapped, so there is no finish time."
                 },
                 "mayUndo": {
                   "type": "boolean",
@@ -37055,7 +37055,7 @@
                 },
                 "noTimes": {
                   "type": "integer",
-                  "description": "Day summary: patients closed as \"Seen, no times\" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures."
+                  "description": "Day summary: patients closed as \"Seen, no times\" (seen, not every step tapped). They are left out of the start, wait and overrun figures."
                 },
                 "nobodyHereAtStart": {
                   "type": "boolean",
