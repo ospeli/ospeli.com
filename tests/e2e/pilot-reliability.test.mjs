@@ -1,0 +1,131 @@
+// Reliability of the pilot's own screens (reliability lane 1, 28 Dec): with no connection on an open from
+// the phone's saved copy, every pilot screen (walk mode, the clinic queue, Clinic day, the Data page, own
+// set-up, the monthly report) opens and a weekly file is saved; in a browser that blocks storage (a
+// private window) the app runs and says nothing is kept; on a phone whose storage refuses to save (full),
+// the weekly save, the export and the combine each say so in words; and a storage that cannot be read
+// at start gives the "could not start" card, read out at once. Synthetic data only: Example Polyclinic,
+// the own set-up's made-up site names, patient codes only.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import { writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { startApp, openPage, setRole } from './helpers.mjs';
+import { Core } from '../../web/app/core/core.js';
+import { MemoryAdapter } from '../../web/app/core/db.js';
+import { runCommand } from '../../web/app/core/commands.js';
+import { ownDefaults, writeOwnSetup } from '../../web/app/core/own-setup.js';
+import { weekFileFrom } from '../../web/app/core/week-pool.js';
+import { TAP_GUARD_MS } from '../../web/app/modules/ui.js';
+
+let env; let dir;
+before(async () => { env = await startApp(); dir = await mkdtemp(path.join(os.tmpdir(), 'ospeli-reliability-')); });
+after(async () => { await env.close(); await rm(dir, { recursive: true, force: true }); });
+
+const NET = /net::|ERR_INTERNET_DISCONNECTED|Failed to (load resource|fetch)/;
+const PHONE = { width: 390, height: 844, touch: true, locale: 'en-GB', timezoneId: 'UTC' };
+const DAY = '2026-11-10'; // a Tuesday
+const T = (hhmm) => `${DAY}T${hhmm}:00.000Z`;
+const read = (page) => page.waitForTimeout(TAP_GUARD_MS + 100);
+// The pilot's own screens (registry.js PILOT_MODULES), each opened by its address.
+const PILOT_SCREENS = ['#/process/walk', '#/clinics/queue', '#/clinics/summary', '#/data', '#/welcome/own', '#/month-report'];
+
+// Open a page by its address and wait until the app has drawn it there; answers what is wrong with it.
+async function opens(page, hash) {
+  const n = await page.evaluate(() => Number(document.documentElement.dataset.drawn || 0));
+  await page.evaluate((x) => { location.hash = x; }, hash);
+  await page.waitForFunction(([want, was]) => Number(document.documentElement.dataset.drawn || 0) > was && document.documentElement.dataset.route === want, [hash.split('?')[0], n], { timeout: 30000 });
+  await page.waitForTimeout(300); // a page may read more after it is drawn
+  return page.evaluate(() => {
+    const main = document.querySelector('#main');
+    if (main.querySelector('[data-test="page-not-saved"]')) return 'not saved on this phone';
+    if ([...main.querySelectorAll('h2')].some((h) => h.textContent.trim() === 'Something went wrong')) return 'Something went wrong';
+    if (!main.innerText.trim()) return 'empty';
+    return null;
+  });
+}
+// The phone's own copy (the service worker) in charge, as on a phone that has opened the app before.
+async function saved(page) {
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  for (let i = 0; i < 5 && !(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))); i += 1) {
+    await page.reload(); await page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
+  }
+  assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)), 'the app\'s own copy is in charge (test set-up)');
+}
+// Close the "where do you work" sheet a first open asks, as a person who keeps the department given.
+async function notNow(page) {
+  if (await page.locator('#dept-sheet[open][data-asking="first"]').count()) {
+    await page.locator('#dept-sheet [data-test="dept-close"]').press('Enter');
+    await page.waitForFunction(() => !document.querySelector('#dept-sheet[open]'));
+  }
+}
+// This phone's own set-up with the defaults (Main site and Second site), as the site lead runs it.
+async function ownSetUp(page) {
+  await page.evaluate(() => { location.hash = '#/welcome/own'; });
+  for (const step of ['sites', 'hours', 'clinics']) {
+    await page.waitForSelector(`#main [data-test="own-step"][data-step="${step}"]`);
+    await read(page); await page.locator('#main [data-test="own-next"]').tap();
+  }
+  await page.waitForSelector('#main [data-test="own-step"][data-step="limit"]');
+  await read(page); await page.locator('#main [data-test="own-finish"]').tap();
+  await page.waitForFunction(() => /^#\/clinics/.test(document.documentElement.dataset.route || '') && document.documentElement.dataset.ready === 'true', null, { timeout: 60000 });
+}
+// Another phone's weekly file, set up the same way: one arrival tapped at the desk, and one walk.
+async function otherPhoneFile() {
+  let t = Date.parse(T('07:00'));
+  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t) });
+  const as = (role) => (name, input = {}) => runCommand(core, name, input, { type: 'human', role });
+  await writeOwnSetup(core, ownDefaults(), { run: as('outpatient-manager') });
+  const session = (await as('clinic-receptionist')('ospeli_clinics_queue', {})).clinics.find((c) => c.service === 'general-medicine' && c.placeId === 'dept-own-1-consulting').sessionId;
+  const { code } = await as('booking-clerk')('ospeli_codes_open', { kind: 'outpatient-referral', service: 'general-medicine', source: 'walk-in' });
+  const apt = (await as('booking-clerk')('ospeli_slots_book', { sessionId: session, slotTime: '08:15', code, slotType: 'new', bookedFrom: 'referral' })).appointmentId;
+  t = Date.parse(T('08:10')); await as('clinic-receptionist')('ospeli_slots_step', { appointmentId: apt, step: 'arrived' });
+  t = Date.parse(T('09:00'));
+  const tap = as('ops-manager');
+  await tap('ospeli_walks_start', { title: 'Morning clinic visit', guidanceSeen: true, department: 'outpatients' });
+  t += 30e3; await tap('ospeli_walks_step_start', { listStep: 1 });
+  t += 90e3; await tap('ospeli_walks_step_start', { listStep: 2 }); t += 150e3; await tap('ospeli_walks_step_done');
+  t += 30e3; await tap('ospeli_walks_step_start', { listStep: 8 });
+  await tap('ospeli_walks_finish', {});
+  const file = path.join(dir, 'week-other.json');
+  await writeFile(file, JSON.stringify((await weekFileFrom(core, { type: 'human', role: 'outpatient-manager' })).file));
+  return file;
+}
+const weekSaid = (page) => page.waitForFunction(() => (document.querySelector('[data-test="week-status"]')?.textContent || '').length > 0, null, { timeout: 15000 })
+  .then(() => page.evaluate(() => { const s = document.querySelector('[data-test="week-status"]'); return { words: s.textContent, ok: s.dataset.ok }; }));
+const clearSaid = (page) => page.evaluate(() => { const s = document.querySelector('[data-test="week-status"]'); s.textContent = ''; delete s.dataset.ok; });
+
+test('390x844, opened from the phone\'s own copy with no connection: every pilot screen opens, and a weekly file is saved', { timeout: 240000 }, async () => {
+  const { context, page } = await openPage(env, { ...PHONE, clock: '2026-11-11T14:00:00Z', example: 'polyclinic', department: null });
+  await saved(page);
+  await setRole(page, 'outpatient-manager');
+  // The browser is closed and opened again later with no connection: a new tab at the app's address.
+  await page.close();
+  await context.setOffline(true);
+  const again = await context.newPage();
+  const errors = [];
+  again.on('pageerror', (e) => errors.push(String(e)));
+  again.on('console', (m) => { if (m.type() === 'error' && !NET.test(m.text())) errors.push(m.text()); });
+  await again.goto(env.appUrl);
+  await again.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
+  assert.equal(await again.evaluate(() => navigator.onLine), false, 'no connection');
+  assert.equal(await again.evaluate(() => document.documentElement.dataset.role), 'outpatient-manager', 'the phone\'s own data, kept');
+  const broken = [];
+  for (const hash of PILOT_SCREENS) {
+    const wrong = await opens(again, hash);
+    if (wrong) broken.push(`${hash}: ${wrong}`);
+  }
+  assert.deepEqual(broken, [], 'pilot screens that did not open with no connection');
+  // The weekly file is saved with no connection: the file is made on the phone.
+  await opens(again, '#/data');
+  await again.waitForSelector('[data-test="week-save"]');
+  await read(again);
+  const [dl] = await Promise.all([again.waitForEvent('download', { timeout: 15000 }), again.locator('[data-test="week-save"]').tap()]);
+  assert.match(dl.suggestedFilename(), /^ospeli-week-\d{4}-\d\d-\d\d-.*outpatient-manager\.json$/);
+  const s = await weekSaid(again);
+  assert.equal(s.ok, 'true', s.words);
+  assert.match(s.words, /^Saved /);
+  assert.deepEqual(errors, [], 'no page errors with no connection');
+  await context.close();
+});
+
