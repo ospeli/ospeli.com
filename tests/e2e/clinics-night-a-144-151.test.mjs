@@ -166,7 +166,7 @@ for (const [width, height] of SIZES) {
     const lines = await card.locator('p').allTextContents();
     assert.deepEqual(lines.slice(0, 3), ['Patient number', p.label.replace(/^Patient /, ''), q.clinic.serviceWord]);
     assert.equal(lines.length, 5);
-    assert.equal(lines[4], p.slotTime ? `Booked for ${p.slotTime}` : 'Walk-in: no booked time');
+    assert.equal(lines[4], p.slotTime ? `Booked for ${p.slotTime}` : 'Walk-in');
     assert.ok(parseFloat(await card.locator('.cl-slip-code').evaluate((e) => getComputedStyle(e).fontSize)) >= 48, 'the number at 48 px or more');
     assert.doesNotMatch(await card.textContent(), /apt-|pc-|ses-|arrived|waiting/i, 'no id, step or wait on the slip');
     await checkPart(page, `[data-appointment="${id}"] [data-test="slip"]`);

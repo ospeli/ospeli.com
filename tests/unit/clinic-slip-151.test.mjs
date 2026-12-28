@@ -13,8 +13,10 @@ test('#151 point 4: the slip holds the code, the service, the clinic and the boo
   const s = slipOf(patient, clinic);
   assert.deepEqual(s, { code: 'P12', label: 'Patient P12', service: 'Eye clinic', clinic: 'Outpatients, North site', booked: 'Booked for 09:20' });
   assert.equal(slipText(s), 'Patient P12\nEye clinic\nOutpatients, North site\nBooked for 09:20');
-  // A walk-in has no booked time: none is made up.
-  assert.equal(slipOf({ ...patient, slotTime: null }, clinic).booked, 'Walk-in: no booked time');
+  // A walk-in has no booked time: none is made up, and the row's "no booked-time words" for a walk-in hold (#402).
+  assert.equal(slipOf({ ...patient, slotTime: null }, clinic).booked, 'Walk-in');
+  // A place whose name already says its site does not say it twice.
+  assert.equal(slipOf(patient, { ...clinic, name: 'Eye clinic, Outpatients (North site)' }).clinic, 'Outpatients (North site)');
   // One site only: the clinic's place alone; no place: the service is the clinic.
   assert.equal(slipOf(patient, { ...clinic, siteName: null }).clinic, 'Outpatients');
   assert.equal(slipOf(patient, { ...clinic, name: 'Eye clinic', siteName: null }).clinic, 'Eye clinic');
