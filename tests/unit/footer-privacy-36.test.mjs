@@ -23,7 +23,7 @@ function htmlUnder(dir, out = []) {
 }
 
 const areaPages = htmlUnder('areas');
-const sitePages = ['index.html', 'privacy/index.html', ...areaPages];
+const sitePages = ['index.html', 'start/index.html', 'start/sheets/index.html', '404.html', 'privacy/index.html', ...areaPages];
 
 test('#36: there are area pages to check', () => { assert.ok(areaPages.length >= 30, `${areaPages.length} area pages`); });
 

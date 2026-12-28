@@ -222,7 +222,7 @@ def area_page(a, by_id):
     extra = f'<a class="act" href="../../demo/{fuller}/">See the fuller preview (not built yet)</a>' if fuller else ""
     beside, in_plan = ("", f"<p>{extra}</p>" if extra else "") if a.get("works") else (extra, "")
     planned = a.get("planned") or [f'{s["name"]}: {s["shows"]}' for s in a["screens"]]
-    works = f'<section class="box" aria-labelledby="works"><h2 id="works">Works today</h2><p class="meta limit">{LIMIT}</p>{items(a["works"], works_elsewhere(a))}</section>' if a.get("works") else ""
+    works = f'<section class="box" aria-labelledby="works"><h2 id="works">Works today</h2><p class="meta limit">{LIMIT_FILE if a["id"] in BY_FILE else LIMIT}</p>{items(a["works"], works_elsewhere(a))}</section>' if a.get("works") else ""
     plan = f'<section class="box plan" aria-labelledby="plan"><h2 id="plan">Planned, not built yet</h2>{items(planned)}{in_plan}</section>'
     lists = f'<div class="two">{works}{plan}</div>' if works else plan
     # The page names who it is for; what each would do is part of the whole design, some of it not built
@@ -266,9 +266,12 @@ def area_page(a, by_id):
     return page(f'{a["name"]} · Ospeli', a["oneLine"], f'areas/{a["slug"]}/', "../../", body, " mod")
 
 
-# The limit beside every "Works today" (home page and privacy/ say the same: phones share by a saved file).
-LIMIT = "On one device; phones share by file."
-LIMIT_FULL = "Ready to try on one device, not to run a ward: phones share by file; live sharing and sign-in are in development."
+# The limit beside every "Works today". Only timed visits and the clinic list go from phone to phone, in the
+# weekly file (app/core/week-pool.js); every other module says itself that other phones do not see it.
+LIMIT = "On one device for now: other phones do not see it."
+LIMIT_FILE = "On one device; phones combine timed visits and clinic lists by file."
+BY_FILE = ("X1", "A1")
+LIMIT_FULL = "Ready to try on one device, not to run a ward. Phones combine timed visits and clinic lists by file; live sharing and sign-in are in development."
 GROUPS = [
     ("app", "In the app", "In the app", f"Works today. Opens in the app with made-up data.<br>{LIMIT_FULL}", "group"),
     ("early", "Early version", "In the app, early version", f"Works today and is still being checked, so expect changes.<br>{LIMIT}", "group"),

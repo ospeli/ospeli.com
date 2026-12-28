@@ -15,7 +15,7 @@ after(async () => { await env.close(); });
 
 const demoDir = fileURLToPath(new URL('../../web/demo/', import.meta.url));
 const demos = readdirSync(demoDir).filter((d) => existsSync(join(demoDir, d, 'index.html')));
-const paths = ['/', '/areas/', '/areas/process-mapping/', '/privacy/', '/app/', ...demos.map((d) => `/demo/${d}/`)];
+const paths = ['/', '/start/', '/start/sheets/', '/areas/', '/areas/process-mapping/', '/privacy/', '/app/', ...demos.map((d) => `/demo/${d}/`)];
 
 async function motionLeft(page) {
   return page.evaluate(() => {

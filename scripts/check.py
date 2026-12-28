@@ -41,8 +41,11 @@ for page in pages:
         errors.append(f"{rel}: contains a blocked term ({term}); synthetic data only")
     p = Links(); p.feed(text)
     for ref in p.refs:
-        target = (page.parent / ref.split("#")[0].split("?")[0])
-        if ref.endswith("/"):
+        # 404.html is served at any address, so its links start at the site's root.
+        base = ROOT if ref.startswith("/") else page.parent
+        ref = ref.split("#")[0].split("?")[0].lstrip("/") if rel.as_posix() == "404.html" else ref
+        target = (base / ref.split("#")[0].split("?")[0])
+        if ref.endswith("/") or not ref:
             target = target / "index.html"
         if not target.exists():
             errors.append(f"{rel}: broken link {ref}")

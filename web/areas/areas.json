@@ -148,7 +148,8 @@
    "See who is waiting and for how long",
    "Book a waiting patient into one of the next free times",
    "Add a patient who is at the desk now",
-   "See how many places were used, empty or missed each day"
+   "See how many places were used, empty or missed each day",
+   "Compare waits, missed visits and patients who left unseen, by site and week"
   ],
   "planned": [
    "Changing the weekly clinic pattern on the page",
@@ -482,7 +483,8 @@
    "Tap a bed to mark it going home, left, being cleaned or ready",
    "When a patient leaves, the bed joins the cleaning team's job list",
    "Hold a free bed for a waiting patient, with undo",
-   "Take a bed out of service and pick the reason"
+   "Take a bed out of service and pick the reason",
+   "See bed occupancy and how long beds take to turn round, last 7 days"
   ],
   "planned": [
    "Recording why a patient is still waiting to go home",
@@ -796,7 +798,8 @@
    "Follow each sample from asked for to collected, received and result released",
    "Lab staff mark a sample received, or rejected with a reason",
    "Mark a lab machine or scanner down and wards see it",
-   "See how long each group of lab tests takes"
+   "See how long each group of lab tests takes",
+   "See how many samples are rejected, by ward and by reason"
   ],
   "planned": [
    "A list of scans waiting, done and reported",
@@ -945,7 +948,8 @@
    "Pharmacy staff mark each request started, checked, ready and collected",
    "A request on hold shows why it is waiting",
    "The ward sees which requests are ready to collect",
-   "Shows which planned discharges have no medicines asked for yet"
+   "Shows which planned discharges have no medicines asked for yet",
+   "See which step takes the longest, from asked for to ready"
   ],
   "planned": [
    "Medicine stock levels by location",
@@ -960,7 +964,7 @@
   "slug": "maternity-and-children-flow",
   "name": "Maternity and children's flow",
   "group": "Patient flow and clinical services",
-  "oneLine": "Shows the maternity unit's flow, with birthing rooms and newborn care spaces as counts.",
+  "oneLine": "Shows the maternity unit's flow, with birthing rooms and neonatal (newborn) care spaces as counts.",
   "today": "Free neonatal care spaces are often found by phoning round. Units can close to admissions with little notice. Transfers out are often arranged by phone, with the reason unrecorded.",
   "todaySystem": "The record system holds each admission, but unit closures, transfer requests and their reasons are often kept on paper or in messages.",
   "withOspeli": "Live boards show birthing rooms, maternity beds, neonatal care spaces and children's beds. Closures and transfers are logged with reasons and times, and mother and baby codes stay linked across moves.",
@@ -1088,7 +1092,7 @@
   "notFor": "Does not assess labour, decide transfers on clinical grounds or prioritise women or babies. Never scores midwives or nurses.",
   "works": [
    "Each patient is shown by code, from arrival to going home",
-   "Counts birthing rooms and newborn care spaces, open and in use",
+   "Counts birthing rooms and neonatal (newborn) care spaces, open and in use",
    "Closing to admissions is recorded with the reason and deciding role",
    "Each baby transferred out is logged with the reason and destination"
   ],
@@ -1245,7 +1249,8 @@
    "Times how long patients ready for a ward wait to leave",
    "Records the ward bed asked for and the ward bed offered",
    "Holds an empty bed for a patient who is expected",
-   "Counts patients turned away or transferred out for lack of capacity"
+   "Counts patients turned away or transferred out for lack of capacity",
+   "Shows how full the unit has been over the last 30 days"
   ],
   "planned": [
    "Beds booked for planned surgery, confirmed or at risk",
@@ -1879,7 +1884,8 @@
    "Wards ask for a patient move, item run or clean from lists",
    "Transport assistants and cleaners see their next job and mark it done",
    "The supervisor scores a cleaning audit, item by item",
-   "Linen is counted against a set level and top ups are requested"
+   "Linen is counted against a set level and top ups are requested",
+   "See how long bed cleans and patient moves take, last 7 days"
   ],
   "planned": [
    "Meal requests tracked as jobs, not only counts of meals",
@@ -2019,7 +2025,7 @@
    "B3",
    "D1"
   ],
-  "notFor": "Not for medicines dispensing (see A6, Pharmacy operations) or choosing suppliers. Does not approve purchases; people do.",
+  "notFor": "Not for medicines dispensing (see Pharmacy operations) or choosing suppliers. Does not approve purchases; people do.",
   "works": [
    "Count what is on the ward shelf from a phone",
    "Saving a count asks the store for anything under its set level",
@@ -2188,7 +2194,8 @@
    "Shows journeys waiting and which vehicles are free or out of service",
    "Drivers record arrival, departure and handover, each with its time",
    "Each vehicle has a daily check, marked pass or fail by item",
-   "A person can report a failed vehicle check as a repair job"
+   "A person can report a failed vehicle check as a repair job",
+   "See how many booked pickups were on time, last 7 days"
   ],
   "planned": [
    "Servicing plan with when each vehicle is due",
@@ -3621,10 +3628,11 @@
    "Puts each figure beside the period before",
    "Opens the definition and source of each figure",
    "Prints the report or saves it as a file",
-   "An operations manager can mark the report checked"
+   "An operations manager can mark the report checked",
+   "Makes a one-page monthly report for a clinic's owner"
   ],
   "planned": [
-   "Reports for regulators, funders, payers or owners",
+   "Reports for regulators, funders or payers",
    "A calendar of report deadlines",
    "Comments and actions beside each figure",
    "Charts that show change over time",
@@ -4208,7 +4216,8 @@
    "Hand a patient the phone for a quick card with five faces",
    "See open complaints with the late ones first",
    "Each complaint shows its owner, due dates and what has been done",
-   "See what people raise, by subject and by service"
+   "See what people raise, by subject and by service",
+   "Agree an action on a complaint, with an owner role and a due date"
   ],
   "planned": [
    "Charts showing how each subject changes over the months",
@@ -4332,8 +4341,9 @@
    "Follow one visit and tap as each step starts and ends",
    "See the steps in order or by role, with the waits between them",
    "The longest wait is marked so you know where to look",
-   "Try a change on a proposed copy while today's map stays the same",
-   "Walk again and compare times before and after a change"
+   "Try a change in the What if version while today's map stays the same",
+   "Walk again and compare times before and after a change",
+   "Turn the longest wait into an action with an owner role and a due date"
   ],
   "planned": [
    "Walks from several phones joining by themselves, without moving a file",

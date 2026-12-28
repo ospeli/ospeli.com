@@ -46,7 +46,7 @@ test('an agent can discover Ospeli from the public site (backlog A1, issue #18)'
   await context.close();
 });
 
-const PAGES = ['/', '/areas/', '/areas/process-mapping/', '/areas/support-services/', '/areas/emergency-department-flow/', '/privacy/'];
+const PAGES = ['/', '/start/', '/start/sheets/', '/404.html', '/areas/', '/areas/process-mapping/', '/areas/support-services/', '/areas/emergency-department-flow/', '/privacy/'];
 
 // 195 px is a 390 px phone with the browser's text at 200%.
 for (const width of [195, 320, 360, 390, 820, 1280]) {
@@ -59,9 +59,10 @@ for (const width of [195, 320, 360, 390, 820, 1280]) {
         const words = (e) => [...e.childNodes].some((n) => n.nodeType === 3 && /\w/.test(n.textContent));
         // A link inside a sentence is as tall as its line; every other link is a tap target.
         const inline = (a) => [...a.parentElement.childNodes].some((n) => n.nodeType === 3 && /\w/.test(n.textContent));
+        // A sheet's table scrolls inside its own named box (.wide-table); the box itself must fit.
         return {
           wide: document.documentElement.scrollWidth - innerWidth,
-          out: [...document.querySelectorAll('main *, header *, footer *')].filter((e) => shown(e) && !e.closest('svg') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => `${e.tagName}.${e.className}`).slice(0, 4),
+          out: [...document.querySelectorAll('main *, header *, footer *')].filter((e) => shown(e) && !e.closest('svg, .wide-table > *') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => `${e.tagName}.${e.className}`).slice(0, 4),
           short: [...document.querySelectorAll('a:not(.skip), summary, button')].filter((e) => shown(e) && !inline(e) && e.getBoundingClientRect().height < 43.5).map((e) => e.textContent.trim().slice(0, 40)),
           small: [...document.querySelectorAll('body *')].filter((e) => shown(e) && !e.closest('svg') && words(e) && parseFloat(getComputedStyle(e).fontSize) < 15).map((e) => e.textContent.trim().slice(0, 40)),
           head: document.querySelector('.site-head').getBoundingClientRect().height,
