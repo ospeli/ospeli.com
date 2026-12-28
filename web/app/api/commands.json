@@ -5360,6 +5360,14 @@
                       },
                       "description": "How far into the wait before this step each note was made, in whole seconds from the start of that wait, one per note in notedInWait. Never a clock time. Absent on walks saved before this was kept, and once the wait was changed by hand. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
+                    "startSec": {
+                      "type": "integer",
+                      "description": "When this step's \"Step starts\" tap was made, in whole seconds from the walk's start (the clock's start: an arrival tap, or \"Start the walk\"). Each time is the moment the person walking tapped. Never a clock time. Absent on walks saved before this was kept, and once a time was changed by hand."
+                    },
+                    "endSec": {
+                      "type": "integer",
+                      "description": "When this step's \"Step done\" tap was made, in whole seconds from the walk's start (the clock's start: an arrival tap, or \"Start the walk\"). Each time is the moment the person walking tapped. Never a clock time. Absent on walks saved before this was kept, and once a time was changed by hand."
+                    },
                     "unsure": {
                       "type": "boolean",
                       "description": "The person walking said the times of this step may be off (a tap came late or early). The times are kept as tapped and every figure uses them; the mark only says so. Absent: not marked."
@@ -5891,6 +5899,14 @@
                       },
                       "description": "How far into the wait before this step each note was made, in whole seconds from the start of that wait, one per note in notedInWait. Never a clock time. Absent on walks saved before this was kept, and once the wait was changed by hand. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
+                    "startSec": {
+                      "type": "integer",
+                      "description": "When this step's \"Step starts\" tap was made, in whole seconds from the walk's start (the clock's start: an arrival tap, or \"Start the walk\"). Each time is the moment the person walking tapped. Never a clock time. Absent on walks saved before this was kept, and once a time was changed by hand."
+                    },
+                    "endSec": {
+                      "type": "integer",
+                      "description": "When this step's \"Step done\" tap was made, in whole seconds from the walk's start (the clock's start: an arrival tap, or \"Start the walk\"). Each time is the moment the person walking tapped. Never a clock time. Absent on walks saved before this was kept, and once a time was changed by hand."
+                    },
                     "unsure": {
                       "type": "boolean",
                       "description": "The person walking said the times of this step may be off (a tap came late or early). The times are kept as tapped and every figure uses them; the mark only says so. Absent: not marked."
@@ -6119,6 +6135,14 @@
                         "minimum": 0
                       },
                       "description": "How far into the wait before this step each note was made, in whole seconds from the start of that wait, one per note in notedInWait. Never a clock time. Absent on walks saved before this was kept, and once the wait was changed by hand. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
+                    },
+                    "startSec": {
+                      "type": "integer",
+                      "description": "When this step's \"Step starts\" tap was made, in whole seconds from the walk's start (the clock's start: an arrival tap, or \"Start the walk\"). Each time is the moment the person walking tapped. Never a clock time. Absent on walks saved before this was kept, and once a time was changed by hand."
+                    },
+                    "endSec": {
+                      "type": "integer",
+                      "description": "When this step's \"Step done\" tap was made, in whole seconds from the walk's start (the clock's start: an arrival tap, or \"Start the walk\"). Each time is the moment the person walking tapped. Never a clock time. Absent on walks saved before this was kept, and once a time was changed by hand."
                     },
                     "unsure": {
                       "type": "boolean",
@@ -15167,7 +15191,7 @@
     },
     {
       "name": "ospeli_walks_step_unsure",
-      "summary": "Say, with one tap, that the times of a step that has ended may be off: a tap came late or early. The times are kept as tapped and every figure still uses them; the map and the Result say \"time unsure\" beside them (a range keeps the value). unsure false takes the mark away, and ospeli_walks_undo takes back the last mark. The step that ended last, or step (its number). Never needed: a walk is the same without it. People only: a walk is a person's own observation on site, so this command is for people, not for agents.",
+      "summary": "Say, with one tap, that the times of a step that has ended may be off: a tap came late or early. The times are kept as tapped and every figure still uses them; the map, the Result and the CSV say \"time unsure\" beside them (a range keeps the value). unsure false takes the mark away, and ospeli_walks_undo takes back the last mark. The step that ended last, or step (its number). Never needed: a walk is the same without it. People only: a walk is a person's own observation on site, so this command is for people, not for agents.",
       "kind": "write",
       "roles": [
         "ward-nurse",

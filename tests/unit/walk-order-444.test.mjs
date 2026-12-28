@@ -24,6 +24,8 @@ import { runChart } from '../../web/app/modules/result-run.js';
 import { monthReportData } from '../../web/app/modules/monthly-report.js';
 import { ownerExport } from '../../web/app/core/owner-export.js';
 import { changeMarks } from '../../web/app/core/clinic-measures.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const human = { type: 'human', role: 'ops-manager' };
 const TITLE = 'Clinic visit';
@@ -94,7 +96,7 @@ async function sidesEverywhere(L) {
   const c = runChart(chartPoints(model), markAt(model));
   for (const p of c.points) put('chart', dayOf(p.at), p.side);
   // 3. The map CSV: its walk date and its "before or after the change" column.
-  const csv = csvOf({ title: m.title, list: m.today.steps, records, dateOf: (iso) => iso.slice(0, 10), afterWalk: model.afterWalk });
+  const csv = dropClosing(csvOf({ title: m.title, list: m.today.steps, records, dateOf: (iso) => iso.slice(0, 10), afterWalk: model.afterWalk }));
   const iDate = CSV_HEAD.indexOf('walk date'); const iSide = CSV_HEAD.findIndex((k) => /^before or after/.test(k));
   for (const cells of csvRows(csv).slice(1)) put('mapCsv', dayOf(cells[iDate]), cells[iSide]);
   // 4. The monthly report, parts 1 and 2, and the clinic-wait split, from the stored maps.

@@ -16,6 +16,8 @@ import { walkRecords } from '../../web/app/core/walk.js';
 import { recordsOf } from '../../web/app/modules/result-view.js';
 import { csvOf, CSV_HEAD } from '../../web/app/modules/result-data.js';
 import { ownerExport } from '../../web/app/core/owner-export.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const DAY = '2026-11-10'; // a Tuesday
 const T = (hhmm) => `${DAY}T${hhmm}:00.000Z`;
@@ -100,7 +102,7 @@ async function combined(M) {
   const m = await M.run('ospeli_maps_get', { mapId: visit[0].id });
   const records = await recordsOf(M.core, m);
   const list = m.today.steps;
-  const csv = csvRows(csvOf({ title: m.title, list, records, dateOf: (iso) => iso.slice(0, 10) }));
+  const csv = csvRows(dropClosing(csvOf({ title: m.title, list, records, dateOf: (iso) => iso.slice(0, 10) })));
   const own = csvRows(ownerExport({ events: await M.core.events(), maps: await M.maps(), entities: await M.core.listEntities(), now: '2026-11-20T12:00:00.000Z', offsetMinutes: 0, month: '2026-11' }).text.replace(/^\ufeff/, ''));
   return { map: visit[0], m, records, list, csv, own };
 }

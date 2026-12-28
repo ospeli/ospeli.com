@@ -16,6 +16,8 @@ import { stepsInSeconds } from '../../web/app/core/walk.js';
 import * as data from '../../web/app/modules/result-data.js';
 import * as words from '../../web/app/modules/result-words.js';
 import { resultModel, summaryOf, longestLine } from '../../web/app/modules/result-view.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const human = { type: 'human', role: 'ops-manager' };
 const NAMES = [['Arrived at day unit', 'Patient'], ['Admission checks', 'Nurse'], ['Changed for theatre', 'Patient'], ['Seen by anaesthetist', 'Doctor'], ['Walked to theatre', 'Porter']];
@@ -71,7 +73,7 @@ test('#430 one walk: one waiting total, the same figure in the totals, the bar, 
   assert.match(text, /at least 3 min 59 s waiting/, 'Copy as text, the totals line');
   assert.doesNotMatch(text, /\b4 min waiting|waiting 4 min/);
   // The CSV: every row of the walk carries the walk's one total, and the rows still add up to it.
-  const rows = csvRows(data.csvOf({ title: 'Day surgery visit', department: 'Outpatients', list, records: [rec], dateOf: (iso) => iso.slice(0, 10) }));
+  const rows = csvRows(dropClosing(data.csvOf({ title: 'Day surgery visit', department: 'Outpatients', list, records: [rec], dateOf: (iso) => iso.slice(0, 10) })));
   const col = (n) => rows[0].indexOf(n);
   assert.ok(col('walk waiting in all seconds (waits plus stood still)') > 0);
   assert.deepEqual([...new Set(rows.slice(1).map((r) => r[col('walk waiting in all seconds (waits plus stood still)')]))], ['239']);
@@ -152,7 +154,7 @@ test('#430 two walks: each walk\'s figure is the same in its own line, the range
   assert.deepEqual(model.walks.map((w) => w.waitWords), ['at least 3 min 59 s', '38 s']);
   const text = summaryOf({ model, headLines: ['Day surgery visit'], headline: 'x', totals: [], read: 'r' });
   assert.match(text, /Walk 1, [^\n]*· waiting at least 3 min 59 s ·/); assert.match(text, /Walk 2, [^\n]*· waiting 38 s ·/);
-  const rows = csvRows(data.csvOf({ title: 'Day surgery visit', department: 'Outpatients', list, records, dateOf: (iso) => iso.slice(0, 10) }));
+  const rows = csvRows(dropClosing(data.csvOf({ title: 'Day surgery visit', department: 'Outpatients', list, records, dateOf: (iso) => iso.slice(0, 10) })));
   const c = rows[0].indexOf('walk waiting in all as the Result says it');
   assert.deepEqual([...new Set(rows.slice(1).map((r) => `${r[2]}:${r[c]}`))], ['1:at least 3 min 59 s', '2:38 s']);
   // Walk 1's line under its bar names the hold-up; walk 2 (under 5 minutes, every wait under 30 s, 38 s in all) is a quick try: its longest waits named, never "No wait".

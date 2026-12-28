@@ -8,6 +8,8 @@ import { WAIT_REASONS, WAIT_REASON_MIN_SEC } from '../../web/app/core/walk.js';
 import { runCommand } from '../../web/app/core/commands.js';
 import { csvOf, recordFromSteps, walkItems, CSV_HEAD } from '../../web/app/modules/result-data.js';
 import { stepsInSeconds } from '../../web/app/core/walk.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const start = async () => { const x = await setup(); await x.tap('ospeli_walks_start', { guidanceSeen: true }); return x; };
 
@@ -104,8 +106,8 @@ test('the map, the result and the export carry the reason and whether a step nam
   assert.deepEqual(list.map((s) => [s.name, s.waitReason || null, !!s.typed]), [['Checked in at reception', null, false], ['Left the clinic', 'information', true]]);
   const rec = recordFromSteps(list, map.walk);
   assert.equal(walkItems(list, rec)[1].reason, 'reason recorded on the walk: a result, information or paperwork');
-  const csv = csvOf({ title: map.title, department: '', list, records: [rec], dateOf: () => '2026-11-16' }).trim().split('\r\n');
-  assert.deepEqual(CSV_HEAD.slice(-3), ['wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed']);
-  assert.match(csv[1], /"","","no"$/);
-  assert.match(csv[2], /"A result, information or paperwork","","yes"$/);
+  const csv = dropClosing(csvOf({ title: map.title, department: '', list, records: [rec], dateOf: () => '2026-11-16' })).trim().split('\r\n');
+  assert.deepEqual(CSV_HEAD.slice(0, -5).slice(-3), ['wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed']); // #124 item 5 (28 Dec 2026) adds five columns after these; they keep their place.
+  assert.match(csv[1], /"","","no"(,"[^"]*"){5}$/);
+  assert.match(csv[2], /"A result, information or paperwork","","yes"(,"[^"]*"){5}$/);
 });

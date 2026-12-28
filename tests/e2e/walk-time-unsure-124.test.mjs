@@ -9,6 +9,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { startApp, openPage, assertShownInView } from './helpers.mjs';
 
@@ -61,7 +62,7 @@ async function firstWalkMap(page) {
 }
 
 for (const [width, height] of [[360, 640], [390, 844]]) {
-  test(`${width}x${height}: "Time unsure" on a repeat walk's Change sheet, taken back by Undo; the Result and the map say it`, async () => {
+  test(`${width}x${height}: "Time unsure" on a repeat walk's Change sheet, taken back by Undo; the Result, the map and the CSV say it`, async () => {
     const { context, page, errors } = await openPage(env, { width, height, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-28T13:00:00Z' });
     const mapId = await firstWalkMap(page);
     await page.clock.setSystemTime(new Date('2026-12-29T14:00:00Z'));
@@ -117,6 +118,14 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.match(row[1], / · noted 1 min into this wait · time unsure$/);
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll on the Result');
     assert.deepEqual(await seriousFaults(page), [], 'axe: the Result');
+    // The CSV: the new columns after the old ones, and the closing row.
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-test="result-csv"]').tap()]);
+    const lines = (await readFile(await dl.path(), 'utf8')).replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+    assert.equal(lines.at(-1), '"Each time is the moment the observer tapped."');
+    const head = lines[0].slice(1, -1).split('","');
+    assert.deepEqual(head.slice(-5), ['step start (seconds from walk start)', 'step end (seconds from walk start)', 'time unsure', 'noted at (seconds into the wait)', 'clock moved']);
+    const nurse2 = lines.map((l) => l.slice(1, -1).split('","')).find((c) => c[2] === '2' && c[5] === 'Seen by a nurse');
+    assert.deepEqual(nurse2.slice(-3), ['yes', '70', 'no']);
     // Edit map: the step list says on how many walks its time was unsure.
     await page.locator('[data-test="tab-edit"]').tap();
     await page.waitForSelector('[data-test="step-list"]');

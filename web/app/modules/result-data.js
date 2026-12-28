@@ -131,8 +131,8 @@ export function recordFromSteps(list, walk, stored = null) {
       ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
       // "Mark a moment" during the wait before it (#219): a count, and how far into the wait each was made (#223 item 1).
       ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}), ...(s.notedAtSec?.length ? { notedAtSec: s.notedAtSec } : {}),
-      // "Time unsure" (#124 item 4).
-      ...(s.unsure ? { unsure: true } : {}),
+      // Where its taps fell, from the walk's start (#124 item 5), and "time unsure" (#124 item 4): kept off a time changed by hand.
+      ...(s.startSec != null && s.endSec != null ? { startSec: s.startSec, endSec: s.endSec } : {}), ...(s.unsure ? { unsure: true } : {}),
       // What its hands-on time was for (#331): absent when nobody marked it.
       ...(s.handsOn ? { handsOn: s.handsOn } : {}) })),
     notTimed: list.filter((s) => !timed.includes(s)).map((s) => s.id),
@@ -850,7 +850,11 @@ export function csvCell(v) {
   if (/^[\s\u00a0\u3000\ufeff]*[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g, '""')}"`;
 }
-export const CSV_HEAD = ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again', 'status', 'walk usable', 'before or after the change', 'change mark moved on', 'change mark', 'walk waiting in all seconds (waits plus stood still)', 'walk waiting in all as the Result says it', 'after the visit', 'moment', 'noted during the wait', 'only a call, message or form', 'name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed'];
+export const CSV_HEAD = ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again', 'status', 'walk usable', 'before or after the change', 'change mark moved on', 'change mark', 'walk waiting in all seconds (waits plus stood still)', 'walk waiting in all as the Result says it', 'after the visit', 'moment', 'noted during the wait', 'only a call, message or form', 'name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed',
+  // #124 item 5 and #223 item 1 (panel night list, 28 Dec 2026): added after every column above, which keep their order.
+  'step start (seconds from walk start)', 'step end (seconds from walk start)', 'time unsure', 'noted at (seconds into the wait)', 'clock moved'];
+// The file's last row (#124 item 5): what every time in it is.
+export const CSV_CLOSING = 'Each time is the moment the observer tapped.';
 // Whether a walk's times can be used (#191 point 3), as the Result tab says it: a walk whose clock
 // moved back is left out of every range, a walk stopped early out of the totals.
 export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stoppedEarly ? 'stopped early' : 'yes');
@@ -872,6 +876,13 @@ export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stop
 // moment (crew night 15): yes for a one-tap step with no hands-on time, "yes (the clock started here)" for the
 // arrival tap a walk's clock started at (its wait seconds are 0 because nothing was timed before it), else no.
 const NOT_RECORDED = 'not recorded';
+// step start, step end (#124 item 5): whole seconds from the walk's start (its clock's start), as the record keeps them; empty
+// on a walk saved before they were kept, on a step whose time was changed by hand and on a step not timed. Never a clock time.
+// time unsure (#124 item 4): yes or no for a timed step. noted at (#223 item 1): how far into the wait before the step
+// each note was made, in seconds, "240; 660"; "not recorded" where the walk kept only the count; empty with no note.
+// clock moved: yes when the device clock moved back during that walk, on every row of the walk.
+const tapCells = (rec) => [rec.startSec ?? '', rec.endSec ?? '', rec.unsure ? 'yes' : 'no',
+  rec.notedInWait > 0 ? (rec.notedAtSec?.length === rec.notedInWait ? rec.notedAtSec.join('; ') : NOT_RECORDED) : ''];
 // change mark moved on (#445 point 5): the date the mark was moved after a walk after it existed, on every row; empty otherwise.
 // change mark (#445 point 5): the mark's record in words (markWords, dated as YYYY-MM-DD), on every row; empty otherwise.
 export function csvOf({ title, department, list, records, dateOf, afterWalk = null, deptId = null, movedAt = null, mark = null }) {
@@ -882,7 +893,8 @@ export function csvOf({ title, department, list, records, dateOf, afterWalk = nu
     const side = afterWalk ? (w + 1 <= afterWalk ? 'before' : 'after') : '';
     // The walk's one waiting total (#430, walkWaiting), on each of its rows: the figure the Result says.
     const wt = walkWaiting(list, r);
-    const row = (o, tail) => lines.push([title, department || '', w + 1, dateOf(r.startedAt), ...o, walkUsableWord(r), side, afterWalk && movedAt ? dateOf(movedAt) : '', markText, wt.sec, wt.words, ...tail].map(csvCell).join(','));
+    const moved = r.clockMoved ? 'yes' : 'no';
+    const row = (o, tail, taps = ['', '', '', '']) => lines.push([title, department || '', w + 1, dateOf(r.startedAt), ...o, walkUsableWord(r), side, afterWalk && movedAt ? dateOf(movedAt) : '', markText, wt.sec, wt.words, ...tail, ...taps, moved].map(csvCell).join(','));
     // "step order" is the step's number on the list (core/walk-order.js listNumber, #293): the number the
     // walk, the bars, the table and Copy as text give it; "not on the list" for a step that is not (the
     // screens' "+", in words: a cell starting with + would need the formula guard's '). A list step
@@ -897,13 +909,14 @@ export function csvOf({ title, department, list, records, dateOf, afterWalk = nu
     for (const x of items) {
       const n = x.onList ? listNumber(x, ids) : null;
       if (n != null) upTo(n);
-      row([n == null ? 'not on the list' : n, x.name, x.role, x.onList ? 'yes' : 'no', x.waitBeforeSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [x.afterVisit ? 'yes' : 'no', x.clockStart ? 'yes (the clock started here)' : x.moment ? 'yes' : 'no', x.noted, x.inWait ? 'yes (read as part of the wait it happened in)' : x.info ? 'yes' : 'no', ...(({ name, role }) => [name || NOT_RECORDED, role || NOT_RECORDED])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no']);
+      row([n == null ? 'not on the list' : n, x.name, x.role, x.onList ? 'yes' : 'no', x.waitBeforeSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [x.afterVisit ? 'yes' : 'no', x.clockStart ? 'yes (the clock started here)' : x.moment ? 'yes' : 'no', x.noted, x.inWait ? 'yes (read as part of the wait it happened in)' : x.info ? 'yes' : 'no', ...(({ name, role }) => [name || NOT_RECORDED, role || NOT_RECORDED])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no'], tapCells(x.rec));
     }
     upTo(Infinity);
     // The wait under way when the walk was finished, with the reason given for it (#467 item 4): not timed, no seconds.
     const fin = waitReasonText(r.finishWaitReason);
     if (fin) row(['', 'Wait under way when the walk was finished', '', 'no', '', '', '', '', '', 'no', 'not timed (the walk was finished during this wait)'], ['no', 'no', '', 'no', '', '', fin, '', 'no']);
   });
+  lines.push(csvCell(CSV_CLOSING));
   return `${lines.join('\r\n')}\r\n`;
 }
 // A file name from a typed title: letters and digits only, never a path.

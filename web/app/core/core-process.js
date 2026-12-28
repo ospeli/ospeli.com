@@ -48,9 +48,10 @@ const HANDS_ON = { type: 'string', enum: HANDS_ON_KINDS, description: 'On a walk
 // A note ("Mark a moment", #219) is a time-only tap: it keeps no words, so it cannot say what happened or why.
 // Said to agents in every read that returns a note count (ospeli/ospeli#223 item 2, as #205 item 3 does for reasons).
 const NOTE_READ = 'Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later.';
-// When each note was made (#223 item 1), offsets in whole seconds, never a clock time, and "time unsure"
-// (#124 item 4). Each is optional: a walk saved before them reads as before.
+// When each note was made (#223 item 1), where a step's taps fell (#124 item 5) and "time unsure" (#124 item 4):
+// offsets in whole seconds, never a clock time. Each is optional: a walk saved before them reads as before.
 const NOTED_AT = { type: 'array', items: { type: 'integer', minimum: 0 }, description: 'How far into the wait before this step each note was made, in whole seconds from the start of that wait, one per note in notedInWait. Never a clock time. Absent on walks saved before this was kept, and once the wait was changed by hand. ' + NOTE_READ };
+const TAP_AT = (which) => ({ type: 'integer', description: `When this step's "${which}" tap was made, in whole seconds from the walk's start (the clock's start: an arrival tap, or "Start the walk"). Each time is the moment the person walking tapped. Never a clock time. Absent on walks saved before this was kept, and once a time was changed by hand.` });
 const UNSURE = { type: 'boolean', description: 'The person walking said the times of this step may be off (a tap came late or early). The times are kept as tapped and every figure uses them; the mark only says so. Absent: not marked.' };
 const MAP_STEP = {
   type: 'object', required: ['id', 'name', 'role', 'wait', 'work', 'msg', 'par'],
@@ -72,7 +73,7 @@ const MAP_STEP = {
     inWait: { type: 'boolean', description: 'On a map made from a walk: the person walking added this step themselves (it was not taken from a step list) and marked it as only a call, message or form. While msg is also true, the step is read as inside the wait it happened in when the longest wait is picked: the wait before it, its own length and the wait after it are one wait before the next step. Its own times and every total are unchanged. Local definition, not a standard.' },
     handsOn: HANDS_ON,
     notedInWait: { type: 'integer', minimum: 1, description: 'On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard). ' + NOTE_READ },
-    notedAtSec: NOTED_AT, unsure: UNSURE,
+    notedAtSec: NOTED_AT, startSec: TAP_AT('Step starts'), endSec: TAP_AT('Step done'), unsure: UNSURE,
     nameFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the step name came from. list means it was the step an example list offered next and the person walking did not change it: NOT confirmed by the observer. confirmed: it came from the list and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     roleFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the role came from. list means it only came with the list step: do not use it to say who does what. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     again: { type: 'boolean', description: 'On a map made from a walk: the step was done again on that visit (its own taps). Nothing is recorded about why.' },
@@ -1037,7 +1038,7 @@ const WALK_COMMANDS = [
   }),
   walkWrite({
     name: 'ospeli_walks_step_unsure', audit: 'walk.step-unsure', required: ['unsure'],
-    summary: 'Say, with one tap, that the times of a step that has ended may be off: a tap came late or early. The times are kept as tapped and every figure still uses them; the map and the Result say "time unsure" beside them (a range keeps the value). unsure false takes the mark away, and ospeli_walks_undo takes back the last mark. The step that ended last, or step (its number). Never needed: a walk is the same without it.',
+    summary: 'Say, with one tap, that the times of a step that has ended may be off: a tap came late or early. The times are kept as tapped and every figure still uses them; the map, the Result and the CSV say "time unsure" beside them (a range keeps the value). unsure false takes the mark away, and ospeli_walks_undo takes back the last mark. The step that ended last, or step (its number). Never needed: a walk is the same without it.',
     props: { unsure: { type: 'boolean', description: 'true marks the step\'s times as unsure; false takes the mark away.' },
       step: { type: 'integer', minimum: 1, maximum: MAX_WALK_STEPS, description: 'The ended step to mark (its number, from 1). Leave out for the step that ended last.' } },
     mutate: (w, input) => {

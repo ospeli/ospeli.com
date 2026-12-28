@@ -162,7 +162,7 @@ test('CSV attack: a typed name that a spreadsheet would run as a formula is kept
 
 test('csvOf: one row per walk per step, every field quoted, the formula attack defused, seconds as recorded', () => {
   const evil = { ...W2, steps: W2.steps.map((s) => (s.stepId ? s : { ...s, name: '=cmd|"/c calc"!A1', role: '@Porter' })) };
-  const csv = csvOf({ title: '+Outpatient CT', department: 'Imaging', list, records: [W1, evil], dateOf: (iso) => iso.slice(0, 10) });
+  const csv = dropClosing(csvOf({ title: '+Outpatient CT', department: 'Imaging', list, records: [W1, evil], dateOf: (iso) => iso.slice(0, 10) }));
   const lines = csv.trimEnd().split('\r\n');
   assert.equal(lines[0], CSV_HEAD.map((x) => `"${x}"`).join(','));
   assert.deepEqual(CSV_HEAD.slice(0, 14), ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again']);
@@ -247,6 +247,8 @@ test('stepSpans (#182 item 22): a step\'s wait across the walks where it happene
 
 // ---- #189 item 6: before and after a change ----
 import { diffWords, compareModel, CHANGE_CAVEAT } from '../../web/app/modules/result-data.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 test('diffWords: one walk a side gives whole minutes; more gives the gap between the ranges\' ends; overlapping ranges say so; never an average', () => {
   const one = (sec) => ({ n: 1, min: sec, max: sec });
@@ -310,7 +312,7 @@ test('compareModel: walks 1 to N before, the rest after; a row per list step, th
 });
 
 test('csvOf and summaryText carry the change: each walk row says before or after; the text has the same three columns and the caveat', () => {
-  const csv = csvOf({ title: 'Outpatient CT', department: 'Imaging', list, records: [W1, W2], dateOf: (iso) => iso.slice(0, 10), afterWalk: 1 });
+  const csv = dropClosing(csvOf({ title: 'Outpatient CT', department: 'Imaging', list, records: [W1, W2], dateOf: (iso) => iso.slice(0, 10), afterWalk: 1 }));
   const lines = csv.trimEnd().split('\r\n');
   // The column sits before the walk Builder's three, which stay last (walk-reason-180); found by its head.
   const col = CSV_HEAD.indexOf('before or after the change');
@@ -319,7 +321,7 @@ test('csvOf and summaryText carry the change: each walk row says before or after
   assert.ok(lines.slice(1).every((l) => /^"(before|after)"$/.test(cell(l))));
   assert.ok(lines.slice(1).filter((l) => l.startsWith('"Outpatient CT","Imaging","1"')).every((l) => cell(l) === '"before"'));
   assert.ok(lines.slice(1).filter((l) => l.startsWith('"Outpatient CT","Imaging","2"')).every((l) => cell(l) === '"after"'));
-  const none = csvOf({ title: 'Outpatient CT', department: 'Imaging', list, records: [W1, W2], dateOf: (iso) => iso.slice(0, 10) });
+  const none = dropClosing(csvOf({ title: 'Outpatient CT', department: 'Imaging', list, records: [W1, W2], dateOf: (iso) => iso.slice(0, 10) }));
   assert.ok(none.trimEnd().split('\r\n').slice(1).every((l) => cell(l) === '""'), 'no mark: the column is empty');
   const t = summaryText({ head: ['Outpatient CT'], headline: 'Longest wait: x', totals: [], walks: [], columns: ['walk 1', 'walk 2'], rows: [], read: 'r', count: 2,
     compare: ['Before and after (change marked after walk 1): Before (1 walk) | After (1 walk) | Difference in the wait', '3. Scan (Imaging staff): wait 10 min · 15 min | wait 13 min · 21 min | longer by 3 min', CHANGE_CAVEAT(2)] });

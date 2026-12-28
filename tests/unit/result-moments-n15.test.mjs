@@ -13,6 +13,8 @@ import { setup } from './walk-177-helper.mjs';
 import { walkItems, resultTable, rowCellWords, walksLongest, compareModel, csvOf, CSV_HEAD, recordFromSteps, afterVisitText } from '../../web/app/modules/result-data.js';
 import { resultModel, summaryOf } from '../../web/app/modules/result-view.js';
 import { stepsInSeconds, walkRanges } from '../../web/app/core/walk.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const parse = (csv) => csv.trimEnd().split('\r\n').map((l) => l.match(/"(?:[^"]|"")*"/g).map((f) => f.slice(1, -1)));
 const day = (iso) => iso.slice(0, 10); const clock = (iso) => iso.slice(11, 16);
@@ -96,12 +98,12 @@ test('A: before and after: a moment never has hands-on words; the clock start is
 
 test('A: the CSV says which steps are moments, in a column of its own; the other columns stay where they were', async () => {
   const { list, records } = await edMap();
-  const rows = parse(csvOf({ title: 'Walk-in visit', department: 'Emergency department', deptId: 'emergency', list, records, dateOf: day }));
+  const rows = parse(dropClosing(csvOf({ title: 'Walk-in visit', department: 'Emergency department', deptId: 'emergency', list, records, dateOf: day })));
   const col = rows[0].indexOf('moment');
   assert.ok(col > 0, rows[0].join('|'));
   assert.equal(rows[0].indexOf('after the visit'), col - 1, 'beside "after the visit"');
   assert.deepEqual(CSV_HEAD.slice(0, 14), ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again']);
-  assert.deepEqual(CSV_HEAD.slice(-5), ['name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed']);
+  assert.deepEqual(CSV_HEAD.slice(0, -5).slice(-5), ['name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed']); // #124 item 5 (28 Dec 2026) adds five columns after these; they keep their place.
   const walk1 = rows.slice(1).filter((r) => r[2] === '1' && r[14] === 'timed').map((r) => [r[5], r[col]]);
   assert.deepEqual(walk1, [['Arrived', 'yes (the clock started here)'], ['Booked in', 'no'], ['Triage', 'no'], ['Seen by a clinician', 'no'], ['Left department', 'yes']]);
 });
