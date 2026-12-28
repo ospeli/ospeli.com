@@ -879,7 +879,9 @@ export function csvOf({ title, department, list, records, dateOf, afterWalk = nu
     // before the first step of the walk with a higher number.
     const ids = list.map((st) => st.id);
     const missing = list.map((st, i) => ({ st, n: i + 1 })).filter(({ st }) => !items.some((x) => x.stepId === st.id));
-    const untimedRow = ({ st, n }) => row([n, st.name, st.role, 'yes', '', '', '', '', '', 'no', (r.didNotHappen || []).includes(st.id) ? 'did not happen' : 'not timed'], [st.afterVisit ? 'yes' : 'no', st.moment ? 'yes' : 'no', '', st.msg ? 'yes' : 'no', '', '', '', '', st.typed ? 'yes' : 'no']);
+    // A call walk 1 added inside a wait, left out of a later walk's list, says "not on this walk", as the table does (#259 point 2).
+    const untimedWord = (st) => ((r.didNotHappen || []).includes(st.id) ? 'did not happen' : w > 0 && isInfoInWait(st) && !(r.notTimed || []).includes(st.id) ? 'not on this walk' : 'not timed');
+    const untimedRow = ({ st, n }) => row([n, st.name, st.role, 'yes', '', '', '', '', '', 'no', untimedWord(st)], [st.afterVisit ? 'yes' : 'no', st.moment ? 'yes' : 'no', '', st.msg ? 'yes' : 'no', '', '', '', '', st.typed ? 'yes' : 'no']);
     const upTo = (n) => { while (missing.length && missing[0].n < n) untimedRow(missing.shift()); };
     for (const x of items) {
       const n = x.onList ? listNumber(x, ids) : null;
