@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { setup } from './walk-177-helper.mjs';
 import { stepsInSeconds } from '../../web/app/core/walk.js';
 import { recordFromSteps, walkItems, extrasOf, csvOf } from '../../web/app/modules/result-data.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 test('a list step timed twice on a first walk: the second time is "done again", with its own total, never merged', async () => {
   const x = await setup();
@@ -25,7 +27,7 @@ test('a list step timed twice on a first walk: the second time is "done again", 
   assert.equal(e.words, '1 step done again');
   assert.deepEqual(e.marked.map((k) => [k.name, k.walk, k.workSec]), [['Checked in at reception', 1, 240]]);
   assert.deepEqual([e.againSec, e.againTimes], [240, 1], 'its own total: the second time only');
-  const csv = csvOf({ title: m.title, department: 'outpatients', list, records: [rec], dateOf: () => '2026-11-16' }).trim().split('\r\n');
+  const csv = dropClosing(csvOf({ title: m.title, department: 'outpatients', list, records: [rec], dateOf: () => '2026-11-16' })).trim().split('\r\n');
   const col = csv[0].split(',').indexOf('"done again"');
   // First row: "Arrived", the list step not tapped (the walk was joined at the desk), kept on the map in its place since #467 item 6 (#293).
   assert.deepEqual(csv.slice(1).map((l) => l.split(',')[col]), ['"no"', '"no"', '"no"', '"yes"']);

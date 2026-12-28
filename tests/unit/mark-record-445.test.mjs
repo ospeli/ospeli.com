@@ -11,6 +11,8 @@ import { runCommand, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 import { changeLine, csvOf, CSV_HEAD, markWords, CHANGE_WHAT, CHANGE_EXPECT } from '../../web/app/modules/result-data.js';
 import { CHANGE_WHAT as CORE_WHAT, CHANGE_EXPECT as CORE_EXPECT } from '../../web/app/core/core-process.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const human = { type: 'human', role: 'outpatient-manager' };
 const ok = (name, out) => assert.deepEqual(validate(commandByName(name).output, out, 'output'), []);
@@ -136,7 +138,7 @@ test('the change line, the CSV and the words say the record in plain words', () 
   const rec = (start) => ({ startedAt: start, steps: [{ stepId: 's1', name: 'Booked in', role: 'Receptionist', startedAt: start + 60000, endedAt: start + 120000 }] });
   const records = [rec(Date.parse('2026-12-14T09:00:00Z')), rec(Date.parse('2026-12-18T09:00:00Z'))];
   const dateOf = (ms) => new Date(ms).toISOString().slice(0, 10);
-  const rows = (o) => csvOf({ title: 'Morning clinic visit', list, records, dateOf, afterWalk: 1, ...o }).trim().split('\r\n').slice(1).map((l) => l.match(/"(?:[^"]|"")*"/g).map((c) => c.slice(1, -1)));
+  const rows = (o) => dropClosing(csvOf({ title: 'Morning clinic visit', list, records, dateOf, afterWalk: 1, ...o })).trim().split('\r\n').slice(1).map((l) => l.match(/"(?:[^"]|"")*"/g).map((c) => c.slice(1, -1)));
   assert.ok(rows({ mark }).every((r) => r[col] === 'Change marked 2026-12-17 by Outpatient manager: Order of steps; expected Seen by nurse to be shorter.'), 'every row carries the record');
   assert.ok(rows({}).every((r) => r[col] === ''), 'empty with no record');
 });

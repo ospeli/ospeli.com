@@ -12,6 +12,8 @@ import { runCommand } from '../../web/app/core/commands.js';
 import { walkFileFrom, addWalkFile, readWalkFile } from '../../web/app/core/walk-pool.js';
 import { walkRecords } from '../../web/app/core/walk.js';
 import { csvOf, finishWaitReasonOf, recordFromSteps } from '../../web/app/modules/result-data.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const human = { type: 'human', role: 'ops-manager' };
 const WORDS = 'Reason noted on the wait when the walk was finished: Room or equipment';
@@ -34,7 +36,7 @@ async function walkFinishedWaiting(x, reason = 'room-equipment') {
   x.tick(100);
   return (await x.tap('ospeli_walks_finish')).mapId;
 }
-const csvFor = (m, records) => csvOf({ title: m.title, department: 'Imaging', deptId: 'imaging', list: m.today, records, dateOf: (s) => s.slice(0, 10) });
+const csvFor = (m, records) => dropClosing(csvOf({ title: m.title, department: 'Imaging', deptId: 'imaging', list: m.today, records, dateOf: (s) => s.slice(0, 10) }));
 
 test('#467 item 4: a reason given for the wait under way when the walk is finished is kept with that wait and said on the Result and in the CSV', async () => {
   const x = await phone();

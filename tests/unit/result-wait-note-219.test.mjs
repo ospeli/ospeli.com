@@ -9,6 +9,8 @@ import { newWalk, stepStart, stepDone, nameLast, noteWait, recordFromWalk, mapSt
 import { recordFromSteps, walkItems, resultTable, rowCellWords, csvOf, CSV_HEAD, walksLongest } from '../../web/app/modules/result-data.js';
 import { longestOneWalk, longestWalks, notedWords } from '../../web/app/modules/result-words.js';
 import { longestLine } from '../../web/app/modules/result-view.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const T0 = Date.parse('2026-12-02T09:00:00Z');
 const at = (sec) => new Date(T0 + sec * 1000).toISOString();
@@ -97,7 +99,7 @@ test('#219: the CSV has a "noted during the wait" column: the count on a timed s
   assert.ok(CSV_HEAD.includes('noted during the wait'));
   const col = CSV_HEAD.indexOf('noted during the wait');
   const missing = { ...rec, steps: rec.steps.slice(0, 3) };
-  const lines = csvOf({ title: 'Prescription', department: 'Pharmacy', list, records: [missing], dateOf: (iso) => iso.slice(0, 10) }).trimEnd().split('\r\n');
+  const lines = dropClosing(csvOf({ title: 'Prescription', department: 'Pharmacy', list, records: [missing], dateOf: (iso) => iso.slice(0, 10) })).trimEnd().split('\r\n');
   const cells = lines.slice(1).map((l) => l.split(',')[col]);
   assert.deepEqual(cells, ['"0"', '"1"', '"2"', '""']);
 });

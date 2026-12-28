@@ -9,6 +9,8 @@ import { setup } from './walk-177-helper.mjs';
 import { csvOf, CSV_HEAD, diffWords, confirmedLine, recordFromSteps, walksLongest } from '../../web/app/modules/result-data.js';
 import { rangeWords, totalSpan, walkWaitWords } from '../../web/app/modules/result-words.js';
 import { stepsInSeconds } from '../../web/app/core/walk.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const list = [{ id: 's1', name: 'Arrived', role: 'Patient' }, { id: 's2', name: 'Scan', role: 'Imaging staff' }, { id: 's3', name: 'Report sent', role: 'Imaging staff', afterVisit: true }];
 const REC = { id: 'w1', startedAt: '2026-11-20T09:00:00Z', steps: [
@@ -19,7 +21,7 @@ const REC = { id: 'w1', startedAt: '2026-11-20T09:00:00Z', steps: [
 const parse = (csv) => csv.trimEnd().split('\r\n').map((l) => l.match(/"(?:[^"]|"")*"/g).map((f) => f.slice(1, -1)));
 
 test('item 2: the CSV wait is the wait before the step, the time it stood still is its own column, and the rows add up to the walk\'s waiting', () => {
-  const rows = parse(csvOf({ title: 'Outpatient CT', department: 'Imaging', list, records: [REC], dateOf: (iso) => iso.slice(0, 10) }));
+  const rows = parse(dropClosing(csvOf({ title: 'Outpatient CT', department: 'Imaging', list, records: [REC], dateOf: (iso) => iso.slice(0, 10) })));
   const head = rows[0];
   const col = (name) => head.indexOf(name);
   assert.ok(!head.some((x) => /inside wait/.test(x)), `no heading says the stood-still time is inside the wait: ${head}`);
@@ -32,7 +34,7 @@ test('item 2: the CSV wait is the wait before the step, the time it stood still 
 });
 
 test('item 5: the CSV has an after-the-visit column, yes or no on every row', () => {
-  const rows = parse(csvOf({ title: 'Outpatient CT', department: 'Imaging', list, records: [{ ...REC, steps: REC.steps.slice(0, 2) }, REC], dateOf: (iso) => iso.slice(0, 10) }));
+  const rows = parse(dropClosing(csvOf({ title: 'Outpatient CT', department: 'Imaging', list, records: [{ ...REC, steps: REC.steps.slice(0, 2) }, REC], dateOf: (iso) => iso.slice(0, 10) })));
   const c = rows[0].indexOf('after the visit');
   assert.equal(CSV_HEAD[c], 'after the visit');
   // Walk 1 did not time "Report sent": its not-timed row still says it is a step after the visit.

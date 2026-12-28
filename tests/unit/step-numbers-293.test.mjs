@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { listNumber, listNumberWord } from '../../web/app/core/walk-order.js';
 import { walkItems, csvOf } from '../../web/app/modules/result-data.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const NAMES = ['Arrived', 'Registered', 'Safety questions', 'Cannula or prep', 'Scan', 'Recovery', 'Left'];
 const list = NAMES.map((name, i) => ({ id: `m-s${i + 1}`, name, role: 'Imaging staff' }));
@@ -31,7 +33,7 @@ test('the Result\'s items number each step by the list, "+" for a step not on th
 });
 
 test('CSV "step order": the list number, the steps that did not happen in their place, "not on the list" for a step that is not', () => {
-  const csv = csvOf({ title: 'Outpatient CT', department: 'Imaging', list, records: [W2], dateOf: (iso) => iso.slice(0, 10) });
+  const csv = dropClosing(csvOf({ title: 'Outpatient CT', department: 'Imaging', list, records: [W2], dateOf: (iso) => iso.slice(0, 10) }));
   const lines = csv.trimEnd().split('\r\n').map((l) => l.match(/"(?:[^"]|"")*"/g).map((f) => f.slice(1, -1)));
   const col = (n) => lines[0].indexOf(n);
   assert.deepEqual(lines.slice(1).map((l) => [l[col('step order')], l[col('step')], l[col('status')]]), [

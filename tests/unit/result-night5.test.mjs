@@ -119,12 +119,14 @@ test('item 6: the waiting share is worked out from the minutes shown', () => {
 });
 
 import { csvOf, CSV_HEAD } from '../../web/app/modules/result-data.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 test('item 7 (#191 point 3): the CSV says for each walk whether its times can be used', () => {
   const col = CSV_HEAD.indexOf('walk usable');
   assert.ok(col > 0);
-  const csv = csvOf({ title: 'Clinic visit', department: 'Outpatients', list, records: [W1, { ...W2, clockMoved: true }, { ...W3, stoppedEarly: true }], dateOf: (iso) => iso.slice(0, 10) });
+  const csv = dropClosing(csvOf({ title: 'Clinic visit', department: 'Outpatients', list, records: [W1, { ...W2, clockMoved: true }, { ...W3, stoppedEarly: true }], dateOf: (iso) => iso.slice(0, 10) }));
   const byWalk = new Map();
   for (const l of csv.trimEnd().split('\r\n').slice(1)) { const c = l.split(','); byWalk.set(c[2], c[col]); }
   assert.deepEqual([...byWalk.entries()], [['"1"', '"yes"'], ['"2"', '"clock moved back"'], ['"3"', '"stopped early"']]);
-  assert.deepEqual(CSV_HEAD.slice(-3), ['wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed'], 'the walk Builder\'s columns stay last');
+  assert.deepEqual(CSV_HEAD.slice(0, -5).slice(-3), ['wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed'], 'the walk Builder\'s columns stay last'); // #124 item 5 (28 Dec 2026) adds five columns after these; they keep their place.
 });

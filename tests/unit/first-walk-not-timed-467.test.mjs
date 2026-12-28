@@ -14,6 +14,8 @@ import { runCommand } from '../../web/app/core/commands.js';
 import { walkRecords, stepsInSeconds } from '../../web/app/core/walk.js';
 import { walkItems, resultTable, rowCellWords, csvOf, recordFromSteps, summaryText } from '../../web/app/modules/result-data.js';
 import { oneWalkTop } from '../../web/app/modules/result-words.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const human = { type: 'human', role: 'ops-manager' };
 async function phone() {
@@ -68,7 +70,7 @@ test('#467 item 6: a first walk\'s list step never tapped keeps its list place a
   assert.match(text, /\n4\. Changed into gown: not timed\n/);
   assert.doesNotMatch(text, /Changed into gown: [^\n]*0 s/);
   // The CSV: its place, its list number, "not timed", no seconds.
-  const csv = csvRows(csvOf({ title: m.title, department: 'Imaging', deptId: 'imaging', list: m.today, records: [one], dateOf: (s) => s.slice(0, 10) }));
+  const csv = csvRows(dropClosing(csvOf({ title: m.title, department: 'Imaging', deptId: 'imaging', list: m.today, records: [one], dateOf: (s) => s.slice(0, 10) })));
   assert.deepEqual(csv.map((r) => [r['step order'], r.step, r.status]), [
     ['1', 'Arrived', 'timed'], ['2', 'Registered', 'timed'], ['3', 'Safety questions', 'timed'], ['4', 'Changed into gown', 'not timed'], ['5', 'Cannula or prep', 'timed'], ['6', 'Scan', 'timed']]);
   const g = csv.find((r) => r.step === 'Changed into gown');

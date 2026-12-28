@@ -7,6 +7,8 @@ import { setup } from './walk-177-helper.mjs';
 import { stepsInSeconds } from '../../web/app/core/walk.js';
 import { recordFromSteps, againLines, sourceLine, csvOf, CSV_HEAD } from '../../web/app/modules/result-data.js';
 import { waitWords, longestOneWalk, longestWalks } from '../../web/app/modules/result-words.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 // A first imaging walk: list steps 1 to 5 offered next, step 5 (Cannula or prep) done again (picked),
 // then step 6 offered next; one step named later with words of its own.
@@ -63,8 +65,8 @@ test('item 2: how many step names and roles came from the list, said once; nothi
 
 test('item 2: the CSV has "name from" and "role from" columns, before the walk Builder\'s last three', async () => {
   const { m, list, rec } = await imagingWalk();
-  assert.deepEqual(CSV_HEAD.slice(-5), ['name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed']);
-  const lines = csvOf({ title: m.title, department: 'Imaging', list, records: [rec], dateOf: () => '2026-11-16' }).trim().split('\r\n');
+  assert.deepEqual(CSV_HEAD.slice(0, -5).slice(-5), ['name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed']); // #124 item 5 (28 Dec 2026) adds five columns after these; they keep their place.
+  const lines = dropClosing(csvOf({ title: m.title, department: 'Imaging', list, records: [rec], dateOf: () => '2026-11-16' })).trim().split('\r\n');
   const a = CSV_HEAD.indexOf('name from'); const b = CSV_HEAD.indexOf('role from');
   const cols = lines.slice(1).map((l) => [l.split(',')[a], l.split(',')[b]].map((v) => v.replace(/"/g, '')));
   assert.deepEqual(cols, [['list', 'list'], ['list', 'list'], ['list', 'list'], ['list', 'list'], ['list', 'list'], ['chosen', 'list'], ['list', 'list'], ['typed', 'chosen']]);

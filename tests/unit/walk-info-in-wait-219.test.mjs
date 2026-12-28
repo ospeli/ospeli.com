@@ -15,6 +15,8 @@ import { validate } from '../../web/app/core/schema.js';
 import { wholeWaits, longestWaits, stepsInSeconds, infoWords } from '../../web/app/core/walk.js';
 import { walksLongest, csvOf, CSV_HEAD, recordFromSteps } from '../../web/app/modules/result-data.js';
 import { longestOneWalk, longestWalks } from '../../web/app/modules/result-words.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 const human = { type: 'human', role: 'ops-manager' };
 async function setup() {
@@ -74,7 +76,7 @@ test('#219 point 2: a call the person added inside a wait leaves the longest wai
   assert.deepEqual(lo.walks[0].longest.map((l) => [l.name, l.waitSec, l.ownWaitSec, l.info, l.infoSec]), [['Picked', 160, 62, 1, 20]]);
   assert.deepEqual(m.range.walks[0].longest.map((l) => [l.name, l.waitSec, l.ownWaitSec, l.info]), [['Picked', 160, 62, 1]], 'ospeli_maps_get says the same');
   // The CSV carries the tick, and each row's seconds are the ones timed.
-  const csv = csvOf({ title: m.title, department: 'Pharmacy', list: m.today.steps, records: [rec], dateOf: () => '2026-12-04' }).trim().split('\r\n').map((l) => l.split('","').map((c) => c.replace(/^"|"$/g, '')));
+  const csv = dropClosing(csvOf({ title: m.title, department: 'Pharmacy', list: m.today.steps, records: [rec], dateOf: () => '2026-12-04' })).trim().split('\r\n').map((l) => l.split('","').map((c) => c.replace(/^"|"$/g, '')));
   const col = CSV_HEAD.indexOf('only a call, message or form'); const wait = CSV_HEAD.indexOf('wait seconds');
   assert.ok(col > 0);
   assert.deepEqual(csv.slice(1).map((r) => [r[wait], r[col]]), [['0', 'no'], ['134', 'no'], ['78', 'yes (read as part of the wait it happened in)'], ['62', 'no']]);

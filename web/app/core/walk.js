@@ -822,6 +822,7 @@ export function mapStepsFromWalk(walk, mapId) {
   return steps;
 }
 function mapStepsOfWalk(walk, mapId) {
+  const taps = tapOffsets(walk);
   return walkSteps(walk).map((s, i) => ({
     id: `${mapId}-s${i + 1}`, name: s.name, role: s.role, wait: Math.round(s.waitSec / 60), work: Math.round(s.workSec / 60),
     waitSec: s.waitSec, workSec: s.workSec, msg: s.msg, par: false, ...(s.interrupted ? { interrupted: true } : {}),
@@ -830,12 +831,20 @@ function mapStepsOfWalk(walk, mapId) {
     ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
     ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
     ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}),
-    ...tapsOf(s),
+    ...tapsOf(s, taps[i]),
   }));
 }
-// The fields a record or a map step keeps from a step for #124 item 4 and #223 item 1, each only
-// when there is something to keep, so a walk without them reads as before (additive: no version mark, #226).
-const tapsOf = (s) => ({ ...(s.notedAtSec?.length ? { notedAtSec: s.notedAtSec } : {}), ...(s.unsure ? { unsure: true } : {}) });
+// Where a step's taps fell (#124 item 5): its start and end in whole seconds from the visit's start
+// (the record's startedAt). Offsets only: a record keeps no clock time beyond the walk's start and end.
+function tapOffsets(walk) {
+  // On the walk's one stopwatch (offSec), so a step's end less its start is what the step's own times add up to.
+  const from = offSec(walk, visitStartAt(walk));
+  const off = (t) => offSec(walk, t) - from;
+  return walk.steps.map((s) => ({ startSec: off(s.startAt), endSec: off(s.endAt) }));
+}
+// The fields a record or a map step keeps from a step for #124 items 4 and 5 and #223 item 1, each
+// only when there is something to keep, so a walk without them reads as before (additive: no version mark, #226).
+const tapsOf = (s, t) => ({ ...(t ? t : {}), ...(s.notedAtSec?.length ? { notedAtSec: s.notedAtSec } : {}), ...(s.unsure ? { unsure: true } : {}) });
 
 // A map's steps with times in seconds: measured seconds where a walk gave them, otherwise the
 // step's minutes. A step whose minutes were changed by hand no longer carries seconds.
@@ -845,9 +854,9 @@ export const stepsInSeconds = (list) => list.map((s) => ({ ...s, wait: s.waitSec
 // changed by hand, so the seconds are dropped and the step is marked as edited.
 export function dropStaleSeconds(list) {
   for (const s of list) {
-    // When the notes were made goes with the wait seconds it came from (#223 item 1).
-    if (s.waitSec != null && Math.round(s.waitSec / 60) !== s.wait) { delete s.waitSec; delete s.interruptedWaitSec; delete s.notedAtSec; s.edited = true; }
-    if (s.workSec != null && Math.round(s.workSec / 60) !== s.work) { delete s.workSec; s.edited = true; }
+    // Where the taps fell and when the notes were made go with the seconds they came from (#124 item 5, #223 item 1).
+    if (s.waitSec != null && Math.round(s.waitSec / 60) !== s.wait) { delete s.waitSec; delete s.interruptedWaitSec; delete s.notedAtSec; delete s.startSec; delete s.endSec; s.edited = true; }
+    if (s.workSec != null && Math.round(s.workSec / 60) !== s.work) { delete s.workSec; delete s.startSec; delete s.endSec; s.edited = true; }
   }
   return list;
 }
@@ -1175,6 +1184,7 @@ export function recordFromWalk(walk, { finishedAt, mapId = null, leftover = 'not
   const ids = (walk.plan || []).map((p) => p.id);
   const left = planLeft(walk).map((p) => p.id);
   const tot = walkTotals({ ...walk, finishedAt });
+  const taps = tapOffsets(walk);
   return {
     id: walk.id, startedAt: visitStartAt(walk), finishedAt, guidanceSeen: !!walk.guidanceSeenAt, ...(walk.namesConfirmedAt ? { namesConfirmed: true } : {}),
     ...(clockMoved(walk) ? { clockMoved: true } : {}), ...(tot.notSeenSec ? { notSeenSec: tot.notSeenSec } : {}),
@@ -1187,8 +1197,8 @@ export function recordFromWalk(walk, { finishedAt, mapId = null, leftover = 'not
       ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}), ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
       // A step not on the list says itself whether it only passed on information; a list step's own tick is on the list.
       ...(walk.plan && s.planIndex == null && s.msg ? { msg: true } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}),
-      // When each note was made, and "time unsure" (#124 item 4, #223 item 1).
-      ...tapsOf(s) })),
+      // Where its taps fell, when each note was made, and "time unsure" (#124 items 4 and 5, #223 item 1).
+      ...tapsOf(s, taps[i]) })),
     ...(walk.plan ? { didNotHappen: [...(walk.skipped || []).map((i) => ids[i]), ...(leftover === 'did-not-happen' ? left : [])] } : {}),
     // A first walk's list steps not tapped before the last one tapped (#467 item 6): not timed, in no total.
     ...((gaps) => (gaps.length ? { notTimed: gaps.map((g) => g.id) } : {}))(!walk.plan && mapId ? firstWalkGaps(walk, mapId) : []),
@@ -1204,7 +1214,7 @@ export function recordFromMap(map) {
     ...(map.walk.clockMoved ? { clockMoved: true } : {}), ...(map.walk.notSeenSec ? { notSeenSec: map.walk.notSeenSec } : {}),
     steps: map.today.filter((s) => s.waitSec != null && s.workSec != null).map((s) => ({ stepId: s.id, waitSec: s.waitSec, workSec: s.workSec,
       ...(s.waitNotSeenSec ? { waitNotSeenSec: s.waitNotSeenSec } : {}), ...(s.workNotSeenSec ? { workNotSeenSec: s.workNotSeenSec } : {}), ...(s.interrupted ? { interrupted: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}),
-      ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}), ...tapsOf(s) })) };
+      ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}), ...tapsOf(s, s.startSec != null && s.endSec != null ? { startSec: s.startSec, endSec: s.endSec } : null) })) };
 }
 // A map's walks as stored: in the order they were added to this phone (core/walk-order.js, #444).
 export const storedWalks = (map) => (map.walk ? (map.walks?.length ? map.walks : [recordFromMap(map)]) : []);

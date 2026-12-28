@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { setup } from './walk-177-helper.mjs';
 import { stepsInSeconds } from '../../web/app/core/walk.js';
 import { recordFromSteps, csvOf, CSV_HEAD, listMarks, lookLine, summaryText } from '../../web/app/modules/result-data.js';
+// The file's closing row (#124 item 5, "Each time is the moment the observer tapped.") is not a step row: these checks read the rows above it.
+const dropClosing = (t) => t.replace(/"Each time is the moment the observer tapped\."\r\n$/, '');
 
 // A first imaging walk: list steps 2 and 3 offered next (name and role from the list), step 4
 // picked by the person (name chosen, role from the list), then one step of their own, typed.
@@ -52,7 +54,7 @@ test('point 2: each step whose name or role came from the list says so on its ow
 test('point 1: an old walk (no source recorded) reads "not recorded" in the CSV; a step not timed stays blank', async () => {
   const { m, list, rec } = await walk();
   const a = CSV_HEAD.indexOf('name from'); const b = CSV_HEAD.indexOf('role from');
-  const cols = (records) => csvOf({ title: m.title, department: 'Imaging', deptId: 'imaging', list, records, dateOf: () => '2026-11-16' }).trim().split('\r\n').slice(1)
+  const cols = (records) => dropClosing(csvOf({ title: m.title, department: 'Imaging', deptId: 'imaging', list, records, dateOf: () => '2026-11-16' })).trim().split('\r\n').slice(1)
     .map((l) => l.split(',')).map((c) => [c[a], c[b]].map((v) => v.replace(/"/g, '')));
   // The first row is list step 1, never tapped, kept in its place since #467 item 6 (#293): blank, as any step not timed.
   assert.deepEqual(cols([rec]), [['', ''], ['list', 'list'], ['list', 'list'], ['chosen', 'list'], ['typed', 'chosen']]);
