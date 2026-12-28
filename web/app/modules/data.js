@@ -437,7 +437,10 @@ export async function render(el, ctx) {
   // first included (app.js, #87); this says its answer in plain words. Without it the browser may
   // clear the data when the phone runs short of space, so the export at close is the backup.
   const storageKept = h('p', { class: 'last-export storage-kept', 'data-test': 'storage-kept', 'data-kept': 'asking' }, 'Asking the browser whether it keeps this data…');
-  Promise.resolve().then(() => navigator.storage?.persisted?.()).catch(() => null).then((kept) => {
+  // A browser that blocks storage keeps nothing at all (the page's first line says so): no line here
+  // about whether the browser keeps the data, which would say otherwise (reliability lane, 28 Dec).
+  if (ctx.storage !== 'indexeddb') storageKept.hidden = true;
+  else Promise.resolve().then(() => navigator.storage?.persisted?.()).catch(() => null).then((kept) => {
     storageKept.dataset.kept = kept === true ? 'true' : kept === false ? 'false' : 'unknown';
     storageKept.textContent = kept === true
       ? 'Kept on this device: the browser has agreed to keep Ospeli\'s data, so it will not clear it to free space. The files you save are the only copies off this device.'
