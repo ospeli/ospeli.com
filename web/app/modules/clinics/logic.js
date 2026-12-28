@@ -418,8 +418,11 @@ export { addDays, localInstant, shortDate };
 export function slipOf(p, clinic) {
   const service = clinic?.serviceWord || 'Clinic';
   const place = clinic?.name && clinic.name.startsWith(`${service}, `) ? clinic.name.slice(service.length + 2) : null;
-  const where = [place, clinic?.siteName].filter(Boolean).join(', ');
+  // The site once: a place named for its site already ("Consulting rooms (Main site)") is not given it again.
+  const site = clinic?.siteName && !(place || '').includes(clinic.siteName) ? clinic.siteName : null;
+  const where = [place, site].filter(Boolean).join(', ');
+  // A walk-in has no booked time; the slip says "Walk-in" and makes none up (no booked-time words, #402).
   return { code: codeLabel(p.code).replace(/^Patient /, ''), label: codeLabel(p.code), service, clinic: where || clinic?.name || service,
-    booked: p.slotTime ? `Booked for ${p.slotTime}` : 'Walk-in: no booked time' };
+    booked: p.slotTime ? `Booked for ${p.slotTime}` : 'Walk-in' };
 }
 export const slipText = (s) => [s.label, s.service, s.clinic, s.booked].join('\n');
