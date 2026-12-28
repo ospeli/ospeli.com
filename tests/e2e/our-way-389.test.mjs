@@ -64,7 +64,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await page.tap('[data-test="change-save"]');
     await page.waitForSelector('[data-test="our-way-offer"]');
     assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A signal worth a closer look/);
-    assert.equal(flat(await page.textContent('[data-test="our-way-offer"]')), 'Make Proposed our agreed way');
+    assert.equal(flat(await page.textContent('[data-test="our-way-offer"]')), 'Make What if our agreed way');
     assert.ok(await tall(page, '[data-test="our-way-offer"]'), 'a 44 px tap');
     assert.ok(await tall(page, '[data-test="our-way-owner"]'), 'a 44 px owner picker');
     assert.match(flat(await page.textContent('[data-test="our-way"]')), /Not agreed yet/);
@@ -91,7 +91,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     assert.equal(m.agreed.at.slice(0, 10), '2026-11-11');
     assert.deepEqual(m.agreed.steps.map((s) => s.name), m.proposed.steps.map((s) => s.name));
     assert.deepEqual(await agreedLog(page, 'map-001'), [{ role: 'radiographer', type: 'human', detail: { version: 'proposed', ownerRole: role[0] } }], 'one log entry, by the person on this phone (their role)');
-    assert.equal(flat(await page.textContent('[data-test="our-way-now"]')), `Our way since 11 Nov 2026 · Owner: ${role[1]} · 3 steps, from Proposed`);
+    assert.equal(flat(await page.textContent('[data-test="our-way-now"]')), `Our way since 11 Nov 2026 · Owner: ${role[1]} · 3 steps, from What if`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'no sideways scroll');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/our-way-${width}.png`, fullPage: true });
     if (SHOTS) await page.locator('[data-test="our-way"]').screenshot({ path: `${SHOTS}/our-way-agreed-${width}.png` });

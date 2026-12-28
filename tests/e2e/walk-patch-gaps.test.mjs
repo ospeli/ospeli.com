@@ -112,7 +112,7 @@ test('the map from a walk opens with the answer: how long, how much was waiting,
   const answer = (await page.textContent('[data-test="walk-answer"]')).replace(/\s+/g, ' ');
   assert.match(answer, /56 min start to finish on this walk/);
   assert.match(answer, /40 min waiting \(71% of this walk\) · 16 min hands-on/);
-  assert.match(answer, /2 handovers between roles/);
+  assert.match(answer, /2 times it passed to another role/);
   assert.match(answer, /Longest waits, tied: 18 min before “Seen by a nurse” and “Seen by a doctor”/);
   // The caveat is in "How to read this", next to the answer on the Result tab.
   assert.match(await page.textContent('[data-test="read-this"]'), /One walk, one observation/);

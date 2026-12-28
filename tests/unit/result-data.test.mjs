@@ -131,8 +131,8 @@ test('the headline says where once: never "on both walks …, on 2 of 3 walks"',
 test('rangeBasisWords says the real count of walks; hotWords says which walk a ring is for', () => {
   // The aim rose from 3 to 8 to 10 walks (ospeli/ospeli#327).
   const rg2 = { count: 2, aim: 8 };
-  assert.match(RANGE_BASIS.range, /8 walks are examples, not a sample/);
-  assert.match(rangeBasisWords(RANGE_BASIS.range, rg2), /No average is given: 2 walks are examples, not a sample\. The aim of 8 to 10 walks/);
+  assert.match(RANGE_BASIS.range, /8 walks are a few visits, not every visit/);
+  assert.match(rangeBasisWords(RANGE_BASIS.range, rg2), /No average is given: 2 walks are a few visits, not every visit\. The aim of 8 to 10 walks/);
   assert.equal(rangeBasisWords(RANGE_BASIS.range, { count: 8, aim: 8 }), RANGE_BASIS.range);
   const rg = { longest: [{ stepId: 'a', walks: [1] }, { stepId: 'b', walks: [2] }], longestOf: 2 };
   assert.equal(hotWords(rg, 'a'), 'longest wait on walk 1');
@@ -197,7 +197,7 @@ test('summaryText: header, headline, per-walk totals, the table as lines, how to
     read: 'Times are whole minutes.', count: 2 });
   assert.match(t, /^Outpatient CT\n2 walks · Imaging/);
   assert.match(t, /\n1\. Arrived \(Patient\): wait 1 min · 2 min \| wait under 1 min · 2 min\n {2}\+ Contrast check: – \| wait 2 min · 3 min\n/);
-  assert.match(t, /How to read this: Times are whole minutes\.\nMeasured on 2 walks: examples, not a sample\.$/);
+  assert.match(t, /How to read this: Times are whole minutes\.\nMeasured on 2 walks: a few visits, not every visit\.$/);
   assert.doesNotMatch(t, /<|>/);
 });
 
@@ -296,8 +296,8 @@ test('compareModel: walks 1 to N before, the rest after; a row per list step, th
   assert.deepEqual(c.totals.map((t) => t.label), ['Start to finish', 'Waiting in all', 'Hands-on in all']);
   assert.ok(c.totals.every((t) => t.diff.dir === 'too-few'), JSON.stringify(c.totals.map((t) => t.diff)));
   assert.match(c.need, /^Too few walks to compare: 3 more before, 4 more after\./);
-  assert.equal(c.caveat, 'Ospeli shows the difference. It does not say whether the change worked. 3 walks are examples, not a sample.');
-  assert.ok(CHANGE_CAVEAT(2).endsWith('2 walks are examples, not a sample.'));
+  assert.equal(c.caveat, 'Ospeli shows the difference. It does not say whether the change worked. 3 walks are a few visits, not every visit.');
+  assert.ok(CHANGE_CAVEAT(2).endsWith('2 walks are a few visits, not every visit.'));
   // A step that did not happen on an "after" walk is counted on the walks where it happened.
   const skipped = walk([[30, 90], [180, 150], [45, 30]], { start: 3 * 86400, id: 'walk-004', skip: [2] });
   const c4 = compareModel({ list, records: [W1, W2, W3, skipped], rg: walkRanges(list, [W1, W2, W3, skipped]), afterWalk: 2 });
@@ -323,5 +323,5 @@ test('csvOf and summaryText carry the change: each walk row says before or after
   assert.ok(none.trimEnd().split('\r\n').slice(1).every((l) => cell(l) === '""'), 'no mark: the column is empty');
   const t = summaryText({ head: ['Outpatient CT'], headline: 'Longest wait: x', totals: [], walks: [], columns: ['walk 1', 'walk 2'], rows: [], read: 'r', count: 2,
     compare: ['Before and after (change marked after walk 1): Before (1 walk) | After (1 walk) | Difference in the wait', '3. Scan (Imaging staff): wait 10 min · 15 min | wait 13 min · 21 min | longer by 3 min', CHANGE_CAVEAT(2)] });
-  assert.match(t, /\n\nBefore and after \(change marked after walk 1\): Before \(1 walk\) \| After \(1 walk\) \| Difference in the wait\n3\. Scan .+\| longer by 3 min\nOspeli shows the difference\. It does not say whether the change worked\. 2 walks are examples, not a sample\.\n\nHow to read this/);
+  assert.match(t, /\n\nBefore and after \(change marked after walk 1\): Before \(1 walk\) \| After \(1 walk\) \| Difference in the wait\n3\. Scan .+\| longer by 3 min\nOspeli shows the difference\. It does not say whether the change worked\. 2 walks are a few visits, not every visit\.\n\nHow to read this/);
 });

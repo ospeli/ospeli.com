@@ -445,7 +445,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
           w.repeat.list.map((p) => h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-test': 'walk-pick-step', 'data-cmd': 'ospeli_walks_step_name', 'aria-pressed': String(last.listStep === p.n),
             onclick: async () => { const out = await tap('ospeli_walks_step_name', { listStep: p.n }); if (out) { ui.sheet = 'saved'; say(`Saved as ${p.name}.`); draw(); } } }, `${p.n}. ${p.name}`)),
           h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-test': 'walk-pick-off', 'data-cmd': 'ospeli_walks_step_name',
-            onclick: async () => { const out = await tap('ospeli_walks_step_name', { offList: true }); if (out) { resetSheet(); ui.sheet = true; draw(); } } }, 'Not on the list')),
+            onclick: async () => { const out = await tap('ospeli_walks_step_name', { offList: true }); if (out) { resetSheet(); ui.sheet = true; draw(); } } }, 'Another step, not on the list')),
         h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { ui.sheet = 'saved'; draw(); } }, 'Back')));
     }
     return h('p', { class: 'walk-saved', 'data-test': 'walk-saved' },

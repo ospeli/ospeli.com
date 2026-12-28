@@ -105,7 +105,7 @@ for (const width of [360, 390, 1280]) {
     await context.close();
   });
 
-  test(`"Tried in Proposed" does not cover the map controls at ${width}px (issue #37)`, async () => {
+  test(`"Tried in What if" does not cover the map controls at ${width}px (issue #37)`, async () => {
     const { context, page } = await openPage(env, { width, height: phone ? 800 : 860, path: '#/process', clock: '2026-11-10T10:00:00Z', touch: phone });
     await page.click('[data-from="discharge"]');
     await page.waitForSelector('[data-cmd="ospeli_maps_try_suggestion"]');

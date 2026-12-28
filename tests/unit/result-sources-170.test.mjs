@@ -67,5 +67,5 @@ test('point 6: every walked result says what one walk cannot show, in Copy as te
   assert.equal(lookLine(3, 'pharmacy'), 'Each walk is a timed look at one prescription. It does not show that any check was or was not done.');
   assert.equal(lookLine(1, null), 'A timed look at one visit. It does not show that any check was or was not done.');
   const t = summaryText({ head: ['Outpatient CT'], headline: 'h', totals: [], walks: [], rows: [], columns: ['walk 1'], read: 'r', count: 1, look: lookLine(1, 'imaging') });
-  assert.match(t, /\nHow to read this: r A timed look at one patient visit\. It does not show that any check was or was not done\.\nMeasured on 1 walk: examples, not a sample\.$/);
+  assert.match(t, /\nHow to read this: r A timed look at one patient visit\. It does not show that any check was or was not done\.\nMeasured on 1 walk: a few visits, not every visit\.$/);
 });

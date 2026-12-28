@@ -24,7 +24,7 @@ import { timeOfDayAt, timeOfDayPhrase, listWords, TIMES_OF_DAY } from '../core/w
 export const SIDE_MIN = 5;
 export const END_COUNT = 7;
 // Said beside every verdict, in the data as on the page (#446 point 6, #445 point 7).
-export const CAUTION = 'It does not say the change worked: walks are examples, not a sample, and people decide what it means.';
+export const CAUTION = 'It does not say the change worked: walks are a few visits, not every visit, and people decide what it means.';
 
 const msOf = (at) => (typeof at === 'number' ? at : Date.parse(at));
 

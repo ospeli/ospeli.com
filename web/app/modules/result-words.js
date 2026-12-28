@@ -294,11 +294,11 @@ export function guideTitle(sg, steps, rg = null, records = null) {
   return sg.title;
 }
 
-// The core's range basis says "3 walks are examples, not a sample" from the aim, whatever the
+// The core's range basis says "3 walks are a few visits, not every visit" from the aim, whatever the
 // count (core/walk.js RANGE_BASIS.range). Said with the real count of walks on this map.
 export function rangeBasisWords(text, rg) {
   if (!text || !rg || rg.count === rg.aim) return text;
-  return text.replace(`${rg.aim} walks are examples, not a sample`, `${rg.count} ${rg.count === 1 ? 'walk is an example' : 'walks are examples'}, not a sample`);
+  return text.replace(`${rg.aim} walks are a few visits, not every visit`, `${rg.count} ${rg.count === 1 ? 'walk is one visit' : 'walks are a few visits'}, not every visit`);
 }
 
 // What a step's ring says on a map with two or more walks: "longest wait" when it was the longest

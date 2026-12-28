@@ -153,7 +153,7 @@ test('a wait is marked planned or required in two taps at 360 px; it still count
   // With a planned wait on the map the legend's parts add up to the headline: other waiting + planned = waiting.
   assert.match(await page.textContent('[data-test="bar-legend"]'), /Other waiting 7 min.*Planned or required wait 15 min/s);
   // Marking a wait is not a proposed change, and the map still says "Measured on one walk".
-  assert.equal(await page.textContent('[data-test="v-proposed"]'), 'Proposed');
+  assert.equal(await page.textContent('[data-test="v-proposed"]'), 'What if');
   assert.match(await page.textContent('[data-test="walk-badge"]'), /^Measured on one walk$/);
   // The answer card, on the Result tab.
   await toTab(page, 'result');
