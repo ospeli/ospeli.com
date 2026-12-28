@@ -394,7 +394,8 @@ export async function addClinicFile(core, text, actor) {
       return p.events;
     });
   } catch (err) {
-    return { ok: false, words: `${CLINIC_REFUSED} ${err?.message || ''}`.trim() };
+    // A browser's refusal may carry no message (a full phone's QuotaExceededError): still said (reliability lane 1).
+    return { ok: false, words: `${CLINIC_REFUSED} ${err?.message || `This phone could not save${err?.name ? ` (${err.name})` : ''}.`}` };
   }
   // Counted as taps: a clinic planned on the other phone and not here is added too, but is not a tap.
   const detail = { taps: read.file.events.filter((e) => !SETUP_TYPES.has(e.type)).length, events: recs.length, ...counts };
