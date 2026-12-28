@@ -51,6 +51,8 @@ export async function renderWalk(box, ctx, againOf = null) {
   const root = document.documentElement;
   root.dataset.walkFull = '1';
   let data = null; let again = null; let offer = null; let others = []; let offset = 0; let timer = null; let lock = null; let stopped = false;
+  // walk-one-map: opened from the Maps screen's "Start a new map" (#/process/walk?map=new), not the bottom-bar Walk.
+  const newMap = new URLSearchParams(/\?(.*)$/.exec(location.hash)?.[1] || '').get('map') === 'new';
 
   const keepAwake = async () => { try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; } };
   const onVisible = () => { if (document.visibilityState === 'visible') { keepAwake(); tick(); } };
@@ -669,7 +671,9 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     };
     // walk-one-map: the person's own walked map of this visit leads, as on pilot-1 (#376), so the next walk of the same
     // visit lands on that map; a new map is the second choice, under it. One visit is never split across two maps by the main button.
-    const lead = !again && !!offer && !offer.example;
+    // Opened from the Maps screen's "Start a new map" (?map=new): the walker chose a new map, so "Start the walk" leads
+    // and the same map is the second choice; the bottom-bar Walk keeps the order above.
+    const lead = !again && !!offer && !offer.example && !newMap;
     const addBox = (first) => h('div', { class: `walk-add-box${first ? ' is-first' : ''}`, 'data-test': 'walk-before-add' },
       h('a', { class: `btn${first ? '' : ' btn-ghost'} walk-add`, href: `#/process/walk/${encodeURIComponent(offer.mapId)}`, 'data-test': 'walk-add' }, addWords(offer)),
       h('p', { class: 'meta' }, first ? 'The same steps, on the same map. Or say below what else you are following, for a new map.' : 'The same steps, on the same map.'));

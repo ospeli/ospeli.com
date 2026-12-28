@@ -80,6 +80,47 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
   });
 }
 
+// leftovers-50: the Maps screen's "Start a new map" opens the same screen, but the walker chose a new map there, so
+// "Start the walk" (a new map) leads and "Add another walk to …" is the quieter second choice under it. The bottom-bar
+// Walk keeps the order above.
+for (const [width, height] of [[360, 640], [390, 844]]) {
+  test(`${width}x${height}: one map and one walk: "Start a new map" leads with a new map; the same map is the second choice`, async () => {
+    const { context, page, errors } = await openPage(env, { path: '#/home', width, height, touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-01T08:00:00Z', department: 'outpatients' });
+    await run(page, 'ospeli_walks_start', { title: 'Outpatient visit', guidanceSeen: true, department: 'outpatients' });
+    const first = await stepsAndFinish(page, { first: true });
+    await page.clock.fastForward(3 * 3600 * 1000);
+
+    await page.evaluate(() => { location.hash = '#/process'; });
+    await page.waitForSelector('[data-test="walk-start"]');
+    assert.equal(flat(await page.textContent('[data-test="walk-start"]')), 'Start a new map');
+    await page.tap('[data-test="walk-start"]');
+    await page.waitForSelector('[data-test="walk-before"]');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.route), '#/process/walk');
+    assert.deepEqual(await filled(page), ['walk-before-ok'], '"Start the walk" (a new map) is the one filled button');
+    const add = page.locator('[data-test="walk-add"]');
+    assert.equal(flat(await add.textContent()), 'Add another walk to Outpatient visit', 'the same map is still offered');
+    assert.ok(await add.evaluate((x) => x.classList.contains('btn-ghost')), 'as the quieter second choice');
+    const ok = await page.locator('[data-test="walk-before-ok"]').boundingBox();
+    assert.ok(ok.y < (await add.boundingBox()).y, 'a new map is offered before the same map');
+    assert.ok((await page.locator('#wk-title').boundingBox()).y < ok.y, 'the title for the new map comes before its button');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'no sideways scroll');
+
+    // "Start the walk" makes the new map the walker chose.
+    await page.fill('#wk-title', 'Outpatient blood test');
+    await page.tap('[data-test="walk-before-ok"]');
+    await page.waitForSelector('[data-test="walk"]');
+    const out = await stepsAndFinish(page, { first: true });
+    assert.notEqual(out.mapId, first.mapId, 'a new map');
+    assert.equal((await maps(page)).length, 2);
+
+    // The bottom-bar Walk still leads with the walker's own map.
+    await dockWalk(page);
+    assert.deepEqual(await filled(page), ['walk-add'], 'from the bottom bar the same map leads');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
 test('390x844: a new phone with only the made-up example\'s maps: the person\'s own walk leads, the example\'s map is the quieter choice', async () => {
   const { context, page, errors } = await openPage(env, { path: '#/home', width: 390, height: 844, touch: true, example: 'polyclinic', department: 'outpatients' });
   await waitUntil(page, async () => ((await window.ospeli.core.getMeta('process-maps', null))?.maps || []).some((m) => m.example === true && m.walk), undefined, { timeout: 30000 });

@@ -130,7 +130,8 @@ export async function render(el, ctx) {
       h('p', {}, repeatFirst ? `For another kind of visit, start a new map. To time the same visit again, use “Walk the next ${nextWord(ctx.department)}” on its map above.`
         : 'Follow one visit with your phone and time each step as it happens. Finish, and you get a timed map. No names, no patient details. Works with no connection.'),
       // One tap opens the before-you-walk points (modules/walk.js); the walk and its clock start there.
-      h('a', { class: `btn walk-start${repeatFirst ? ' btn-ghost' : ''}`, href: '#/process/walk', 'data-test': 'walk-start' }, repeatFirst ? 'Start a new map' : 'Start a walk'));
+      // "Start a new map" says so to the walk screen (?map=new), which then leads with a new map, not this one (walk-one-map).
+      h('a', { class: `btn walk-start${repeatFirst ? ' btn-ghost' : ''}`, href: repeatFirst ? '#/process/walk?map=new' : '#/process/walk', 'data-test': 'walk-start' }, repeatFirst ? 'Start a new map' : 'Start a walk'));
   }
 
   function chooser(withHeading) {
