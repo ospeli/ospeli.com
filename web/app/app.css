@@ -35,6 +35,10 @@ html[data-fonts="later"] { --font: 'Segoe UI', system-ui, sans-serif; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--sand); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.5; min-height: 100vh; overflow-x: hidden; }
+/* Text size Large under Me (ospeli/ospeli#160; boot.js sets it before the first page is drawn): every
+   rem size on every page one step larger, the body text 18 px. Normal is the style sheet as it is. */
+html[data-text="large"] { font-size: 112.5%; }
+html[data-text="large"] body { font-size: 1rem; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 h1, h2, h3 { margin: 0 0 .4em; line-height: 1.2; letter-spacing: -0.01em; }
 h1 { font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 800; }
@@ -97,6 +101,8 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .dock a:focus-visible, .dept-chip:focus-visible, .top-search:focus-visible { outline: 3px solid var(--sea); outline-offset: 2px; }
 .nav-count { flex: none; min-width: 24px; padding: 2px 7px; border-radius: 999px; background: var(--mango); color: var(--navy); font-size: .9375rem; font-weight: 800; text-align: center; line-height: 1.3; }
 .dock .nav-count { position: absolute; top: 4px; right: 4px; }
+/* Large text (#160): the dock's five words keep their 15 px, the most a 360 px phone's dock has room for. */
+html[data-text="large"] .dock a { font-size: 15px; }
 .soon-tag { white-space: nowrap; flex: none; font-size: .9375rem; font-weight: 700; color: var(--ink-soft); }
 /* The department sheet: a sheet from the foot of the screen on a phone, a centred box on wide screens. */
 .sheet { border: 0; padding: 20px 16px max(20px, env(safe-area-inset-bottom)); width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; color: var(--ink); background: var(--surface);
@@ -816,6 +822,9 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .seg-btn:first-child { border-left: 0; }
 .seg-btn[aria-pressed="true"] { background: var(--navy); color: #fff; }
 .seg-btn:focus-visible { outline-offset: -3px; }
+/* Text size under Me (#160): two choices side by side. */
+.seg.seg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 320px; }
+.me-look-label { margin: 12px 0 6px; font-weight: 800; }
 .wo-group { margin: 14px 0 0; font-size: 1rem; font-weight: 800; }
 .wo-group span { color: var(--ink-soft); font-weight: 700; }
 .wo-groups .wo-list { margin-top: 6px; }
