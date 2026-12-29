@@ -119,7 +119,10 @@ for (const [width, height] of SIZES) {
     assert.match(await item.textContent(), /in a clinic of another service: Accept books it there on purpose/);
     await checkPart(page, '[data-test="proposals"]');
     await item.locator('.proposal-yes').tap();
-    await page.waitForSelector(`[data-test="waiting"] [data-code="${code}"][data-state="booked"]`);
+    // Decided: the proposal is accepted and the booking is in the record, with the pick the Accept made.
+    await page.waitForFunction(async (id) => !['pending', 'accepting'].includes((await window.ospeli.core.proposals()).find((x) => x.id === id)?.status), p.proposal.id);
+    const decided = await page.evaluate(async (id) => (await window.ospeli.core.proposals()).find((x) => x.id === id), p.proposal.id);
+    assert.equal(decided.status, 'accepted', decided.reason);
     const b = await page.evaluate(async (c) => (await window.ospeli.core.events({ type: 'appointment.booked' })).filter((e) => e.data.code === c).at(-1), code);
     assert.deepEqual([b.data.sessionId, b.data.serviceMismatch, b.actorRole], [sessionId, 'on-purpose', 'booking-clerk']);
     assert.deepEqual(errors, []);
