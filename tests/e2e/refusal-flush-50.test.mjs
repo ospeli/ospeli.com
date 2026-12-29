@@ -53,7 +53,9 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.ok((await page.locator('[data-test="audit-actor"]').boundingBox()).height >= 44, 'the filter is a 44 px target');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'no sideways scroll');
     await page.evaluate(axeSource);
-    const axeFaults = () => page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`));
+    // A message fading in ("Role set to …") is half clear for a moment: axe reads the page once it has gone.
+    const noToast = () => page.waitForFunction(() => !document.querySelector('#toast.show'), null, { timeout: 8000 });
+    const axeFaults = async () => { await noToast(); return page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)); };
     assert.deepEqual(await axeFaults(), []);
     // The Agents screen counts the three once (not four) and says where a count with no next row goes.
     await setRole(page, 'coo');

@@ -901,13 +901,18 @@ async function writeRepeats(core, key, rec, flushed) {
 
 // At start (the app once it is ready, the site server once it opens its data): every count still
 // waiting is written. Returns how many rows were written.
+const waiting = (r) => Number.isInteger(r?.suppressed) && r.suppressed > 0;
 export async function flushRefusals(core) {
+  // Nothing waiting (the usual start): nothing is written, so a start stores and tells no other tab anything.
+  const kept = await core.getMeta('agent-refusals', null);
+  if (!kept || typeof kept !== 'object' || !Object.values(kept).some(waiting)) return 0;
   const taken = [];
   await core.updateMeta('agent-refusals', (raw) => {
+    taken.length = 0; // the storage may run this again on what another tab wrote meanwhile
     if (!raw || typeof raw !== 'object') return raw ?? null;
     const all = { ...raw };
     for (const [k, r] of Object.entries(all)) {
-      if (!(Number.isInteger(r?.suppressed) && r.suppressed > 0)) continue;
+      if (!waiting(r)) continue;
       taken.push([k, r]);
       all[k] = { ...r, suppressed: 0, first: null, last: null };
     }
@@ -937,10 +942,11 @@ export async function auditRefusal(core, name, input, actor, err) {
   let write = null;
   const pruned = [];
   await core.updateMeta('agent-refusals', (raw) => {
+    pruned.length = 0; write = null; // the storage may run this again on what another tab wrote meanwhile
     const all = { ...(raw || {}) };
     for (const [k, r] of Object.entries(all)) {
       if (Date.parse(now) - Date.parse(r.rowAt) <= REFUSAL_KEEP_MS) continue;
-      if (Number.isInteger(r?.suppressed) && r.suppressed > 0) pruned.push([k, r]); // written below, before it goes (#50 item 2)
+      if (waiting(r)) pruned.push([k, r]); // written below, before it goes (#50 item 2)
       delete all[k];
     }
     const rec = all[key];
