@@ -8,7 +8,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { startApp, openPage, setRole } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -120,7 +120,7 @@ for (const [width, height] of SIZES) {
     await checkPart(page, '[data-test="proposals"]');
     await item.locator('.proposal-yes').tap();
     // Decided: the proposal is accepted and the booking is in the record, with the pick the Accept made.
-    await page.waitForFunction(async (id) => !['pending', 'accepting'].includes((await window.ospeli.core.proposals()).find((x) => x.id === id)?.status), p.proposal.id);
+    await waitUntil(page, async (id) => !['pending', 'accepting'].includes((await window.ospeli.core.proposals()).find((x) => x.id === id)?.status), p.proposal.id);
     const decided = await page.evaluate(async (id) => (await window.ospeli.core.proposals()).find((x) => x.id === id), p.proposal.id);
     assert.equal(decided.status, 'accepted', decided.reason);
     const b = await page.evaluate(async (c) => (await window.ospeli.core.events({ type: 'appointment.booked' })).filter((e) => e.data.code === c).at(-1), code);
