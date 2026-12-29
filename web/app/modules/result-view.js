@@ -551,7 +551,8 @@ export function actionsRow({ ctx, model, list, records, department, again, text 
     const a = h('a', { href: url, download: fileNameOf(model.title), hidden: true });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    ctx.toast(`Downloaded ${fileNameOf(model.title)}.`);
+    // In practice the file is still saved: say so, not the practice toast's "Not saved." (site faults, 28 Dec).
+    ctx.toast(ctx.core?.practice ? `Practice: downloaded ${fileNameOf(model.title)}. The file is saved; the practice walk is not.` : `Downloaded ${fileNameOf(model.title)}.`);
   };
   const share = async () => {
     try { await navigator.share({ title: model.title, text: text() }); } catch (e) { if (e?.name !== 'AbortError') ctx.toast('Could not share here. Use Copy as text instead.'); }
