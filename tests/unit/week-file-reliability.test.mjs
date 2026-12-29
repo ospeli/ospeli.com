@@ -24,8 +24,8 @@ class Refusing extends MemoryAdapter {
   _no(store) {
     if (this.refuse === true || this.refuse?.has(store)) {
       // `bare`: no message of its own, as a browser's QuotaExceededError on an aborted save may come.
-      const e = new Error(this.bare ? '' : 'The quota has been exceeded.');
-      e.name = 'QuotaExceededError';
+      const e = new Error(this.bare ? '' : (this.message ?? 'The quota has been exceeded.'));
+      e.name = this.errName ?? 'QuotaExceededError';
       throw e;
     }
   }
@@ -168,7 +168,7 @@ for (const [name, refuse] of [['every write', true], ['the audit trail', new Set
 // A browser's refusal may carry no message (a full phone's save aborted with QuotaExceededError): the walks
 // and the clinic taps each still say why nothing was added, not only that it was not (run 52396946210).
 for (const [name, refuse] of [['every write (the walks first)', true], ['the event log (the clinic taps)', new Set(['events'])]]) {
-  test(`storage refuses ${name} with no message of its own: the combine still says this phone could not save`, async () => {
+  test(`storage refuses ${name} with no message of its own: the combine still says this phone is full`, async () => {
     const A = await deskPhone();
     const text = await A.save();
     const M = await phone();
@@ -176,8 +176,32 @@ for (const [name, refuse] of [['every write (the walks first)', true], ['the eve
     M.adapter.refuse = refuse; M.adapter.bare = true;
     const r = await M.add(text);
     assert.equal(r.ok, false, r.words);
-    assert.match(r.words, /this phone could not save/i, r.words);
+    assert.match(r.words, /this phone is full/i, r.words);
   });
+}
+
+// Night list 2 item 3: a browser's error is never shown raw. A full phone says "this phone is full"; any
+// other refusal one fixed sentence and the error's name only; the whole error goes to console.error.
+const RAW = 'Internal error opening backing store for indexedDB.open.';
+for (const [name, refuse] of [['every write', true], ['the audit trail', new Set(['audit'])], ['the event log (clinic taps)', new Set(['events'])], ['the settings (walks)', new Set(['meta'])]]) {
+  for (const [kind, errName, message, said] of [
+    ['full, with a message', 'QuotaExceededError', 'The quota has been exceeded.', /this phone is full/i],
+    ['another error', 'UnknownError', RAW, /could not save[^.]*\(UnknownError\)/i]]) {
+    test(`night list 2 item 3: storage refuses ${name} (${kind}): the words never hold the browser's message`, async (t) => {
+      const A = await deskPhone();
+      const text = await A.save();
+      const M = await phone();
+      M.at('12:00');
+      const logged = [];
+      t.mock.method(console, 'error', (...a) => { logged.push(a); });
+      M.adapter.refuse = refuse; M.adapter.errName = errName; M.adapter.message = message;
+      const r = await M.add(text);
+      assert.equal(r.ok, false, r.words);
+      assert.match(r.words, said, r.words);
+      assert.ok(!r.words.includes(message), `no raw message: ${r.words}`);
+      assert.ok(logged.some((a) => a.some((x) => x?.name === errName && x?.message === message)), 'the whole error goes to console.error');
+    });
+  }
 }
 
 test('storage refuses while this phone saves its weekly file: the save answers by throwing nothing half-made, and saves once the phone can', async () => {

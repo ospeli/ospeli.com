@@ -28,7 +28,7 @@ import { CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, waitLimitOf, defaultWaitLi
 import { canonical, sha256 } from './audit.js';
 import { allSitesName, inTimeOrder } from './clinic-measures.js';
 import { validateEntity, validateEvent, roleById } from './model.js';
-import { findIdentifierFields, findIdentifierValues, placeAnswerKey, PRACTICE_REFUSED } from './core.js';
+import { findIdentifierFields, findIdentifierValues, placeAnswerKey, PRACTICE_REFUSED, couldNotSave } from './core.js';
 
 export const CLINIC_FILE_FORMAT = 'ospeli-clinic-taps';
 export const CLINIC_FILE_VERSION = 1;
@@ -394,8 +394,8 @@ export async function addClinicFile(core, text, actor) {
       return p.events;
     });
   } catch (err) {
-    // A browser's refusal may carry no message (a full phone's QuotaExceededError): still said (reliability lane 1).
-    return { ok: false, words: `${CLINIC_REFUSED} ${err?.message || `This phone could not save${err?.name ? ` (${err.name})` : ''}.`}` };
+    // Said in the app's words, never the browser's (reliability lane 1; night list 2 item 3).
+    return { ok: false, words: `${CLINIC_REFUSED} ${couldNotSave(err)}` };
   }
   // Counted as taps: a clinic planned on the other phone and not here is added too, but is not a tap.
   const detail = { taps: read.file.events.filter((e) => !SETUP_TYPES.has(e.type)).length, events: recs.length, ...counts };
