@@ -1,5 +1,5 @@
 // Data and audit: export, import and reset this device's data; view and verify the audit trail.
-import { h, fmtTime } from './ui.js';
+import { h, fmtTime, setKids } from './ui.js';
 import { roleById, currentWords } from '../core/model.js';
 import { loadSyntheticHospital, currentHour, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../core/generator.js';
 import { commandByName } from '../core/command-registry.js';
@@ -466,7 +466,9 @@ export async function render(el, ctx) {
         ctx.toast(`Backup reminder turned ${r.on ? 'off' : 'on'}`);
       } finally { await refresh(); }
     } }, r.on ? 'Turn the reminder off' : 'Turn the reminder on');
-    reminderBox.replaceChildren(
+    // setKids, not replaceChildren: a reminder never switched has no "changed" line, and a null
+    // there showed as the word "null" (site faults, 28 Dec).
+    setKids(reminderBox,
       h('h3', {}, 'Backup reminder'),
       h('p', { 'data-test': 'backup-reminder-state' }, r.on
         ? 'On. This phone shows when it was last backed up, and offers "Save today\'s backup" when a clinic is finished. Nothing is saved without a tap.'
