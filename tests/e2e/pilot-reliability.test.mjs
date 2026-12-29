@@ -239,3 +239,35 @@ test('storage that cannot be read at start: "Ospeli could not start" is read out
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'no sideways scroll');
   await context.close();
 });
+
+test('390x844, a write that fails at commit on the clinic queue: the step says "Not saved. This phone could not save (UnknownError).", the add "Not added." the same, never the browser\'s words (night list 3 item 1)', { timeout: 180000 }, async () => {
+  const { context, page, errors } = await openPage(env, { ...PHONE, clock: T('09:00'), example: null, department: null });
+  await ownSetUp(page);
+  await setRole(page, 'clinic-receptionist');
+  assert.equal(await opens(page, '#/home'), null); // set-up ends on the queue: away and back, so the queue is drawn anew
+  assert.equal(await opens(page, '#/clinics/queue'), null);
+  await notNow(page);
+  for (const sel of ['#main [data-test="add-here"]', '#main [data-test="add-clinic"][data-service="general-medicine"]', '#main [data-test="add-walk-in"]']) { await read(page); await page.locator(sel).first().tap(); }
+  const called = page.locator('.cl li[data-appointment] [data-step="called"]:not([disabled])').first();
+  await called.waitFor({ timeout: 20000 });
+  // From here a stand-in store: each write is taken, then fails at commit with the browser's own error,
+  // as IndexedDB's transaction does when it aborts (IDBAdapter answers with the transaction's error).
+  await page.evaluate(() => {
+    window.ospeli.core.db._write = () => new Promise((resolve, reject) => setTimeout(() => reject(new DOMException('The write did not commit (stand-in).', 'UnknownError')), 0));
+  });
+  const toast = (re) => page.waitForFunction((src) => new RegExp(src).test(document.querySelector('#toast')?.textContent || ''), re.source, { timeout: 10000 })
+    .then(() => page.evaluate(() => document.querySelector('#toast').textContent));
+  await read(page); await called.tap();
+  assert.equal(await toast(/^Not saved\./), 'Not saved. This phone could not save (UnknownError).');
+  await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+  for (const sel of ['#main [data-test="add-here"]', '#main [data-test="add-clinic"][data-service="general-medicine"]', '#main [data-test="add-walk-in"]']) {
+    if (sel.endsWith('add-here"]') && await page.locator('#main [data-test="add-panel"]').count()) continue; // the panel stays open
+    await read(page); await page.locator(sel).first().tap();
+  }
+  const said = await toast(/^Not added/);
+  assert.match(said, /This phone could not save \(UnknownError\)\.$/, said);
+  assert.doesNotMatch(said, /stand-in/);
+  // The whole error goes to the console, for whoever looks into it; nothing else.
+  assert.deepEqual(errors.filter((e) => !e.startsWith('Ospeli: this phone could not save.')), []);
+  await context.close();
+});

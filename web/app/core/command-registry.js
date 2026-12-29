@@ -13,7 +13,7 @@
 // - Nothing leaves the device: commands run against the local core only.
 
 import { validate } from './schema.js';
-import { checkProposalWhy, REASON_REQUIRED } from './core.js';
+import { checkProposalWhy, REASON_REQUIRED, couldNotSave } from './core.js';
 import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint, OUTSIDE_WARDS, OMITTED, OMITTED_NOTE, omittedOut, narrowed } from './kit.js';
 import { PACK_IDS, loadPack } from './module-loaders.js';
 import { COMMAND_INDEX } from './command-index.js';
@@ -435,8 +435,8 @@ COMMAND_LIST.push(
         // the claim goes back, so it still waits to be decided (#127). Only when nothing was saved:
         // a command that stopped part-way with an event already in the log is closed as out of date,
         // in words that say so, and never runs a second time on top of its own first half.
-        if (!(err instanceof CommandError) || (err.code === 'forbidden' && err.detail?.peopleOnly !== true)) {
-          const why = err instanceof CommandError ? err.code : err.name || 'error';
+        if (!(err instanceof CommandError) || err.code === NOT_SAVED || (err.code === 'forbidden' && err.detail?.peopleOnly !== true)) {
+          const why = err instanceof CommandError && err.code !== NOT_SAVED ? err.code : (err.cause || err).name || 'error';
           const grew = ((await core.events()).at(-1)?.seq ?? 0) > seqBefore;
           if (grew) await core.decideProposal(p.id, actor, { status: 'expired', reason: `Accept did not finish (${why}), and part of it may have been saved. Look at the record before doing it again.`, command: p.command });
           else await core.decideProposal(p.id, actor, { status: 'pending', reason: `Accept did not finish (${why}); nothing was changed and it waits again.`, command: p.command });
@@ -1012,6 +1012,16 @@ function oneAtATime(core, fn) {
   agentWrites.set(core, run.catch(() => {}));
   return run;
 }
+// A browser storage error (night list 3 item 1): a DOMException from IndexedDB, which since the night
+// list 2 db change can come at commit, is refused in couldNotSave's words, never the browser's own. The
+// whole error goes to the console (core.js storageRefusal) and is kept as the refusal's cause. Any other
+// error is passed on as it is.
+const NOT_SAVED = 'not-saved';
+function storageWords(err) {
+  if (typeof DOMException !== 'function' || !(err instanceof DOMException)) return err;
+  return Object.assign(new CommandError(NOT_SAVED, couldNotSave(err)), { cause: err });
+}
+
 export async function runCommand(core, name, input = {}, actor, opts = {}) {
   await ensureCommand(name);
   if (actor?.type !== 'agent') {
@@ -1020,7 +1030,7 @@ export async function runCommand(core, name, input = {}, actor, opts = {}) {
     } catch (err) {
       // A person's change from outside the app's screens (#64) is recorded, never as a person.
       if (err instanceof CommandError && err.refusal && err.reason === 'not-from-screens') await auditRefusal(core, name, input, { role: actor.role }, err);
-      throw err;
+      throw storageWords(err);
     }
   }
   const checked = () => runChecked(core, name, input, actor, opts);
@@ -1028,7 +1038,7 @@ export async function runCommand(core, name, input = {}, actor, opts = {}) {
     return await (realCommand(name)?.kind === 'read' ? checked() : oneAtATime(core, checked));
   } catch (err) {
     if (err instanceof CommandError && err.refusal) await auditRefusal(core, name, input, actor, err);
-    throw err;
+    throw storageWords(err);
   }
 }
 
