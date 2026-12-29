@@ -30619,7 +30619,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "While it is marked: when the mark was entered in Ospeli. The same as clinicalSince unless the mark was entered later than it happened (#352)."
+                  "description": "While it is marked: when the mark was entered in Ospeli. The same as clinicalSince unless the mark was entered later than it happened (issue 352)."
                 },
                 "clinicalEnteredBy": {
                   "type": [
@@ -31167,7 +31167,7 @@
                   "string",
                   "null"
                 ],
-                "description": "While it is marked: when the mark was entered in Ospeli. The same as clinicalSince unless the mark was entered later than it happened (#352)."
+                "description": "While it is marked: when the mark was entered in Ospeli. The same as clinicalSince unless the mark was entered later than it happened (issue 352)."
               },
               "clinicalEnteredBy": {
                 "type": [
@@ -31436,7 +31436,7 @@
                   "type": "string",
                   "format": "date-time",
                   "maxLength": 40,
-                  "description": "A clinical mark entered late (#352): when it happened. `at` is when it was entered."
+                  "description": "A clinical mark entered late (issue 352): when it happened. `at` is when it was entered."
                 }
               }
             }
