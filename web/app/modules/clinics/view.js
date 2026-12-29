@@ -8,7 +8,7 @@
 // ospeli_codes_* commands. Measures clinics and waits, never a clinician. A patient is a code.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/command-registry.js';
+import { commandByName, CommandError } from '../../core/command-registry.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES, serviceWordsOf } from './commands.js';
@@ -111,7 +111,7 @@ function runner(ctx, reload) {
       // Kept on this phone to send when the signal is back (#362): said as kept, not as a failure.
       if (isQueued(err)) { ctx.toast(`${words ? `${words}. ` : ''}Kept on this phone, waiting to send.`); return null; }
       if (onError && onError(err)) return null;
-      ctx.toast(`Not saved. ${err.message}`);
+      ctx.toast(`Not saved. ${err instanceof CommandError ? err.message : couldNotSave(err)}`); // never another error's own words (night list 3 item 1)
       return null;
     } finally {
       busy = false;
@@ -375,7 +375,8 @@ function queueScreen(ctx) {
       if (isQueued(err)) {
         ctx.toast(`${slotTime ? `Booked ${slotTime}` : 'Walk-in'}, ${missed ? 'did not come' : 'arrived now'}: kept on this phone, waiting to send. The patient number shows on the queue once it is sent.`);
         done();
-      } else ctx.toast(/^Not added/.test(err.message) ? err.message : `Not added. ${err.message}`);
+      } else if (!(err instanceof CommandError)) ctx.toast(`Not added. ${couldNotSave(err)}`); // never another error's own words (night list 3 item 1)
+      else ctx.toast(/^Not added/.test(err.message) ? err.message : `Not added. ${err.message}`);
     } finally {
       add.busy = false;
       await load();
