@@ -28,7 +28,7 @@ import { ROLES, roleById } from '../../web/app/core/model.js';
 import { loadSyntheticHospital, setupUnfinished, currentHour, EXAMPLES } from '../../web/app/core/generator.js';
 import { ownDefaults, ownProblem, ownAnswers, ownName, ownHoursWords, writeOwnSetup, OWN_CLINICS, OWN_DAYS, OWN_LIMIT_OFF, OWN_MAX_SITES, OWN_SITE_KEY } from '../../web/app/core/own-setup.js';
 import {
-  runCommand, commandByName, describeCommand, listCommands, agentAccess, agentList, auditRefusal, flushRefusals, CommandError, DECLINE_REASONS, MAX_AGENT_DAYS,
+  runCommand, commandByName, describeCommand, listCommands, agentAccess, agentList, auditRefusal, flushRefusals, takeCounts, REFUSAL_KEEP_MS, CommandError, DECLINE_REASONS, MAX_AGENT_DAYS,
 } from '../../web/app/core/commands.js';
 import { deviceLabelNamesPerson, personalDetailIn } from '../../web/app/core/processmap.js';
 import { SITE_META } from '../../web/app/core/site.js';
@@ -520,18 +520,39 @@ export async function startServer({
   // Recorded: the device's label and role, the command's own name when it is a real one, and a
   // fixed reason. Never what was typed. The same refusal within a minute is counted, and the
   // count is written on the next entry, so a loop cannot flood the trail.
-  const refusedSeen = new Map(); // key -> { at, suppressed, first, last }
+  // A count with no next entry is written on a row of its own (`flushed`), as an agent's is
+  // (#50 item 2): the counts are kept beside the trail, not in memory, and written before the
+  // 7-day prune and at the next start. Each keeps the row it followed (`row`: who and the fixed
+  // detail). The address a made-up cookie came from is kept only as part of a hash.
+  const DEVICE_REFUSALS = 'device-refusals';
+  const writeDeviceRepeats = (r, flushed) => core.recordAs(r.row.actor, 'device.refused', null, { ...r.row.detail, repeats: { count: r.suppressed, first: r.first, last: r.last }, flushed });
   async function deviceRefused(actor, key, detail) {
     const at = core.now(); const now = Date.parse(at);
-    const rec = refusedSeen.get(key);
-    if (rec && now - rec.at < 60000) { rec.suppressed += 1; rec.first = rec.first || at; rec.last = at; return; }
-    if (!rec && refusedSeen.size >= 2000) {
-      for (const [k, r] of refusedSeen) if (now - r.at >= 60000 && !r.suppressed) refusedSeen.delete(k);
-      if (refusedSeen.size >= 2000) return;
-    }
-    refusedSeen.set(key, { at: now, suppressed: 0 });
-    await core.recordAs(actor, 'device.refused', null, rec?.suppressed ? { ...detail, repeats: { count: rec.suppressed, first: rec.first, last: rec.last } } : detail);
+    let write = null;
+    const pruned = [];
+    await core.updateMeta(DEVICE_REFUSALS, (raw) => {
+      pruned.length = 0; write = null; // the storage may run this again
+      const all = { ...(raw || {}) };
+      for (const [k, r] of Object.entries(all)) {
+        if (now - Date.parse(r.rowAt) <= REFUSAL_KEEP_MS) continue;
+        if (r.suppressed > 0) pruned.push(r); // written below, before it goes
+        delete all[k];
+      }
+      const rec = all[key];
+      if (rec && now - Date.parse(rec.rowAt) < 60000) { all[key] = { ...rec, suppressed: (rec.suppressed || 0) + 1, first: rec.first || at, last: at }; return all; }
+      if (!rec && Object.keys(all).length >= 2000) {
+        for (const [k, r] of Object.entries(all)) if (now - Date.parse(r.rowAt) >= 60000 && !r.suppressed) delete all[k];
+        if (Object.keys(all).length >= 2000) return all;
+      }
+      write = rec?.suppressed ? { count: rec.suppressed, first: rec.first, last: rec.last } : false;
+      all[key] = { rowAt: at, suppressed: 0, row: { actor, detail } };
+      return all;
+    });
+    for (const r of pruned) await writeDeviceRepeats(r, 'prune');
+    if (write !== null) await core.recordAs(actor, 'device.refused', null, write ? { ...detail, repeats: write } : detail);
   }
+  // Device refusals counted but not yet in the trail when Ospeli last stopped are written now.
+  for (const [, r] of await takeCounts(core, DEVICE_REFUSALS)) await writeDeviceRepeats(r, 'start');
 
   // ---- an agent's reads, rolled up (ospeli/ospeli#81 point 2) ----
   // One chained entry per read was about 170,000 entries a day for one agent at 120 calls a
@@ -851,7 +872,7 @@ export async function startServer({
         if (!slot.ok) return fail(res, 'rate-limited', 'Too many calls from a device that is not connected.', `Wait ${slot.retryAfter} seconds.`, {}, { 'Retry-After': String(slot.retryAfter) });
         // A made-up cookie, or one from a device that was removed or left unused, is recorded
         // (a browser that simply has no cookie yet is not: that is every first visit).
-        if (auth.fail !== 'missing') await deviceRefused({ role: 'system', via: 'app' }, `cookie|${auth.fail}|${auth.was?.id || from}`, { reason: `device-${auth.fail}`, ...(auth.was ? { device: auth.was.label, deviceId: auth.was.id } : {}) });
+        if (auth.fail !== 'missing') await deviceRefused({ role: 'system', via: 'app' }, `cookie|${auth.fail}|${auth.was?.id || sha(String(from)).slice(0, 16)}`, { reason: `device-${auth.fail}`, ...(auth.was ? { device: auth.was.label, deviceId: auth.was.id } : {}) });
         return notConnected(auth.fail);
       }
       d = auth.device;

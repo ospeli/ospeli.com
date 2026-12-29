@@ -943,7 +943,8 @@ export class Core {
       // 'own-site': a clinic's own setup (pilot pack P23, #360) goes with the places it described.
       // 'week-files-added' and 'pace-staff': the weekly files added from other phones and the staff
       // numbers typed under a walk's result point at phones and maps that go too (site faults, 28 Dec).
-      const meta = ['synthetic', 'generator', 'own-site', 'process-maps', 'process-walks', 'week-files-added', 'pace-staff'].map((id) => ({ id, value: null }));
+      // 'device-refusals': the site server's counted device refusals follow rows of the wiped trail (#50 item 2).
+      const meta = ['synthetic', 'generator', 'own-site', 'process-maps', 'process-walks', 'week-files-added', 'pace-staff', 'device-refusals'].map((id) => ({ id, value: null }));
       // An earlier trail was wiped: say so from now on (issue #79). A first setup that never
       // wrote an entry has no history to replace.
       if (hadHistory) meta.push({ id: 'history-replaced', value: { at: this.now(), by: 'reset' } });

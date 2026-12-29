@@ -876,7 +876,7 @@ const refusalWhy = (code, reason, message) => (['no-reason', 'reason-invalid', '
   : reason === 'target' ? (code === 'not-found' ? 'The bed, work order, map, task or record it named does not exist.' : 'The bed, patient, work order, map, task or record was not in a state that allows this.')
     : reason === 'duplicate' ? 'The same agent already has a proposal waiting for the same bed, work order, task or record.'
       : REFUSAL_WHY[reason] || (reason ? 'The call was refused.' : message));
-const REFUSAL_KEEP_MS = 7 * 864e5;
+export const REFUSAL_KEEP_MS = 7 * 864e5;
 
 // #50 item 2: repeats counted in the device setting reach the hash-chained trail on their own, as one
 // agent.refused row of repeats (`flushed` says why it was written; the row is not a refusal itself),
@@ -899,15 +899,15 @@ async function writeRepeats(core, key, rec, flushed) {
   await core.recordAs({ type: 'agent', role, agent, ...(row.via === 'api' ? { via: 'api' } : {}) }, 'agent.refused', null, detail);
 }
 
-// At start (the app once it is ready, the site server once it opens its data): every count still
-// waiting is written. Returns how many rows were written.
 const waiting = (r) => Number.isInteger(r?.suppressed) && r.suppressed > 0;
-export async function flushRefusals(core) {
+// Takes every count still waiting out of a setting of counted refusals in one step and returns them
+// as [key, record] pairs; the site server's device refusals use it too.
+export async function takeCounts(core, setting) {
   // Nothing waiting (the usual start): nothing is written, so a start stores and tells no other tab anything.
-  const kept = await core.getMeta('agent-refusals', null);
-  if (!kept || typeof kept !== 'object' || !Object.values(kept).some(waiting)) return 0;
+  const kept = await core.getMeta(setting, null);
+  if (!kept || typeof kept !== 'object' || !Object.values(kept).some(waiting)) return [];
   const taken = [];
-  await core.updateMeta('agent-refusals', (raw) => {
+  await core.updateMeta(setting, (raw) => {
     taken.length = 0; // the storage may run this again on what another tab wrote meanwhile
     if (!raw || typeof raw !== 'object') return raw ?? null;
     const all = { ...raw };
@@ -918,6 +918,12 @@ export async function flushRefusals(core) {
     }
     return all;
   });
+  return taken;
+}
+// At start (the app once it is ready, the site server once it opens its data): every count still
+// waiting is written. Returns how many rows were written.
+export async function flushRefusals(core) {
+  const taken = await takeCounts(core, 'agent-refusals');
   for (const [k, r] of taken) await writeRepeats(core, k, r, 'start');
   return taken.length;
 }

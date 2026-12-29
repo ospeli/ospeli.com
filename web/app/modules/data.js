@@ -110,11 +110,15 @@ function deviceLabel(e) {
     case 'devices.code-cancelled': return `Connection code cancelled after ${Number.isInteger(d.wrongTries) ? d.wrongTries : 'too many'} wrong tries${called}${typeof d.from === 'string' && ADDRESS_SHAPE.test(d.from) ? `. Last try from ${d.from}` : ''}`;
     case 'agents.key-issued': return `New key made for an agent${typeof d.agent === 'string' && AGENT_SHAPE.test(d.agent) && !deviceLabelNamesPerson(d.agent) && !personalDetailIn(d.agent) ? `: ${d.agent}` : ''}`;
     case 'device.refused': {
-      if (DEVICE_TURNED_AWAY[d.reason]) return `Turned away: ${DEVICE_TURNED_AWAY[d.reason]}${called}${more}`;
+      // Repeats counted after the row before and written on their own (#50 item 2): not one more refusal.
+      const n = d.flushed && more ? d.repeats.count : 0;
+      const since = n ? ` ${n} more ${n === 1 ? 'time' : 'times'} since the row before` : '';
+      const tail = n ? '' : more;
+      if (DEVICE_TURNED_AWAY[d.reason]) return `Turned away${since}: ${DEVICE_TURNED_AWAY[d.reason]}${called}${tail}`;
       const what = typeof d.command === 'string' && commandByName(d.command) ? commandWords(d.command) : 'a call';
-      if (d.reason === 'other-site') return `Refused from a device: ${what}. It came from a page on another site${more}`;
+      if (d.reason === 'other-site') return `Refused from a device${since}: ${what}. It came from a page on another site${tail}`;
       const why = DEVICE_WHY[d.reason] || DEVICE_WHY[d.code];
-      return `Refused from a device: ${what}${why ? `. Why: ${why}` : ''}${more}`;
+      return `Refused from a device${since}: ${what}${why ? `. Why: ${why}` : ''}${tail}`;
     }
     default: return null;
   }
