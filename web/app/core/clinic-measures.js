@@ -32,7 +32,7 @@ import { deriveSlots, firstCalledVsStart, waitOfflineMark } from './slots.js';
 import { minWords } from './durations.js';
 import { inDateOrder } from './walk-order.js';
 import { crossesJump } from './clock-jump.js';
-import { CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, WAIT_LIMIT_MINUTES } from '../modules/clinics/logic.js';
+import { CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, WAIT_LIMIT_MINUTES, checkInPrompt } from '../modules/clinics/logic.js';
 
 export const LATE_START_MARGIN_MINUTES = 10; // example setting, not a standard: a site sets its own
 // #371 (RULES 3): at a small clinic one session or room is one doctor, so a late-start count can point
@@ -294,7 +294,6 @@ export function changeMarks(maps, { before = Infinity } = {}) {
 // example's 30 minutes, or Off for a site set up as its own, #394). Pure: the caller passes `now`.
 export const LONG_WAIT_OFF_WORDS = 'not counted: long-wait prompt is Off';
 export function longWaitCount(events, { from, to, now = null, entities = [], offsetMinutes = null, catalogue = null, limitStart = WAIT_LIMIT_MINUTES } = {}) {
-  const MIN = 60e3;
   const lo = typeof from === 'number' ? from : from == null ? -Infinity : Date.parse(from);
   const hi = typeof to === 'number' ? to : to == null ? Infinity : Date.parse(to);
   const nowMs = now == null ? null : ms(now);
@@ -310,15 +309,18 @@ export function longWaitCount(events, { from, to, now = null, entities = [], off
     .map((x, i) => ({ ...x, i })).sort((a, b) => a.t - b.t || a.i - b.i);
   const limitAt = (t) => { let v = limitStart; for (const x of sets) { if (x.t > t) break; v = x.v; } return v; };
   // Reached the limit at some moment between arrival a and the end of the wait b, the limit in force then.
+  // By the queue's own rule (#351 item 3): the wait as the row shows it, so a patient prompted at a shown
+  // "30 min" is counted (clinics/logic.js checkInPrompt; Off, a null limit, is never due).
+  const dueAt = (a, t, v) => checkInPrompt({ state: 'arrived', arrivedMs: a, nowMs: t, limit: v }).due;
   const reached = (a, b) => {
     let v = limitAt(a);
     for (const x of sets) {
       if (x.t <= a) continue;
       if (x.t >= b) break;
-      if (v != null && x.t - a >= v * MIN) return true;
+      if (dueAt(a, x.t, v)) return true;
       v = x.v;
     }
-    return v != null && b - a >= v * MIN;
+    return dueAt(a, b, v);
   };
   // Check-ins still standing (an undo takes back the latest), per appointment, in ms.
   const checks = new Map();
