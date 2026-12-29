@@ -159,8 +159,9 @@ const NOT_A_NAME = { type: 'boolean', description: 'Send true only after the com
 // One shape for every map write: check, change the map inside the write queue, audit (ids only,
 // no free text), and bump the revision.
 // agents: false makes it people only; audit may be a function of the input, and auditDetail adds
-// ids or numbers (never typed text) to the audit entry.
-function mapWrite({ name, summary, required = [], props, example, mutate, audit, agents = true, auditDetail = null }) {
+// ids or numbers (never typed text) to the audit entry. checkMap(map, input) refuses before an agent's
+// call is queued; mutate checks again when it is carried out.
+function mapWrite({ name, summary, required = [], props, example, mutate, audit, agents = true, auditDetail = null, checkMap = null }) {
   return {
     name, summary, kind: 'write', roles: ALL_ROLES, approval: true, ...(agents === false ? { agents: false } : {}),
     input: { type: 'object', additionalProperties: false, required: ['mapId', ...required], properties: { mapId: MAP_ID, ...props, expectedRevision: REVISION } },
@@ -176,6 +177,7 @@ function mapWrite({ name, summary, required = [], props, example, mutate, audit,
       if (!m) throw new CommandError('not-found', `No map ${input.mapId}. It may have been removed.`, { fix: 'ospeli_maps_list shows the maps on this device.' });
       if (input.expectedRevision && m.revision !== input.expectedRevision) throw new CommandError('conflict', 'This map changed since you opened it. Open it again and retry.', { revision: m.revision, fix: 'Read it again with ospeli_maps_get.' });
       if (input.stepId) stepIndex(m, input.version || 'today', input.stepId); // not-found when the version has no such step
+      if (checkMap) checkMap(m, input);
     },
     async run(core, input, { actor }) {
       checkText(input);
@@ -238,12 +240,22 @@ const sameHourOf = (records) => {
   return 1440 - gap <= 60;
 };
 // A map made from one walk gets the walk's own guide: it asks, and offers no change to try.
-const visibleSuggestions = (map, list, version = 'today') => (map.walk
+const guideSuggestions = (map, list, version = 'today') => (map.walk
   // Two or more walks: the guide reads the range on the walks' own version; a what-if keeps the one-walk questions.
   ? (walkRecords(map).length > 1 && version === 'today' ? suggestWalks(list, rangesOf(map), { sameHour: sameHourOf(walkRecords(map)), department: map.walk.department || null }) : suggestWalk(list, { clockMoved: !!map.walk.clockMoved, department: map.walk.department || null }))
-  : suggest(list))
+  : suggest(list));
+const visibleSuggestions = (map, list, version = 'today') => guideSuggestions(map, list, version)
   .filter((sg) => !map.hidden.includes(sg.id))
   .map(({ change, ...sg }) => ({ ...sg, tryable: !!change, tried: map.tried.includes(sg.id) }));
+
+// #61 item 2: only an id the guide gives on this map now, on Today or What if, can be hidden; a hidden
+// one may be hidden again. Checked before an agent's hide is queued and again when it is carried out.
+function currentSuggestion(map, input) {
+  const ids = new Set(['today', 'proposed'].flatMap((v) => guideSuggestions(map, map[v], v).map((sg) => sg.id)));
+  if (ids.has(input.suggestionId)) return;
+  const hideable = [...ids].filter((id) => !map.hidden.includes(id));
+  throw new CommandError('invalid-input', `"${input.suggestionId}" is not one of the guide's suggestions on this map now, so there is nothing to hide. Suggestions you can hide: ${hideable.join(', ') || 'none'}.`, { hideable, fix: 'ospeli_maps_suggest lists them.' });
+}
 
 const MAP_COMMANDS = [
   {
@@ -536,7 +548,8 @@ const MAP_COMMANDS = [
     required: ['suggestionId'],
     props: { suggestionId: { ...SUGGESTION_ID, description: 'The guide suggestion\'s id, for example questions: lower-case letters, digits and dashes. ospeli_maps_summary lists the guide\'s suggestions with their ids.' } },
     example: { suggestionId: 'questions' },
-    mutate(map, input) { if (!map.hidden.includes(input.suggestionId)) map.hidden.push(input.suggestionId); return {}; },
+    checkMap: currentSuggestion,
+    mutate(map, input) { currentSuggestion(map, input); if (!map.hidden.includes(input.suggestionId)) map.hidden.push(input.suggestionId); return {}; },
   }),
   mapWrite({
     name: 'ospeli_maps_reset_proposed', audit: 'map.proposed-reset',
