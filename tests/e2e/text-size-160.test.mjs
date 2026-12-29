@@ -30,6 +30,7 @@ after(async () => { await env.close(); });
 
 const settle = async (page) => {
   await page.waitForTimeout(300); // a page that fills its cards in after its first frame
+  // A message fading in is part way between two colours; wait until nothing moves (at most 4 s).
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'), null, { timeout: 4000 }).catch(() => {});
 };
 
@@ -96,6 +97,9 @@ async function choose(page, size) {
   await go(page, '#/me', '[data-test="text-size"]');
   await page.locator(`[data-test="text-size-${size}"]`).tap();
   await page.waitForFunction((s) => (document.documentElement.getAttribute('data-text') || 'normal') === s, size);
+  // The tap shows a message that fades in over 0.2 s; read the page once it has finished, not half-clear
+  // (run 52471507409: axe met the message part way in).
+  await settle(page);
 }
 
 test('#160 at 360x640: Large by tap and Normal by keyboard on Me; kept on this device through a reload and an offline reload, and set before the page is drawn', { timeout: 180000 }, async () => {
