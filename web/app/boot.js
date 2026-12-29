@@ -12,6 +12,14 @@
   // Shown inside another site's frame, the app hides itself (app.css html[data-framed]), so no one can lay
   // it under their own page and catch taps; one line says to open it in its own tab (security read, 26 Dec).
   if (window.top !== window.self) root.setAttribute('data-framed', '');
+  // Text size under Me (#160; modules/appearance.js), kept on this device: put on the page before it
+  // is drawn, so a Large phone never shows Normal first, and followed when another tab changes it.
+  function textSize() {
+    var t; try { t = JSON.parse(localStorage.getItem('ospeli-appearance')).text; } catch (e) { t = ''; }
+    if (t === 'large') root.setAttribute('data-text', 'large'); else root.removeAttribute('data-text');
+  }
+  textSize();
+  window.addEventListener('storage', function (e) { if (!e.key || e.key === 'ospeli-appearance') textSize(); });
   if (navigator.serviceWorker && navigator.serviceWorker.controller) {
     ['400', '800'].forEach(function (w) {
       var l = document.createElement('link');

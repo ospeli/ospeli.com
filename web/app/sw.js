@@ -4,7 +4,7 @@
 // VERSION is worked out from the precached files, never picked by hand: after changing a precached
 // file or the list, run python3 scripts/check.py --stamp-cache (it also settles a merge conflict on
 // the VERSION line). The deploy copy (scripts/build-dist.mjs) writes the digest of the files it ships.
-const VERSION = 'ospeli-app-ca698743905c14db';
+const VERSION = 'ospeli-app-b375d2924206a063';
 const PRECACHE = [
   'core/decision-line.js',
   './',
@@ -93,6 +93,7 @@ const PRECACHE = [
   'modules/departments.js',
   'modules/journey.js',
   'modules/me.js',
+  'modules/appearance.js',
   'modules/practice.js',
   'modules/data.js',
   'modules/kpi-tiles.js',

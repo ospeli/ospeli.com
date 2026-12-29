@@ -1,5 +1,5 @@
 // Me (navigation v2): what is about the person and this device, not about the patient's journey.
-// Role (job title), appearance, AI helpers with their off switches, data and audit, and what is
+// Role (job title), appearance (text size, #160), AI helpers with their off switches, data and audit, and what is
 // coming later. A planned feature (the dark theme too) is said only in the Coming later row
 // (design audit 4 Dec, template rule). The role is set here once; it is no longer asked on first open.
 import { practiceListFor } from './practice.js';
@@ -8,8 +8,39 @@ import { MODULES, moduleById } from './registry.js';
 import { roleById, siteRoles, PILOT_ROLES } from '../core/model.js';
 import { departmentById, roleGroups, CHIP_NAMES } from './departments.js';
 import { readRoleHome, SHOW_ALL_KEY } from './role-home.js';
+import { TEXT_SIZES, saveTextSize, applyTextSize } from './appearance.js';
 
 const row = (href, title, text, test) => h('a', { class: 'card me-row', href, 'data-test': test }, h('h2', {}, title), h('p', { class: 'meta' }, text));
+
+// Appearance (#160): light, and the text size, Normal or Large, kept on this device only. The two
+// sizes sit side by side, so going back is the same one tap. In practice nothing is kept: the size
+// changes for this visit only.
+function appearanceCard(ctx) {
+  const group = h('div', { class: 'seg seg-2', role: 'group', 'aria-labelledby': 'me-text-h', 'data-test': 'text-size' });
+  const draw = () => {
+    // What the page shows now (a visit whose choice was not kept still shows it).
+    const now = document.documentElement.getAttribute('data-text') === 'large' ? 'large' : 'normal';
+    for (const b of group.children) b.setAttribute('aria-pressed', String(b.dataset.size === now));
+  };
+  const pick = (id) => {
+    const practising = ctx.core.practice === true;
+    const { saved } = practising ? { saved: false } : saveTextSize(id);
+    applyTextSize(id);
+    draw();
+    const name = TEXT_SIZES.find((t) => t.id === id).name;
+    // In practice the toast adds "Not saved." itself (app.js practiceWords).
+    ctx.toast?.(saved ? `Text size: ${name}. Kept on this device.`
+      : `Text size: ${name} for this visit.${practising ? '' : ' This browser does not keep settings.'}`);
+  };
+  group.append(...TEXT_SIZES.map((t) => h('button', { type: 'button', class: 'seg-btn', 'data-size': t.id, 'data-test': `text-size-${t.id}`, onclick: () => pick(t.id) }, t.name)));
+  draw();
+  return h('section', { class: 'card', 'aria-labelledby': 'me-look-h', 'data-test': 'me-appearance' },
+    h('h2', { id: 'me-look-h' }, 'Appearance'),
+    h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.'),
+    h('p', { class: 'me-look-label', id: 'me-text-h' }, 'Text size'),
+    group,
+    h('p', { class: 'meta' }, 'Large makes the words on every page bigger. Kept on this device only.'));
+}
 
 export async function render(el, ctx) {
   const role = roleById(ctx.role);
@@ -84,9 +115,7 @@ export async function render(el, ctx) {
       h('p', { class: 'meta', 'data-test': 'me-practice-ends' }, 'After 15 minutes with no tap, the phone asks if you are still practising. With no answer in 2 minutes, practice ends by itself.'),
       h('p', { class: 'actions' }, h('button', { class: practising ? 'btn btn-ghost' : 'btn', type: 'button', 'data-test': practising ? 'me-practice-leave' : 'me-practice-start',
         onclick: (e) => { e.currentTarget.disabled = true; ctx.setPractice(!practising); } }, practising ? 'Leave practice' : 'Start practice'))),
-    h('section', { class: 'card', 'aria-labelledby': 'me-look-h', 'data-test': 'me-appearance' },
-      h('h2', { id: 'me-look-h' }, 'Appearance'),
-      h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.')),
+    appearanceCard(ctx),
     row('#/agents', 'AI helpers', `${aiOn == null ? '' : `Now: ${aiOn ? 'on, suggest only' : 'off'}. `}AI helpers (agents) can read and suggest; a person decides each time. Off until you turn it on. Open it: the off switch is first on the page.`, 'me-agents'),
     row('#/data', 'Data and audit', 'Export, import, reset and the audit trail.', 'me-data'),
     planned === 0 ? null : row('#/journey', `Coming later (${planned})`, 'Pages that are planned and not built yet. They are listed at the end of the Journey page. A dark theme is planned too.', 'me-later'),
