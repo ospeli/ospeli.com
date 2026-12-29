@@ -83,14 +83,21 @@ export function checksByAppointment(events) {
   }
   return out;
 }
-// Due once the wait since arrival, or since the last check-in after it, reaches the limit; only while
+// Due once the wait since arrival, as the queue row shows it, or since the last check-in after it, reaches the limit; only while
 // the patient is waiting (arrived, not yet called). Checks from before this arrival do not count.
 export function checkInPrompt({ state, arrivedMs, nowMs, limit, checks = [] }) {
   if (state !== 'arrived' || !Number.isFinite(arrivedMs)) return { due: false, lastCheckedMinutes: null, waitMinutes: null };
   const last = checks.filter((t) => t >= arrivedMs).at(-1) ?? null;
-  const since = last ?? arrivedMs;
+  // #351 item 3 (P6's one rule, #329): the wait in the minutes the queue row shows: whole seconds between
+  // the taps, said in whole minutes (core/clinic-measures.js liveWaitSec and waitMinutesOf; not imported,
+  // as that file imports this one). So 29 min 31 s reads "30 min" and is due at a 30 min limit.
+  const sec = Math.max(0, Math.floor(nowMs / 1000) - Math.floor(arrivedMs / 1000));
+  const waitMinutes = sec < 60 ? 0 : Math.round(sec / 60);
+  // Since a check-in: due when "Checked N min ago" (whole minutes, rounded down) reaches the limit.
+  const lastCheckedMinutes = last == null ? null : Math.max(0, Math.floor((nowMs - last) / MIN));
   // #394: Off (limit null) is never due; the wait and the last check still read.
-  return { due: Number.isInteger(limit) && nowMs - since >= limit * MIN, lastCheckedMinutes: last == null ? null : Math.max(0, Math.floor((nowMs - last) / MIN)), waitMinutes: Math.max(0, Math.round((nowMs - arrivedMs) / MIN)) };
+  const due = Number.isInteger(limit) && (last == null ? waitMinutes >= limit : lastCheckedMinutes >= limit);
+  return { due, lastCheckedMinutes, waitMinutes };
 }
 export const EARLY_MINUTES = 30;        // guide rule 3: arrived this long or more before the booked slot
 export const BUNCHED_SHARE = 0.5;        // guide rule 3: share of arrivals that early

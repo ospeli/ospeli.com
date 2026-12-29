@@ -194,16 +194,17 @@ test('390x844, a phone whose storage refuses to save (full): Save weekly file, E
   await read(page); await page.locator('[data-test="week-save"]').tap();
   let s = await weekSaid(page);
   assert.equal(s.ok, 'false', s.words);
-  assert.match(s.words, /^No file was saved: this phone could not save \(.+\)\. Try again\.$/);
+  // A full phone is said as full, never in the browser's own words (night list 2 item 3).
+  assert.equal(s.words, 'No file was saved: this phone is full. Free up space, then try again.');
   // Export: no file, and the words say why.
   await read(page); await page.locator('#main button:text-is("Export JSON")').tap();
-  await page.waitForFunction(() => /^The export was not saved\./.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 10000 });
+  await page.waitForFunction(() => /^The export was not saved\. This phone is full\./.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 10000 });
   // Add a phone's weekly file: not added, said in words.
   await clearSaid(page);
   await page.setInputFiles('[data-test="week-file"]', file);
   s = await weekSaid(page);
   assert.equal(s.ok, 'false', s.words);
-  assert.match(s.words, /^Not added\. Nothing was changed\. Walks not added\. Nothing was changed\. .+/);
+  assert.match(s.words, /^Not added\. Nothing was changed\. Walks not added\. Nothing was changed\. This phone is full\./);
   assert.equal(downloads, 0, 'no file was handed over');
   // The phone has space again: each works, and the file's walk and tap are in once.
   await cdp.send('Storage.overrideQuotaForOrigin', { origin: env.base });
@@ -219,7 +220,8 @@ test('390x844, a phone whose storage refuses to save (full): Save weekly file, E
   const [ex] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), (async () => { await read(page); await page.locator('#main button:text-is("Export JSON")').tap(); })()]);
   assert.match(ex.suggestedFilename(), /^ospeli-export-/);
   assert.deepEqual(await page.evaluate(() => window.ospeli.core.verifyAudit()), { ok: true });
-  assert.deepEqual(errors, [], 'nothing went unsaid: no page errors');
+  // Each refusal's whole error goes to the console, for whoever looks into it (night list 2 item 3); nothing else.
+  assert.deepEqual(errors.filter((e) => !e.startsWith('Ospeli: this phone could not save.')), [], 'nothing went unsaid: no page errors');
   await context.close();
 });
 

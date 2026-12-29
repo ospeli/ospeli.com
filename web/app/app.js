@@ -812,7 +812,10 @@ async function writeMarker(lastSeen) {
   try { await (await caches.open(MARKER_KEY)).put(MARKER_URL, new Response(body, { headers: { 'Content-Type': 'application/json' } })); } catch { /* no Cache Storage here */ }
 }
 function focusPage() {
-  if (document.activeElement && document.activeElement !== document.body) return;
+  // The focus can still be on a button of the dialog just closed (its "Not now"): the browser moves it
+  // to the body a moment later, so that is nothing to go back to either (reviews-30 flaky on CI, 29 Dec).
+  const a = document.activeElement;
+  if (a && a !== document.body && !a.closest('dialog:not([open])')) return;
   if (document.querySelector('dialog[open]')) return;
   const main = document.getElementById('main');
   const to = [...main.querySelectorAll('h1')].find((x) => x.getClientRects().length) || main;

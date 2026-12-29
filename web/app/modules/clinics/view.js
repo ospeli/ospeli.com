@@ -23,7 +23,7 @@ import { siteHHMM, siteClock } from '../../core/site-clock.js';
 import { isQueued, phoneOnItsOwn } from '../../core/site.js';
 import { readReminder, readBackupAge } from '../../core/backup-age.js';
 import { saveBackupFile, download } from '../../core/backup-save.js';
-import { PRACTICE_REFUSED } from '../../core/core.js';
+import { PRACTICE_REFUSED, couldNotSave } from '../../core/core.js';
 import { minWords, roundPercent } from '../../core/durations.js';
 import { stillOpen, stillOpenLine, ASK_DESK_ROW } from './still-open.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
@@ -948,7 +948,7 @@ function backupSaver(ctx, reload) {
         const name = await saveBackupFile(ctx);
         if (name) { saveBox.textContent = `Saved: ${name}. Keep it off this phone too (a computer, or a drive the site keeps).`; ctx.toast('Today\'s backup saved'); }
       } catch (err) {
-        saveBox.textContent = `The backup was not saved. ${err.message}`;
+        saveBox.textContent = `The backup was not saved. ${couldNotSave(err)}`; // never the browser's words (night list 2 item 3)
       } finally { await reload(); }
     } }, 'Save today\'s backup');
     return h('section', { class: 'card cl-backup', 'data-test': 'clinic-close-backup', 'aria-labelledby': 'cl-backup-h' },

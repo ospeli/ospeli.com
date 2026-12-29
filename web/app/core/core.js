@@ -12,6 +12,16 @@ import { CommandError, checkTypedText } from './kit.js';
 export const EXPORT_FORMAT = 'ospeli-export';
 // Said when export, import or reset is asked for in practice mode (ospeli/ospeli#343).
 export const PRACTICE_REFUSED = 'Practice is on: export, import and reset wait until you leave practice.';
+// A browser's storage error is never shown raw (night list 2 item 3): its message can be long, technical
+// or in another language. A full phone is told apart; anything else is said by the error's name only, and
+// only when that name is a plain word. The whole error goes to the console.
+export function storageRefusal(err) {
+  console.error('Ospeli: this phone could not save.', err);
+  const name = typeof err?.name === 'string' && /^[A-Za-z_]{1,40}$/.test(err.name) ? err.name : 'Error';
+  return { full: name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED', name };
+}
+// The same, as a sentence after a part's own "Not added" words.
+export const couldNotSave = (err) => { const r = storageRefusal(err); return r.full ? 'This phone is full.' : `This phone could not save (${r.name}).`; };
 
 // Rule 1: this build holds synthetic data only. Keys that look like they carry a person's
 // identity are refused on import, wherever they appear (issue #5). An entity's own `name`

@@ -17,6 +17,19 @@ after(async () => { await env.close(); });
 const open = (o) => openPage(env, { width: 390, height: 844, touch: true, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC', ...o });
 
 test('closing "Where do you work?" on a new phone puts the focus on the page, not on the body', async () => {
+  // Three new phones (flaky on CI, 29 Dec): at the sheet's "close" the focus could still be on its "Not
+  // now" and the browser moved it to the body a moment later, on about half of new phones.
+  for (let i = 1; i < 3; i += 1) {
+    const { context, page, errors } = await open({ ask: true });
+    await page.waitForSelector('#dept-sheet[open]');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#dept-sheet[open]') && document.activeElement !== document.body, null, { timeout: 10000 });
+    await page.waitForTimeout(300);
+    const at = await page.evaluate(() => { const a = document.activeElement; return { ok: a.tagName === 'H1' || a.id === 'main', text: a.textContent.slice(0, 40) }; });
+    assert.ok(at.ok, `new phone ${i}: the focus is on "${at.text}" a moment later`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
   const { context, page, errors } = await open({ ask: true });
   await page.waitForSelector('#dept-sheet[open]');
   await page.keyboard.press('Escape');
