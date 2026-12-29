@@ -330,6 +330,20 @@ export async function startServer({
     if (!done) await core.recordAs(w.who, 'agent.reads', null, w.detail);
   }
   if (leftOver.length) await adapter.put('meta', { id: PENDING_READS, value: [] });
+  // A write cut short by the same kind of stop (ospeli/ospeli#69). Writes run one at a time, so only
+  // the newest proposal can be half written: queued, with the stop before its "agent.proposed" trail
+  // entry and before the agent was answered. It is taken out, so the queue holds nothing the trail
+  // does not; the agent sends it again. A proposal left "accepting" (the stop came during a person's
+  // Accept) could never be decided again: it is closed as out of date, as an Accept that did not
+  // finish is (#127), since part of it may have been saved.
+  const queued = await core.proposals();
+  const newestProposal = queued.at(-1);
+  if (newestProposal?.status === 'pending' && !(await core.auditLog()).some((e) => e.action === 'agent.proposed' && e.target === newestProposal.id)) {
+    await core.updateMeta('agent-proposals', (list) => (list || []).filter((p) => p.id !== newestProposal.id), []);
+  }
+  for (const p of queued.filter((x) => x.status === 'accepting')) {
+    await core.decideProposal(p.id, { type: 'system', role: 'system', via: 'server' }, { status: 'expired', reason: 'Accept did not finish (Ospeli stopped), and part of it may have been saved. Look at the record before doing it again.', command: p.command });
+  }
   // Synthetic data only in this version: an empty (or half-loaded) store gets a made-up site, the
   // hospital unless the start word names the polyclinic (#363).
   if ((await core.listEntities()).length === 0 || await setupUnfinished(core)) {
