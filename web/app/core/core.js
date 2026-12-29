@@ -196,6 +196,12 @@ export function proposalWhy(p) {
 
 export const EXPORT_VERSION = 1;
 
+// #64 fix 4: a browser cannot prove who tapped. A person picks a role on the phone and anyone holding
+// it, or a script in the page, can act in that role. Every export says so in the file itself, beside
+// the trail and never inside it, so the hash chain is unchanged. A file read in keeps neither field:
+// the next export from this phone says it again. An optional field, so no new export version.
+export const ACTORS_NOTE = 'Saved from a browser, which cannot prove who tapped each change: the trail names a role, not a checked person.';
+
 // The version mark on data saved on a device (ospeli/ospeli#226): meta 'data-version', the export
 // version the stored data is in. Data with no mark was saved before marks existed: version 1. At
 // start-up (Core.open) data below this app's version is run, in the shape of an export, through the
@@ -758,6 +764,8 @@ export class Core {
       // Same reading as kit.js isSynthetic (issue #178): only a device that marks its data synthetic
       // writes the mark the import gate checks.
       synthetic: (await this.getMeta('synthetic', false)) === true,
+      actorsVerified: false, // #64 fix 4
+      actorsNote: ACTORS_NOTE,
       // A site's own set-up (P23) is never marked synthetic: its export carries its own mark instead,
       // which the import gate reads under the founder's rule (#406, core/own-backup.js).
       ...(await this._ownMark()),
