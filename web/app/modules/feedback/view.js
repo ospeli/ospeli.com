@@ -674,7 +674,23 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       }
     }
     if (next.has('set-owner')) controls.push(step('set-owner', 'Change owner', { id: 'fb-owner', items: opt.ownerRoles.filter((x) => x.id !== r.ownerRole), prompt: 'Choose a role', missing: 'Choose the new owner role', key: 'ownerRole', field: 'Owner role' }));
-    if (next.has('clinical-review')) controls.push(plain('clinical-review', 'Mark as passed to clinical review', `Mark ${ref(r.id)} as passed to clinical review? Ospeli tells no one: pass it the way your site does. Ospeli records only the mark. Both due dates stay as they were: the reply clock does not stop for clinical review.`));
+    if (next.has('clinical-review')) {
+      const name = 'clinical-review';
+      const ask = `Mark ${ref(r.id)} as passed to clinical review? Ospeli tells no one: pass it the way your site does. Ospeli records only the mark. Both due dates stay as they were: the reply clock does not stop for clinical review.`;
+      if (ui.confirm !== name) controls.push(plain(name, 'Mark as passed to clinical review', ask));
+      else {
+        // #352 item 2: a mark entered late says when it happened (optional). Not before the record was
+        // received, not later than now; the command checks both. Both times are kept and shown.
+        const local = (iso) => { const t = new Date(iso); return new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+        const when = h('input', { id: 'fb-clinical-when', type: 'datetime-local', min: local(r.receivedAt), max: local(new Date().toISOString()), 'data-test': 'fb-clinical-when', 'aria-describedby': 'fb-clinical-when-hint' });
+        controls.push(h('div', { class: 'fb-step fb-confirm', role: 'group', 'aria-label': ask, 'data-test': 'clinical-confirm' }, h('p', {}, ask),
+          h('div', { class: 'fb-field' }, h('label', { for: 'fb-clinical-when' }, 'Passed on earlier? When (optional)'), when,
+            h('p', { class: 'fb-hint', id: 'fb-clinical-when-hint' }, 'Leave empty if it was just now. Not before it was received, not later than now. Both times are kept: when it happened, and when you entered it.')),
+          h('div', { class: 'actions' },
+            h('button', { class: 'btn', type: 'button', 'data-cmd': C.update, 'data-step': name, 'data-test': 'confirm-yes', onclick: () => go(name, STEP_DONE[name], () => (when.value ? { happenedAt: new Date(when.value).toISOString() } : {})) }, 'Yes'),
+            h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { ui.confirm = null; draw(d); } }, 'No'))));
+      }
+    }
     if (next.has('clinical-return')) controls.push(plain('clinical-return', 'Back from clinical review', `Record that ${ref(r.id)} is back from clinical review? No date changes: the reply was timed all along.`));
     if (next.has('share')) controls.push(plain('share', 'Mark as shared with the service'));
 
@@ -752,6 +768,10 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       h('section', { class: 'card' },
         h('h2', {}, `${ref(r.id)} · ${r.kindName}`, ' ', h('span', { class: `chip fb-st-${r.stage}`, 'data-test': 'stage' }, r.stageName)),
         r.clinical ? h('p', { class: 'fb-clinical-note', 'data-test': 'clinical-note' }, `Marked as passed to clinical review (your site's own route) ${daysAgo(r.clinicalDays)} (${day(r.clinicalSince)}); received ${daysAgo(r.receivedDays)}. Ospeli records only the mark; nothing about the care is kept here. Both due dates stay as they were: the reply clock does not stop for clinical review.`) : null,
+        // #352 item 2: both times of the mark, and the role that entered it.
+        r.clinical ? h('p', { class: 'fb-clinical-times', 'data-test': 'clinical-times' }, r.clinicalEnteredAt && r.clinicalEnteredAt !== r.clinicalSince
+          ? `Passed on ${fmtTime(r.clinicalSince)}. Entered ${fmtTime(r.clinicalEnteredAt)} by ${roleLabel(r.clinicalEnteredBy)}.`
+          : `Marked ${fmtTime(r.clinicalSince)}${r.clinicalEnteredBy ? ` by ${roleLabel(r.clinicalEnteredBy)}` : ''}.`) : null,
         h('dl', { class: 'fb-facts' },
           row('Owner', r.ownerText), row('About', r.themeName), row('Came in by', r.channelName), row('Rating', r.ratingName),
           row('Received', fmtTime(r.receivedAt)), row('Outcome', r.outcome ? opt.outcomes.find((o) => o.id === r.outcome)?.name : null),
@@ -782,7 +802,8 @@ async function recordScreen(box, ctx, { opt, recordId }) {
         h('p', { class: 'meta' }, 'Ospeli records the date only, never what was said. People only: an agent cannot record these.')) : null,
       h('section', { class: 'card', 'aria-labelledby': 'fb-tl-h' }, h('h3', { id: 'fb-tl-h' }, 'Timeline'),
         h('ol', { class: 'fb-timeline', 'data-test': 'timeline' }, d.timeline.map((x) => h('li', { 'data-step': x.step },
-          h('b', {}, x.stepName), h('span', {}, ` · ${fmtTime(x.at)} · ${x.roleName}${x.detail ? ` · ${x.detail}` : ''}`)))),
+          h('b', {}, x.stepName), h('span', {}, x.happenedAt ? ` · happened ${fmtTime(x.happenedAt)} · entered ${fmtTime(x.at)} · ${x.roleName}` // #352 item 2
+            : ` · ${fmtTime(x.at)} · ${x.roleName}${x.detail ? ` · ${x.detail}` : ''}`)))),
         h('p', { class: 'meta' }, 'The log keeps the role that acted, never a person.')),
       d.replyTemplate ? h('details', { class: 'card fb-template', 'data-test': 'reply-template', 'data-keep': 'template' }, h('summary', { class: 'btn btn-ghost' }, 'Template reply (guide)'),
         h('p', { class: 'meta' }, d.replyTemplate.label), h('pre', { class: 'fb-pre' }, d.replyTemplate.text), copy, h('p', { class: 'meta' }, d.replyTemplate.basis)) : null)));

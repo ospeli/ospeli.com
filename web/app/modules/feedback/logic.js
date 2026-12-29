@@ -230,7 +230,16 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
       line('closed', { outcome: d.outcome });
     }
     else if (e.type === EVENT.ownerSet) { r.ownerRole = d.ownerRole; line('owner-set', { ownerRole: d.ownerRole }); }
-    else if (e.type === EVENT.clinical && !r.clinical) { r.clinical = true; r.clinicalAt = e.at; r.clinicalPeriods.push({ from: e.at, to: null }); line('clinical-review'); }
+    else if (e.type === EVENT.clinical && !r.clinical) {
+      // #352 item 2: a mark entered late keeps both times. clinicalAt (the clock: days since marked,
+      // "Is an update due?", the list order) is when it happened; the timeline line keeps when it was
+      // entered and by which role (clinicalMarkOf). The period the reply measures read stays at the
+      // entry, so a late mark cannot take a complaint out of the second figure after the event. A
+      // mark with no happenedAt, and an older log, replay exactly as before.
+      r.clinical = true; r.clinicalAt = d.happenedAt || e.at;
+      r.clinicalPeriods.push({ from: e.at, to: null });
+      line('clinical-review', d.happenedAt ? { happenedAt: d.happenedAt } : {});
+    }
     else if (e.type === EVENT.clinicalReturned && r.clinical) { r.clinical = false; r.clinicalAt = null; r.clinicalPeriods.at(-1).to = e.at; line('clinical-review-returned'); }
     else if (e.type === EVENT.shared) { r.sharedAt = e.at; r.stage = 'shared'; line('shared'); }
     else if (e.type === EVENT.actionAgreed) {
@@ -258,6 +267,13 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
 }
 
 export const isTimed = (r) => !!KINDS[r.kind]?.timed;
+// The clinical mark standing now (#352 item 2): when it happened, when it was entered and by which
+// role. null when the record is not marked.
+export function clinicalMarkOf(r) {
+  if (!r.clinical) return null;
+  const line = r.timeline.findLast((x) => x.step === 'clinical-review');
+  return { happenedAt: r.clinicalAt, enteredAt: line?.at ?? r.clinicalAt, enteredBy: line?.role ?? null };
+}
 // The new reply date agreed with the person who complained (the latest one standing), and the last
 // update given to them. The first reply due date never changes (ospeli/ospeli#221 item 4).
 const live = (list) => (list || []).filter((x) => !x.undone);
