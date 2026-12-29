@@ -852,7 +852,7 @@ function referralsScreen(ctx) {
         ui.recordSaid.set(r.code, `Saved on this device: ${file.fileName}. Nothing was sent anywhere.`);
         ctx.toast(`${r.label}: record saved`);
       } catch (err) {
-        ui.recordSaid.set(r.code, `Not saved. ${err.message}`);
+        ui.recordSaid.set(r.code, `Not saved. ${err instanceof CommandError ? err.message : couldNotSave(err)}`); // the runner's words, never the browser's (night list 3 item 1b)
       } finally { btn.disabled = false; draw(); }
     };
     return detailsBox('This code\'s record', 'code-record', `record:${r.code}`,
