@@ -138,8 +138,10 @@ export function readWalkFile(text) {
     if (!isObj(m) || typeof m.pool !== 'string' || !POOLED_MAP.test(m.pool) || pools.has(m.pool)) return damaged(at);
     pools.add(m.pool);
     if (typeof m.title !== 'string' || !m.title.trim() || m.title.length > 200) return damaged(`${at}, its name`);
-    if (!Array.isArray(m.today) || !m.today.every((s) => isObj(s) && typeof s.id === 'string')) return damaged(`${at}, its steps`);
-    if (m.proposed != null && !Array.isArray(m.proposed)) return damaged(`${at}, its steps`);
+    // Night list 2, item 5: a map's own steps get the tap-field checks a walk's steps get (tapsRead).
+    const mapStep = (s) => isObj(s) && typeof s.id === 'string' && tapsRead(s);
+    if (!Array.isArray(m.today) || !m.today.every(mapStep)) return damaged(`${at}, its steps`);
+    if (m.proposed != null && !(Array.isArray(m.proposed) && m.proposed.every(mapStep))) return damaged(`${at}, its steps`);
     if (!isObj(m.walk) || typeof m.walk.id !== 'string' || !POOLED_WALK.test(m.walk.id)) return damaged(`${at}, its first walk`);
     if (!Array.isArray(m.walks) || !m.walks.length || m.walks.length > MAX_WALKS_PER_MAP) return damaged(`${at}, its walks`);
     if (m.alsoPool != null && (!Array.isArray(m.alsoPool) || m.alsoPool.length > MAX_ALSO || !m.alsoPool.every((p) => typeof p === 'string' && POOLED_MAP.test(p)))) return damaged(at);
@@ -187,7 +189,12 @@ export function readWalkFile(text) {
   // build may not write every field, and no walk or time is lost by leaving one out.
   // Security read of 29 Dec: a walk's step keeps only the fields core/walk.js recordFromWalk writes, the same way.
   const keep = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.has(k)));
-  const maps = f.maps.map((m) => ({ ...keep(m, MAP_FILE_KEYS), walks: m.walks.map((r) => ({ ...r, steps: r.steps.map((x) => keep(x, STEP_FILE_KEYS)) })) }));
+  // Night list 2, item 5: a map's own steps (today and proposed) keep only the fields Ospeli writes on them.
+  const maps = f.maps.map((m) => {
+    const out = { ...keep(m, MAP_FILE_KEYS), walks: m.walks.map((r) => ({ ...r, steps: r.steps.map((x) => keep(x, STEP_FILE_KEYS)) })) };
+    for (const v of ['today', 'proposed']) if (Array.isArray(out[v])) out[v] = out[v].map((x) => keep(x, MAP_STEP_FILE_KEYS));
+    return out;
+  });
   return { file: { ...f, maps } };
 }
 // Where a step's taps fell and when each note was made (#124 items 4 and 5, #223 item 1), and "time
@@ -201,6 +208,11 @@ function tapsRead(s) {
 }
 export const STEP_FILE_KEYS = new Set(['stepId', 'name', 'role', 'waitSec', 'workSec', 'waitNotSeenSec', 'workNotSeenSec', 'interrupted', 'interruptedWaitSec', 'interruptions',
   'waitReason', 'stopReason', 'typed', 'nameFrom', 'roleFrom', 'again', 'afterVisit', 'moment', 'notedInWait', 'msg', 'inWait', 'handsOn', 'startSec', 'endSec', 'notedAtSec', 'unsure']);
+// The fields of a map's own step: core/processmap.js newMap and ospeli_maps_step_add, core/walk.js
+// mapStepsFromWalk and dropStaleSeconds, ospeli_maps_step_update (core/core-process.js MAP_STEP).
+export const MAP_STEP_FILE_KEYS = new Set(['id', 'name', 'role', 'wait', 'work', 'msg', 'par', 'waitSec', 'workSec', 'interrupted', 'edited', 'plannedWait',
+  'waitNotSeenSec', 'workNotSeenSec', 'interruptedWaitSec', 'interruptions', 'inWait', 'handsOn', 'notedInWait', 'waitReason', 'stopReason', 'typed',
+  'nameFrom', 'roleFrom', 'again', 'afterVisit', 'moment', 'startSec', 'endSec', 'notedAtSec', 'unsure']);
 export const MAP_FILE_KEYS = new Set(['title', 'start', 'from', 'today', 'proposed', 'tried', 'hidden', 'revision', 'nextStep', 'createdAt', 'createdByRole', 'updatedAt',
   'agreed', 'walk', 'walks', 'changeAfterWalk', 'changeMovedAt', 'changeCleared', 'siteId', 'example', 'pool', 'alsoPool', 'actions']);
 
