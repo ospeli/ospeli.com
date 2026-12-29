@@ -30,7 +30,7 @@
 import { walkRecords, storedWalks, MAX_WALKS_PER_MAP, waitReasonText } from './walk.js';
 import { inDateOrder, markInStartOrder, addedBeforeMark } from './walk-order.js';
 import { personalDetailIn, personNameIn } from './processmap.js';
-import { PRACTICE_REFUSED } from './core.js';
+import { PRACTICE_REFUSED, couldNotSave } from './core.js';
 import { ACTION_EVENT_TYPES, ACTION_STATES, CHECK_RESULTS, TITLE_MAX, deriveActions, nextActionId, validDate } from './actions.js';
 import { walkSourceId, stepIdOfSource } from './walk-actions.js';
 import { ALL_ROLES } from './kit.js';
@@ -286,8 +286,8 @@ export async function addWalkFile(core, text, actor, { join = {} } = {}) {
       return s;
     }, null);
   } catch (err) {
-    // A browser's refusal may carry no message (a full phone's QuotaExceededError): still said (reliability lane 1).
-    return { ok: false, words: `${WALKS_REFUSED} ${err?.message || `This phone could not save${err?.name ? ` (${err.name})` : ''}.`}` };
+    // Said in the app's words, never the browser's (reliability lane 1; night list 2 item 3).
+    return { ok: false, words: `${WALKS_REFUSED} ${couldNotSave(err)}` };
   }
   if (ask.length) return { ok: true, ask, words: ask.map((q) => q.question).join(' ') };
   let actions = 0;

@@ -3,7 +3,7 @@ import { h, fmtTime, setKids } from './ui.js';
 import { roleById, currentWords } from '../core/model.js';
 import { loadSyntheticHospital, currentHour, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../core/generator.js';
 import { commandByName } from '../core/command-registry.js';
-import { PRACTICE_REFUSED } from '../core/core.js';
+import { PRACTICE_REFUSED, couldNotSave } from '../core/core.js';
 import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js';
 import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
@@ -482,7 +482,7 @@ export async function render(el, ctx) {
     if (practising()) return;
     // The same file as the clinic day's "Save today's backup" (core/backup-save.js), and the same words
     // when the phone's storage refuses to record it (reliability lane, 28 Dec: it said nothing).
-    try { if (!(await saveBackupFile(ctx))) return; } catch (err) { ctx.toast(`The export was not saved. ${err?.message || ''}`.trim()); return; }
+    try { if (!(await saveBackupFile(ctx))) return; } catch (err) { ctx.toast(`The export was not saved. ${couldNotSave(err)}`); return; } // never the browser's words (night list 2 item 3)
     ctx.toast('Export downloaded');
     await refresh();
   } }, 'Export JSON');

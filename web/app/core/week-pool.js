@@ -10,7 +10,7 @@
 // clinic taps from a phone set up differently, is refused whole: nothing is changed.
 import { walkFileFrom, addWalkFile, readWalkFile, WALK_FILE_FORMAT } from './walk-pool.js';
 import { clinicFileFrom, addClinicFile, readClinicFile, setupProblem, limitSetupWords, clinicScope, dayWords, CLINIC_FILE_FORMAT, TAP_TYPES } from './clinic-pool.js';
-import { PRACTICE_REFUSED } from './core.js';
+import { PRACTICE_REFUSED, storageRefusal } from './core.js';
 import { canonical, sha256 } from './audit.js';
 import { roleById } from './model.js';
 
@@ -113,8 +113,12 @@ export async function addWeekFile(core, text, actor, opts = {}) {
   // A phone whose storage refuses part way (full, or blocked) may hold part of the file already. Said in
   // words, never thrown, so the Data page says it; the same file again adds only what is missing, each
   // walk and tap once (reliability lane, 28 Dec).
+  // The browser's own words are never shown (night list 2 item 3): a full phone is said as full.
   try { return await addParts(core, text, actor, opts); } catch (err) {
-    return { ok: false, words: `Not finished: this phone could not save all of it (${String(err?.message || err).slice(0, 200)}). Add the same file again: nothing in it is added twice.` };
+    const r = storageRefusal(err);
+    return { ok: false, words: r.full
+      ? 'Not finished: this phone is full, so it could not save all of it. Free up space, then add the same file again: nothing in it is added twice.'
+      : `Not finished: this phone could not save all of it (${r.name}). Add the same file again: nothing in it is added twice.` };
   }
 }
 async function addParts(core, text, actor, { join = {} } = {}) {

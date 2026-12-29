@@ -6,7 +6,7 @@
 import { h } from './ui.js';
 import { weekFileName } from '../core/week-pool.js';
 import { weekFileFrom, addWeekFile, weekFilesFor, WEEK_REFUSED } from '../core/week-pool.js';
-import { PRACTICE_REFUSED } from '../core/core.js';
+import { PRACTICE_REFUSED, storageRefusal } from '../core/core.js';
 import { siteClock } from '../core/site-clock.js';
 import { combinesFiles } from '../core/clinic-pool.js';
 
@@ -97,7 +97,9 @@ export function weekCard(ctx, after = async () => {}) {
     // makes no file, and says so here (reliability lane, 28 Dec: it said nothing).
     try { res = await weekFileFrom(core, actor); } catch (err) {
       status.dataset.ok = 'false';
-      status.textContent = `No file was saved: this phone could not save (${String(err?.message || err).slice(0, 200)}). Try again.`;
+      // The browser's own words are never shown (night list 2 item 3): a full phone is said as full.
+      const r = storageRefusal(err);
+      status.textContent = r.full ? 'No file was saved: this phone is full. Free up space, then try again.' : `No file was saved: this phone could not save (${r.name}). Try again.`;
       seen();
       return;
     }
