@@ -28,7 +28,7 @@ import { ROLES, roleById } from '../../web/app/core/model.js';
 import { loadSyntheticHospital, setupUnfinished, currentHour, EXAMPLES } from '../../web/app/core/generator.js';
 import { ownDefaults, ownProblem, ownAnswers, ownName, ownHoursWords, writeOwnSetup, OWN_CLINICS, OWN_DAYS, OWN_LIMIT_OFF, OWN_MAX_SITES, OWN_SITE_KEY } from '../../web/app/core/own-setup.js';
 import {
-  runCommand, commandByName, describeCommand, listCommands, agentAccess, agentList, auditRefusal, CommandError, DECLINE_REASONS, MAX_AGENT_DAYS,
+  runCommand, commandByName, describeCommand, listCommands, agentAccess, agentList, auditRefusal, flushRefusals, CommandError, DECLINE_REASONS, MAX_AGENT_DAYS,
 } from '../../web/app/core/commands.js';
 import { deviceLabelNamesPerson, personalDetailIn } from '../../web/app/core/processmap.js';
 import { SITE_META } from '../../web/app/core/site.js';
@@ -330,6 +330,8 @@ export async function startServer({
     if (!done) await core.recordAs(w.who, 'agent.reads', null, w.detail);
   }
   if (leftOver.length) await adapter.put('meta', { id: PENDING_READS, value: [] });
+  // Refusals counted but not yet in the trail when Ospeli last stopped are written now (#50 item 2).
+  await flushRefusals(core);
   // Synthetic data only in this version: an empty (or half-loaded) store gets a made-up site, the
   // hospital unless the start word names the polyclinic (#363).
   if ((await core.listEntities()).length === 0 || await setupUnfinished(core)) {

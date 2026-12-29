@@ -146,6 +146,10 @@ export function actionLabel(e, places = new Map()) {
     return `${d.count} ${d.count === 1 ? 'read' : 'reads'}, ${time(d.from)} to ${time(d.to)}: ${what}${units ? `. Units: ${units}` : ''}`;
   }
   if (e.action === 'agent.refused' && d.command) {
+    // Repeats counted after the row before and written on their own (#50 item 2): not one more refusal.
+    if (d.flushed && Number.isInteger(d.repeats?.count) && d.repeats.count > 0) {
+      return `Refused ${d.repeats.count} more ${d.repeats.count === 1 ? 'time' : 'times'} since the row before: ${d.command === '(unknown)' ? 'a command that does not exist' : commandWords(d.command)}. ${String(d.why || d.code || '').slice(0, 200)}`;
+    }
     const more = d.repeats?.count ? ` (and ${d.repeats.count} more like it just before)` : '';
     return `Refused: ${d.command === '(unknown)' ? 'a command that does not exist' : commandWords(d.command)}. ${String(d.why || d.code || '').slice(0, 200)}${more}`;
   }

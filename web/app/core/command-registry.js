@@ -160,12 +160,16 @@ COMMAND_LIST.push(
       for (const e of await core.auditLog()) {
         if (e.action === 'agents.stopped') stopped = { at: e.at, byRole: e.actorRole, byRoleName: roleById(e.actorRole)?.name || e.actorRole };
         else if (e.action === 'agents.access-changed' || e.action === 'agents.access-cleared') stopped = null;
-        if (e.actorType !== 'agent' || Date.parse(e.at) < since) continue;
-        const r = row(e.agent, e.at);
+        // A row of counted repeats written on its own (#50 item 2) is not a refusal itself: it counts
+        // its repeats, at the time of the last of them.
+        const repeatsOnly = e.action === 'agent.refused' && !!e.detail?.flushed;
+        const at = repeatsOnly && typeof e.detail.repeats?.last === 'string' ? e.detail.repeats.last : e.at;
+        if (e.actorType !== 'agent' || Date.parse(at) < since) continue;
+        const r = row(e.agent, at);
         if (e.action === 'agent.read') r.reads++;
         else if (e.action === 'agent.reads') r.reads += Number.isInteger(e.detail?.count) ? e.detail.count : 0; // rolled up by the site server (#81)
         else if (e.action === 'agent.proposed') r.proposals++;
-        else if (e.action === 'agent.refused') r.refused += 1 + (e.detail?.repeats?.count || 0);
+        else if (e.action === 'agent.refused') r.refused += (repeatsOnly ? 0 : 1) + (e.detail?.repeats?.count || 0);
       }
       // Refusals collapsed since the last audit row for the same agent, command and reason.
       for (const rec of Object.values((await core.getMeta('agent-refusals', null)) || {})) {
@@ -867,6 +871,52 @@ const REFUSAL_WHY = {
   'reason-invalid': 'The reason was empty, too long or not plain text.',
   'source-invalid': 'The source did not match what the site accepts.',
 };
+// The fixed words for a refusal's code and reason: never the message the caller was given.
+const refusalWhy = (code, reason, message) => (['no-reason', 'reason-invalid', 'source-invalid'].includes(reason) ? REFUSAL_WHY[reason] : code === 'invalid-input' ? 'The input did not match what the command accepts.' : code === 'unknown-command' ? 'There is no such command.'
+  : reason === 'target' ? (code === 'not-found' ? 'The bed, work order, map, task or record it named does not exist.' : 'The bed, patient, work order, map, task or record was not in a state that allows this.')
+    : reason === 'duplicate' ? 'The same agent already has a proposal waiting for the same bed, work order, task or record.'
+      : REFUSAL_WHY[reason] || (reason ? 'The call was refused.' : message));
+const REFUSAL_KEEP_MS = 7 * 864e5;
+
+// #50 item 2: repeats counted in the device setting reach the hash-chained trail on their own, as one
+// agent.refused row of repeats (`flushed` says why it was written; the row is not a refusal itself),
+// before the 7-day prune and at the next start. The count is taken out of the setting in one step and
+// then written, as a refusal's own row is, so two tabs starting together cannot write it twice.
+// Each record keeps the fixed detail of the row it followed (`row`); a count kept before this has
+// none, and is written from its key with the fixed words for its reason.
+async function writeRepeats(core, key, rec, flushed) {
+  const parts = key.split('|');
+  const [reason, code, command] = [parts.pop(), parts.pop(), parts.pop()];
+  const row = rec.row && typeof rec.row === 'object' ? rec.row : {};
+  const role = roleById(row.role) ? row.role : 'system';
+  const agent = typeof rec.agent === 'string' ? rec.agent : 'unlisted';
+  const detail = {
+    command: row.command || command, code: row.code || code, reason: row.reason || reason || code,
+    why: typeof row.why === 'string' ? row.why : refusalWhy(code, reason, 'The call was refused.'),
+    claimedRole: role === 'system' ? '(unknown)' : role, fields: [],
+    repeats: { count: rec.suppressed, first: rec.first, last: rec.last }, flushed,
+  };
+  await core.recordAs({ type: 'agent', role, agent, ...(row.via === 'api' ? { via: 'api' } : {}) }, 'agent.refused', null, detail);
+}
+
+// At start (the app once it is ready, the site server once it opens its data): every count still
+// waiting is written. Returns how many rows were written.
+export async function flushRefusals(core) {
+  const taken = [];
+  await core.updateMeta('agent-refusals', (raw) => {
+    if (!raw || typeof raw !== 'object') return raw ?? null;
+    const all = { ...raw };
+    for (const [k, r] of Object.entries(all)) {
+      if (!(Number.isInteger(r?.suppressed) && r.suppressed > 0)) continue;
+      taken.push([k, r]);
+      all[k] = { ...r, suppressed: 0, first: null, last: null };
+    }
+    return all;
+  });
+  for (const [k, r] of taken) await writeRepeats(core, k, r, 'start');
+  return taken.length;
+}
+
 export async function auditRefusal(core, name, input, actor, err) {
   const cmd = realCommand(name);
   const known = !!cmd;
@@ -877,10 +927,7 @@ export async function auditRefusal(core, name, input, actor, err) {
   const command = known ? cmd.name : '(unknown)';
   const detail = {
     command, code: err.code, reason: err.reason || err.code,
-    why: ['no-reason', 'reason-invalid', 'source-invalid'].includes(err.reason) ? REFUSAL_WHY[err.reason] : err.code === 'invalid-input' ? 'The input did not match what the command accepts.' : err.code === 'unknown-command' ? 'There is no such command.'
-      : err.reason === 'target' ? (err.code === 'not-found' ? 'The bed, work order, map, task or record it named does not exist.' : 'The bed, patient, work order, map, task or record was not in a state that allows this.')
-        : err.reason === 'duplicate' ? 'The same agent already has a proposal waiting for the same bed, work order, task or record.'
-          : REFUSAL_WHY[err.reason] || (err.reason ? 'The call was refused.' : err.message),
+    why: refusalWhy(err.code, err.reason, err.message),
     claimedRole: role === 'system' ? '(unknown)' : role,
     fields: input && typeof input === 'object' ? Object.keys(input).filter((k) => ownFields.has(k)).slice(0, 12) : [],
     ...(known && name !== cmd.name ? { calledAs: cmd.deprecatedName } : {}),
@@ -888,18 +935,25 @@ export async function auditRefusal(core, name, input, actor, err) {
   const key = `${agent.toLowerCase()}|${command}|${err.code}|${err.reason || ''}`;
   const now = core.now();
   let write = null;
+  const pruned = [];
   await core.updateMeta('agent-refusals', (raw) => {
     const all = { ...(raw || {}) };
-    for (const [k, r] of Object.entries(all)) if (Date.parse(now) - Date.parse(r.rowAt) > 7 * 864e5) delete all[k];
+    for (const [k, r] of Object.entries(all)) {
+      if (Date.parse(now) - Date.parse(r.rowAt) <= REFUSAL_KEEP_MS) continue;
+      if (Number.isInteger(r?.suppressed) && r.suppressed > 0) pruned.push([k, r]); // written below, before it goes (#50 item 2)
+      delete all[k];
+    }
     const rec = all[key];
     if (rec && Date.parse(now) - Date.parse(rec.rowAt) < REFUSAL_WINDOW_MS) {
       all[key] = { ...rec, suppressed: (rec.suppressed || 0) + 1, first: rec.first || now, last: now };
     } else {
       write = rec?.suppressed ? { count: rec.suppressed, first: rec.first, last: rec.last } : false;
-      all[key] = { agent, rowAt: now, suppressed: 0 };
+      // The row's fixed detail, so a count left after it can be written on its own (#50 item 2).
+      all[key] = { agent, rowAt: now, suppressed: 0, row: { role, ...(actor?.via === 'api' ? { via: 'api' } : {}), command, code: detail.code, reason: detail.reason, why: detail.why } };
     }
     return all;
   });
+  for (const [k, r] of pruned) await writeRepeats(core, k, r, 'prune');
   if (write !== null) await core.recordAs({ type: 'agent', role, agent, ...(actor?.via === 'api' ? { via: 'api' } : {}) }, 'agent.refused', null, write ? { ...detail, repeats: write } : detail);
 }
 
