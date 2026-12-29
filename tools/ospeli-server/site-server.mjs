@@ -683,14 +683,19 @@ export async function startServer({
     return run;
   };
 
+  // Agents stopped, or this agent past its end date: nothing it asks may run (#69).
+  const shutOut = async (listed) => !(await agentAccess(core)).allowed || Date.parse(listed.until) <= Date.parse(core.now());
+
   async function whoami(listed, rec) {
     const access = await agentAccess(core);
     const wards = new Map((await core.listEntities('ward')).map((w) => [w.id, w.name]));
     const ended = Date.parse(listed.until) <= Date.parse(core.now());
+    // A shut-out key is told its unit ids only: no unit names, nothing about which are on (#69).
+    const out = !access.allowed || ended;
     return {
       agent: listed.name, keyId: rec.id, actorType: 'agent',
       role: listed.role, roleName: roleById(listed.role)?.name || listed.role,
-      units: listed.wards.map((id) => ({ id, name: wards.get(id) || id, on: access.wards[id] === true })),
+      units: listed.wards.map((id) => (out ? { id } : { id, name: wards.get(id) || id, on: access.wards[id] === true })),
       until: listed.until, ended,
       dial: access.allowed ? 'advise' : 'off',
       canDo: access.allowed && !ended ? 'Read, and propose changes for a person to accept or decline.' : ended ? 'Nothing: this agent passed its end date. A person at the site can add it again.' : 'Nothing yet: agent access is Off for this site. A person at the site can switch it on at the server console.',
@@ -743,6 +748,10 @@ export async function startServer({
       const earlier = (await core.proposals()).find((p) => p.request?.tag === tag && now - Date.parse(p.at) < IDEMPOTENCY_MS);
       if (!earlier) return run({ tag, bodyHash });
       if (earlier.request.bodyHash !== bodyHash) {
+        // Agents stopped or this agent past its end date (#69): the command's own refusal comes
+        // first and is recorded as that, so a shut-out key is never told its Idempotency-Key was used.
+        // A dry run gives that refusal and can change nothing, even if agents were let in meanwhile.
+        if (await shutOut(auth.listed)) await runCommand(core, name, input, who, { dryRun: true, auditRead, ...why });
         const err = Object.assign(new CommandError('conflict', 'This Idempotency-Key was already used with a different body.'), { refusal: true, reason: 'idempotency' });
         await auditRefusal(core, name, null, who, err);
         return fail(res, 'idempotency-key-reused', err.message, 'Use a new Idempotency-Key for a new request. Nothing was queued.');
