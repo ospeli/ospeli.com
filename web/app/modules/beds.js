@@ -424,7 +424,8 @@ export async function render(el, ctx) {
       : [summary, props.el, conflictBox, waitSection, wardSection]),
     h('section', { class: 'section', 'aria-labelledby': 'kpi-h' },
       h('h2', { id: 'kpi-h' }, 'Flow numbers'),
-      h('p', { class: 'meta' }, 'Last 7 days, calculated from the same event log. Tap a number to see how it is defined.'),
+      // Bed occupancy is a count at one moment, not over the 7 days (site faults, 28 Dec).
+      h('p', { class: 'meta', 'data-test': 'kpi-period' }, 'Bed occupancy is a count now; the others cover the last 7 days. All are calculated from the same event log. Tap a number to see how it is defined.'),
       kpiBox),
     h('section', { class: 'section', 'aria-labelledby': 'recent-h' },
       h('h2', { id: 'recent-h' }, 'Recent changes on this ward'),

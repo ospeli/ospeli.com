@@ -164,6 +164,9 @@ test('filters, deep link to a ward, and KPI definitions on the board', async () 
   await page.click('[data-filter="occupied"]');
   const shown = await page.locator('[data-test="bed-grid"] .bed').evaluateAll((els) => els.map((e) => e.className));
   assert.ok(shown.every((c) => /st-(occupied|expected-discharge)/.test(c)));
+  // Bed occupancy is a count now, not a 7-day figure, and the line above the tiles says so (site faults, 28 Dec).
+  await page.waitForSelector('[data-kpi="occupancy"]');
+  assert.match(await page.locator('[data-test="kpi-period"]').textContent(), /^Bed occupancy is a count now; the others cover the last 7 days\./);
   await page.click('[data-kpi="bed-turnaround"]');
   await page.waitForSelector('dialog[open]');
   assert.match(await page.locator('dialog[open]').textContent(), /vacated to it being cleaned/);
