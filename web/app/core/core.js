@@ -933,7 +933,9 @@ export class Core {
       // Nothing is loaded now, so nothing is claimed about it (issue #5 badge, issue #7). Walks go too:
       // their timings must not stay on the phone after a reset, pointing at maps that are gone.
       // 'own-site': a clinic's own setup (pilot pack P23, #360) goes with the places it described.
-      const meta = ['synthetic', 'generator', 'own-site', 'process-maps', 'process-walks'].map((id) => ({ id, value: null }));
+      // 'week-files-added' and 'pace-staff': the weekly files added from other phones and the staff
+      // numbers typed under a walk's result point at phones and maps that go too (site faults, 28 Dec).
+      const meta = ['synthetic', 'generator', 'own-site', 'process-maps', 'process-walks', 'week-files-added', 'pace-staff'].map((id) => ({ id, value: null }));
       // An earlier trail was wiped: say so from now on (issue #79). A first setup that never
       // wrote an entry has no history to replace.
       if (hadHistory) meta.push({ id: 'history-replaced', value: { at: this.now(), by: 'reset' } });

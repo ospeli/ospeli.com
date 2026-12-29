@@ -68,8 +68,10 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await easy('arrived'); await shot(page, `outpatients-arrived-${width}`);
     for (const name of CLINIC.slice(1, 7)) {
       await page.clock.fastForward(50 * 1000);
-      assert.equal(await text(page, main), `${name} starts`);
-      await tap(main); await drawnAs(page, `${name} done`);
+      // The button adds its own "starts" and "done": "Test or scan done" reads once (site faults, 28 Dec).
+      const onButton = name.replace(/ done$/, '');
+      assert.equal(await text(page, main), `${onButton} starts`);
+      await tap(main); await drawnAs(page, `${onButton} done`);
       await page.clock.fastForward(100 * 1000);
       await tap(main); await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
       // The one list step with no usual role asks who did it: one tap on a role word, nothing typed (the role is never assumed, #170).

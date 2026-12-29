@@ -1,5 +1,5 @@
 // Data and audit: export, import and reset this device's data; view and verify the audit trail.
-import { h, fmtTime } from './ui.js';
+import { h, fmtTime, setKids } from './ui.js';
 import { roleById, currentWords } from '../core/model.js';
 import { loadSyntheticHospital, currentHour, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../core/generator.js';
 import { commandByName } from '../core/command-registry.js';
@@ -437,7 +437,10 @@ export async function render(el, ctx) {
   // first included (app.js, #87); this says its answer in plain words. Without it the browser may
   // clear the data when the phone runs short of space, so the export at close is the backup.
   const storageKept = h('p', { class: 'last-export storage-kept', 'data-test': 'storage-kept', 'data-kept': 'asking' }, 'Asking the browser whether it keeps this data…');
-  Promise.resolve().then(() => navigator.storage?.persisted?.()).catch(() => null).then((kept) => {
+  // A browser that blocks storage keeps nothing at all (the page's first line says so): no line here
+  // about whether the browser keeps the data, which would say otherwise (reliability lane, 28 Dec).
+  if (ctx.storage !== 'indexeddb') storageKept.hidden = true;
+  else Promise.resolve().then(() => navigator.storage?.persisted?.()).catch(() => null).then((kept) => {
     storageKept.dataset.kept = kept === true ? 'true' : kept === false ? 'false' : 'unknown';
     storageKept.textContent = kept === true
       ? 'Kept on this device: the browser has agreed to keep Ospeli\'s data, so it will not clear it to free space. The files you save are the only copies off this device.'
@@ -463,7 +466,9 @@ export async function render(el, ctx) {
         ctx.toast(`Backup reminder turned ${r.on ? 'off' : 'on'}`);
       } finally { await refresh(); }
     } }, r.on ? 'Turn the reminder off' : 'Turn the reminder on');
-    reminderBox.replaceChildren(
+    // setKids, not replaceChildren: a reminder never switched has no "changed" line, and a null
+    // there showed as the word "null" (site faults, 28 Dec).
+    setKids(reminderBox,
       h('h3', {}, 'Backup reminder'),
       h('p', { 'data-test': 'backup-reminder-state' }, r.on
         ? 'On. This phone shows when it was last backed up, and offers "Save today\'s backup" when a clinic is finished. Nothing is saved without a tap.'
@@ -475,8 +480,9 @@ export async function render(el, ctx) {
   const practising = () => { if (!core.practice) return false; ctx.toast(PRACTICE_REFUSED); return true; };
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
     if (practising()) return;
-    // The same file as the clinic day's "Save today's backup" (core/backup-save.js).
-    if (!(await saveBackupFile(ctx))) return;
+    // The same file as the clinic day's "Save today's backup" (core/backup-save.js), and the same words
+    // when the phone's storage refuses to record it (reliability lane, 28 Dec: it said nothing).
+    try { if (!(await saveBackupFile(ctx))) return; } catch (err) { ctx.toast(`The export was not saved. ${err?.message || ''}`.trim()); return; }
     ctx.toast('Export downloaded');
     await refresh();
   } }, 'Export JSON');

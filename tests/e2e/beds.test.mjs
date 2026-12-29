@@ -17,6 +17,66 @@ const bedState = (page, id) => page.evaluate(async (bedId) => {
   return deriveBoard(await core.listEntities('bed'), await core.events()).beds.get(bedId).state;
 }, id);
 
+// Site faults, 28 Dec 2026: "Find a bed" offered the maternity ward to a patient asked for another
+// ward without saying it was maternity (the board shortens "Ward C1 (maternity)" to "Ward C1").
+// Ospeli lists and a person decides, so the offer says what the ward is: on the banner's ward
+// button, on the free beds' tiles and in the held line.
+test('find a bed for a patient asked for an ordinary ward: a maternity ward on offer says it is maternity (site faults, 28 Dec)', async () => {
+  const { context, page, errors } = await openPage(env, { clock: CLOCK, width: 390, height: 844, path: '#/beds' });
+  await setRole(page, 'bed-manager');
+  await waitUntil(page, async () => (await window.ospeli.core.getMeta('role')) === 'bed-manager');
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await page.waitForSelector('[data-find]');
+  // Every ordinary ward full (free beds out of service, through the screen's own commands); the
+  // maternity ward keeps at least one free bed.
+  const pick = await page.evaluate(async () => {
+    const { runCommand } = await import('./core/commands.js');
+    const who = { type: 'human', role: 'bed-manager' };
+    const board = await runCommand(window.ospeli.core, 'ospeli_beds_board', { limit: 500 }, who);
+    for (const b of board.beds.filter((x) => x.wardId !== 'ward-c1' && x.state === 'available')) {
+      await runCommand(window.ospeli.core, 'ospeli_beds_take_out_of_service', { bedId: b.id, reason: 'Other', expectedState: 'available' }, who);
+    }
+    const c1Free = board.beds.filter((x) => x.wardId === 'ward-c1' && x.state === 'available').length;
+    const w = board.waiting.find((x) => x.wardId && x.wardId !== 'ward-c1' && !x.allocatedBed);
+    return { encounter: w?.encounter, wardId: w?.wardId, c1Free };
+  });
+  assert.ok(pick.encounter, 'a patient is waiting for an ordinary ward');
+  assert.ok(pick.c1Free >= 1, 'the maternity ward has a free bed at the fixed clock');
+  await page.waitForFunction((w) => document.querySelector(`.ward-tab[data-ward="${w}"] .ward-tab-counts b`)?.textContent === '0', pick.wardId);
+  await page.locator(`[data-find="${pick.encounter}"]`).click();
+  await page.waitForFunction(() => /No bed is free on/.test(document.querySelector('.banner')?.textContent || ''));
+  const go = page.locator('.banner [data-go-ward="ward-c1"]');
+  assert.match(await go.innerText(), /maternity/i, 'the offered ward says it is maternity');
+  assert.match(await go.getAttribute('aria-label'), /maternity/i);
+  await go.click();
+  await page.waitForFunction(() => document.querySelector('.ward-tab[aria-pressed="true"]')?.dataset.ward === 'ward-c1');
+  assert.match(await page.locator('.banner').innerText(), /maternity ward\. Available beds are highlighted/);
+  const tile = page.locator('.bed.match').first();
+  assert.match(await tile.innerText(), /Maternity ward/);
+  assert.match(await tile.getAttribute('aria-label'), /Maternity ward, available to allocate$/);
+  await tile.click();
+  await page.waitForSelector('[data-test="held"]');
+  assert.match(await page.locator('[data-test="held"]').innerText(), /\(maternity ward\) is held for/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a bed on the maternity ward says so in its own card, where a waiting patient can be chosen for it (site faults, 28 Dec)', async () => {
+  const { context, page, errors } = await openPage(env, { clock: CLOCK, width: 1280, path: '#/beds/ward-c1' });
+  await setRole(page, 'bed-manager');
+  await waitUntil(page, async () => (await window.ospeli.core.getMeta('role')) === 'bed-manager');
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await page.waitForFunction(() => document.querySelector('.ward-tab[aria-pressed="true"]')?.dataset.ward === 'ward-c1');
+  await page.locator('.bed.st-available').first().click();
+  await page.waitForSelector('dialog.bed-dialog[open]');
+  assert.ok(await page.locator('dialog.bed-dialog #alloc-patient').count() === 1, 'the card offers a waiting patient');
+  assert.match(await page.locator('dialog.bed-dialog').innerText(), /room, maternity ward/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 for (const width of [360, 390, 1024, 1280]) {
   test(`bed board renders every ward at ${width}px with no sideways scroll`, async () => {
     const { context, page, errors } = await openPage(env, { clock: CLOCK, width, path: '#/beds' });
@@ -104,6 +164,9 @@ test('filters, deep link to a ward, and KPI definitions on the board', async () 
   await page.click('[data-filter="occupied"]');
   const shown = await page.locator('[data-test="bed-grid"] .bed').evaluateAll((els) => els.map((e) => e.className));
   assert.ok(shown.every((c) => /st-(occupied|expected-discharge)/.test(c)));
+  // Bed occupancy is a count now, not a 7-day figure, and the line above the tiles says so (site faults, 28 Dec).
+  await page.waitForSelector('[data-kpi="occupancy"]');
+  assert.match(await page.locator('[data-test="kpi-period"]').textContent(), /^Bed occupancy is a count now; the others cover the last 7 days\./);
   await page.click('[data-kpi="bed-turnaround"]');
   await page.waitForSelector('dialog[open]');
   assert.match(await page.locator('dialog[open]').textContent(), /vacated to it being cleaned/);

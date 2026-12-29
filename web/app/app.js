@@ -1191,5 +1191,6 @@ boot().catch((err) => {
   const why = navigator.onLine === false
     ? 'This phone has no connection, and Ospeli needs one the first time it opens. Connect, then reload the page.'
     : 'Reload the page. If this keeps happening, your browser may be blocking storage.';
-  main.innerHTML = `<div class="card notice"><h2>Ospeli could not start</h2><p>${why}</p></div>`;
+  // role="alert", as boot.js's and the stored-data card's: read out at once (reliability lane, 28 Dec).
+  main.innerHTML = `<div class="card notice" role="alert" data-test="boot-failed"><h2>Ospeli could not start</h2><p>${why}</p></div>`;
 });

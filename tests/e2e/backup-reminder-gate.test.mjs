@@ -72,6 +72,7 @@ test('pilot-1 gate at 390x844: the backup reminder is on from the end of own set
   const box = page.locator('#main [data-test="backup-reminder"]');
   await page.waitForSelector('#main [data-test="backup-reminder"][data-on="true"]');
   assert.doesNotMatch(await box.innerText(), /automatic/i);
+  assert.doesNotMatch(await box.innerText(), /\bnull\b/, 'a reminder never switched shows no "null" (site faults, 28 Dec)');
   await read(page);
   await page.locator('#main [data-test="backup-reminder-switch"]').tap();
   await page.waitForSelector('#main [data-test="backup-reminder"][data-on="false"]');

@@ -61,10 +61,14 @@ export function weekFileName({ exportedAt, role, sites = [], offsetMinutes = 0 }
 
 // { file: { walks, clinic } } (each part a checked file, or null when it holds nothing), or { error }.
 const NOT_WEEK_FILE = 'This is not an Ospeli weekly file.';
+// An Ospeli file that stops part way (a chat app or a USB stick that did not copy it whole) is said as
+// cut short, so the person asks for it again rather than for another file (reliability lane, 28 Dec).
+const CUT_SHORT = 'This file was cut short, so it cannot be read. Save it again on the phone it came from, and send it again.';
+const OSPELI_START = /^\s*\{\s*"format"\s*:\s*"ospeli-(week|walks|clinic-taps)"/; // the three files the weekly control takes
 export function readWeekFile(text) {
   if (typeof text !== 'string' || !text.length || text.length > MAX_FILE_CHARS) return { error: NOT_WEEK_FILE };
   let f;
-  try { f = JSON.parse(text); } catch { return { error: NOT_WEEK_FILE }; }
+  try { f = JSON.parse(text); } catch { return { error: OSPELI_START.test(text) ? CUT_SHORT : NOT_WEEK_FILE }; }
   if (!isObj(f)) return { error: NOT_WEEK_FILE };
   const about = { savedAt: savedAtOf(f.exportedAt), phone: PHONE_TAG.test(f.phone || '') ? f.phone : null };
   if (f.format === WALK_FILE_FORMAT) { const r = readWalkFile(text); return r.error ? r : { ...about, file: { walks: r.file.maps.length ? r.file : null, clinic: null } }; }
@@ -105,7 +109,15 @@ const quiet = (s) => String(s || '').replace(NOTHING, '').trim();
 // { ok, words, walks, clinic } (walks, clinic: each part's own answer, or null when the file has none),
 // or { ok: true, ask, words } when a person must first answer about a visit walked on two phones; the
 // file is then added again with join, as core/walk-pool.js addWalkFile takes it.
-export async function addWeekFile(core, text, actor, { join = {} } = {}) {
+export async function addWeekFile(core, text, actor, opts = {}) {
+  // A phone whose storage refuses part way (full, or blocked) may hold part of the file already. Said in
+  // words, never thrown, so the Data page says it; the same file again adds only what is missing, each
+  // walk and tap once (reliability lane, 28 Dec).
+  try { return await addParts(core, text, actor, opts); } catch (err) {
+    return { ok: false, words: `Not finished: this phone could not save all of it (${String(err?.message || err).slice(0, 200)}). Add the same file again: nothing in it is added twice.` };
+  }
+}
+async function addParts(core, text, actor, { join = {} } = {}) {
   if (core.practice) return { ok: false, words: `${WEEK_REFUSED} ${PRACTICE_REFUSED}` };
   const read = readWeekFile(text);
   if (read.error) return { ok: false, words: `${WEEK_REFUSED} ${read.error}` };

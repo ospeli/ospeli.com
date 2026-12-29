@@ -261,7 +261,7 @@ async function fill({ ctx, core, m, records, list, card }) {
         h('p', { class: 'meta', 'data-test': 'pace-about', style: META }, 'This is about whether a step keeps up with arrivals, never about a person or how many staff to have.'),
         p.prompt ? h('p', { class: 'pace-prompt', 'data-test': 'pace-prompt', style: 'font-weight:700' }, p.prompt) : null,
         h('div', { class: 'pace-fields', style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));align-items:end;gap:10px;margin:4px 0 8px' }, roles.map(field)),
-        h('p', { class: 'meta', style: META }, 'Saved on this device only. A role, never a name.')) : null,
+        h('p', { class: 'meta', style: META }, `${core.practice ? 'Practice: not saved.' : 'Saved on this device only.'} A role, never a name.`)) : null, // site faults, 28 Dec
       h('p', { class: 'meta', 'data-test': 'pace-note', style: META }, 'A suggestion to look at, not a finding: people decide. Step times are the hands-on times on these walks (the middle one when a step was walked more than once).')].filter(Boolean));
     if (typing?.isConnected) typing.focus({ preventScroll: true });
   }
