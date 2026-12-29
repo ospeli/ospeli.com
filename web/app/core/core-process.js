@@ -39,6 +39,9 @@ function markOut(mk) {
 // off switch (ospeli_maps_guide_set, people only). Maps are kept on this device (setting "process-maps").
 const MAP_ID = { type: 'string', pattern: '^map-[0-9]{3,}$', maxLength: 16, description: 'A map id from ospeli_maps_list, e.g. map-001.' };
 const STEP_ID = { type: 'string', pattern: '^map-[0-9]{3,}-s[0-9]+$', maxLength: 28, description: 'A step id from ospeli_maps_get, e.g. map-001-s3.' };
+// A guide suggestion's id (#61 item 1): the shape of every id the guide makes (questions, wait-map-001-s3,
+// walk-wait-map-001-s3), so no typed text is queued or reaches the audit entry it is kept in.
+const SUGGESTION_ID = { type: 'string', pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', minLength: 1, maxLength: 48 };
 const VERSION = { type: 'string', enum: MAP_VERSIONS, description: '"today" is the process as it runs now; "proposed" is the what-if. Defaults to today.' };
 const MINUTES = { type: 'integer', minimum: 0, maximum: MAX_MINUTES };
 const STEP_TEXT = { type: 'string', minLength: 1, maxLength: 140 };
@@ -514,7 +517,7 @@ const MAP_COMMANDS = [
     name: 'ospeli_maps_try_suggestion', audit: 'map.suggestion-tried',
     summary: 'Apply one of the guide\'s suggestions (from ospeli_maps_suggest on the proposed version, where tryable is true) to the Proposed version only. Today never changes. A what-if, not a prediction.',
     required: ['suggestionId'],
-    props: { suggestionId: { type: 'string', minLength: 1, maxLength: 80, description: 'The id of a tryable suggestion from ospeli_maps_suggest (version "proposed").' } },
+    props: { suggestionId: { ...SUGGESTION_ID, description: 'The id of a tryable suggestion from ospeli_maps_suggest (version "proposed"): lower-case letters, digits and dashes.' } },
     example: { suggestionId: 'msgs' },
     mutate(map, input, core) {
       const sg = suggest(map.proposed).find((x) => x.id === input.suggestionId);
@@ -531,7 +534,7 @@ const MAP_COMMANDS = [
     name: 'ospeli_maps_hide_suggestion', audit: 'map.suggestion-hidden',
     summary: 'Hide one guide suggestion on this map (not useful here). Changes no steps.',
     required: ['suggestionId'],
-    props: { suggestionId: { type: 'string', minLength: 1, maxLength: 80, description: 'The guide suggestion\'s id, for example questions. ospeli_maps_summary lists the guide\'s suggestions with their ids.' } },
+    props: { suggestionId: { ...SUGGESTION_ID, description: 'The guide suggestion\'s id, for example questions: lower-case letters, digits and dashes. ospeli_maps_summary lists the guide\'s suggestions with their ids.' } },
     example: { suggestionId: 'questions' },
     mutate(map, input) { if (!map.hidden.includes(input.suggestionId)) map.hidden.push(input.suggestionId); return {}; },
   }),

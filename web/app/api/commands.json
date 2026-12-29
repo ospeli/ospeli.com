@@ -7644,9 +7644,10 @@
           },
           "suggestionId": {
             "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
             "minLength": 1,
-            "maxLength": 80,
-            "description": "The id of a tryable suggestion from ospeli_maps_suggest (version \"proposed\")."
+            "maxLength": 48,
+            "description": "The id of a tryable suggestion from ospeli_maps_suggest (version \"proposed\"): lower-case letters, digits and dashes."
           },
           "expectedRevision": {
             "type": "integer",
@@ -7765,9 +7766,10 @@
           },
           "suggestionId": {
             "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
             "minLength": 1,
-            "maxLength": 80,
-            "description": "The guide suggestion's id, for example questions. ospeli_maps_summary lists the guide's suggestions with their ids."
+            "maxLength": 48,
+            "description": "The guide suggestion's id, for example questions: lower-case letters, digits and dashes. ospeli_maps_summary lists the guide's suggestions with their ids."
           },
           "expectedRevision": {
             "type": "integer",
