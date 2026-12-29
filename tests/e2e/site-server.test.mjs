@@ -125,6 +125,13 @@ test('first-time user at 360 px: connect the phone with the code and answer an a
   // The page has no agent door here; agents use their key.
   const door = await page.evaluate(() => window.ospeli.run('ospeli_beds_board', {}).then(() => 'ran', (e) => e.message));
   assert.match(door, /uses its own key/);
+  // Its list still answers forAgents as the browser app does (#61 point 5).
+  const listed = await page.evaluate(() => {
+    const all = window.ospeli.commands(); const mine = window.ospeli.commands({ forAgents: true });
+    let misspelt; try { window.ospeli.commands({ forAgent: true }); misspelt = 'listed'; } catch (e) { misspelt = e.code; }
+    return { fewer: mine.length < all.length, onlyMine: mine.every((c) => c.agentsMayCall === true), misspelt };
+  });
+  assert.deepEqual(listed, { fewer: true, onlyMine: true, misspelt: 'invalid-input' });
   // The token is not readable by a script in the page.
   assert.equal(await page.evaluate(() => document.cookie), '');
   assert.ok(await sideways(page) <= 0);

@@ -674,6 +674,23 @@ function screensDoor() {
   return peopleDoor ? { door: peopleDoor } : {};
 }
 
+// commands({ forAgents: true }) for an agent: only the commands it may call, leaving out the people-only
+// ones (agentsMayCall: false; #61 point 5). With no argument, every command, as before. An option the
+// page does not know is refused, never dropped: a misspelt forAgents would list the people-only ones.
+function commandsFor(list, options) {
+  if (options === undefined) return list();
+  const example = '{ forAgents: true }';
+  const refuse = (message) => {
+    throw commands ? new commands.CommandError('invalid-input', message, { allowed: ['forAgents'] }) : Object.assign(new Error(message), { code: 'invalid-input' });
+  };
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) refuse(`The argument must be an object of options, for example ${example}.`);
+  const unknown = Object.keys(options).filter((k) => k !== 'forAgents');
+  if (unknown.length) refuse(`Unknown option${unknown.length > 1 ? 's' : ''}: ${unknown.map((k) => String(k).slice(0, 40)).join(', ')}. The only option is forAgents, for example ${example}.`);
+  if (options.forAgents !== undefined && typeof options.forAgents !== 'boolean') refuse(`forAgents must be true or false, for example ${example}.`);
+  const all = list();
+  return options.forAgents ? all.filter((c) => c.agentsMayCall) : all;
+}
+
 // Opened from a site's own server (tools/ospeli-server marks the page): this device shows that
 // site's information and sends every change to it. The role is the one chosen for this device
 // at the server. Nothing is loaded into the browser from the made-up hospital.
@@ -727,7 +744,7 @@ async function bootOnSite() {
   // Agents do not come in through the page here: they use their own key over the site's API.
   const api = {
     version: '0.4.0',
-    commands: () => listCommands(),
+    commands: (options) => commandsFor(listCommands, options),
     describe: (name) => describeCommand(name),
     allCommands: async () => { await commands.loadAllCommands(); return listCommands(); },
     run: async () => { throw new Error('On a site server, an agent uses its own key over the API (GET /api/v1/whoami). The page has no agent door.'); },
@@ -1072,9 +1089,10 @@ async function boot() {
     version: '0.4.0',
     // Every command is listed once html[data-commands="all"], just after "ready" (loadRest); before
     // that, commands() lists the groups already in and describe() answers null for one not in yet.
+    // commands({ forAgents: true }) leaves out the people-only ones (#61 point 5).
     // allCommands() waits for every group and lists them all. An agent whose command is not in yet
     // waits for it in run(), with the same answer or refusal as when everything is in.
-    commands: () => (commands ? commands.listCommands() : []),
+    commands: (options) => commandsFor(() => (commands ? commands.listCommands() : []), options),
     describe: (name) => (commands ? commands.describeCommand(name) : null),
     allCommands: async () => { await loadCommands(); await commands.loadAllCommands(); return commands.listCommands(); },
     // The third argument holds { agent, role, dryRun } and nothing else. An option this door does
