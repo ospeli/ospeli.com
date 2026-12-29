@@ -21,7 +21,7 @@ import { deriveSlots, SLOT_EVENT_TYPES } from './slots.js';
 import {
   CODE_ID_PATTERN, ANY_CODE_PATTERN, ENCOUNTER_ID_PATTERN, DATE_PATTERN, STAGE_ID_PATTERN, CODE_STATES, CODE_SOURCES, ERROR_REASON, LINK_RELATIONS, MAX_LINKS,
   CODE_EVENT_TYPES, BED_STAGE_EVENT_TYPES, SITE_LIST_WORDS, codeCatalogue, deriveCodes, validDate, localDate, codeLabel, stageAllowed, nextStages, nextCodeId,
-  appointmentsByCode, attendanceOf, waitingDays, isOverdue, timelineOf,
+  appointmentsByCode, attendanceOf, waitingDays, isOverdue, timelineOf, CODE_RECORD_ROLES,
 } from './codes.js';
 
 const REPEAT = 2 * MIN; // the same opening again within this time is a double tap unless the caller says otherwise
@@ -30,6 +30,26 @@ const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
 const READ_TYPES = [...new Set([...CODE_EVENT_TYPES, ...SLOT_EVENT_TYPES])];
 const HOLDS = 'Codes and picks only: no direct identifiers. The site holds the list that links a code to a person; code and list together are personal data.';
 const CLASH_WORDS = 'This code was opened twice, on two devices that were not connected: it may be two people. Check both against your site\'s own list.';
+
+// #151 point 8, export only (panel night list 2, 29 Dec 2026): "Download this code's record", a CSV of
+// ospeli_codes_get's timeline for the outpatient manager only. Ids, steps, times and roles: no typed
+// text (no reason, no place name) and no name. The cells get the owner's CSV formula guard
+// (core/owner-export.js, read only when a file is made, so it is not loaded at start). The screen
+// records the download in the audit trail (CODE_RECORD_ACTION: the role, the time and the code)
+// before the file is handed over. Nothing is erased.
+export { CODE_RECORD_ROLES };
+export const CODE_RECORD_ACTION = 'code.record-downloaded';
+export const CODE_RECORD_HEAD = ['Code', 'Time (UTC)', 'Record', 'Step', 'Stage', 'Appointment', 'Place', 'By (role)', 'Due by', 'Linked code'];
+const RECORD_WORDS = { code: 'Code', appointment: 'Appointment', bed: 'Bed board' };
+export async function codeRecordCsv(answer, role) {
+  if (!CODE_RECORD_ROLES.includes(role)) throw new CommandError('forbidden', `${roleById(role)?.name || 'This role'} cannot download a code's record. That is for: ${roleNames(CODE_RECORD_ROLES)}.`, { roles: CODE_RECORD_ROLES });
+  const { csvLine, BOM, EOL } = await import('./owner-export.js');
+  const code = answer.code.code;
+  const rows = answer.timeline.map((x) => [code, x.at, RECORD_WORDS[x.source] || '', x.word, x.stage ?? '', x.appointmentId ?? '', x.placeId ?? '',
+    x.byRole ? roleById(x.byRole)?.name || x.byRole : '', x.dueBy ?? '', x.otherCode ?? '']);
+  const lines = [CODE_RECORD_HEAD, ...rows, [], [SITE_LIST_WORDS]];
+  return { text: BOM + lines.map(csvLine).join(EOL) + EOL, fileName: `ospeli-code-${code}-${String(answer.asOf).slice(0, 10)}.csv`, rows: rows.length };
+}
 
 // The commands for one catalogue of kinds. commands.js calls this once with the modules' packs;
 // tests call it with their own.

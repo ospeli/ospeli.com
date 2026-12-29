@@ -18,11 +18,12 @@ import { measureWords, allSitesName, LATE_STARTS_OFF, LATE_TAP_WORDS, underMinut
 import { scopeFor, twoClosesWords } from '../../core/clinic-pool.js';
 import { BOOKED_IN_ERROR } from '../../core/slots.js';
 import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
-import { SITE_LIST_WORDS } from '../../core/codes.js';
+import { SITE_LIST_WORDS, CODE_RECORD_ROLES } from '../../core/codes.js';
 import { siteHHMM, siteClock } from '../../core/site-clock.js';
 import { isQueued, phoneOnItsOwn } from '../../core/site.js';
 import { readReminder, readBackupAge } from '../../core/backup-age.js';
-import { saveBackupFile } from '../../core/backup-save.js';
+import { saveBackupFile, download } from '../../core/backup-save.js';
+import { PRACTICE_REFUSED } from '../../core/core.js';
 import { minWords, roundPercent } from '../../core/durations.js';
 import { stillOpen, stillOpenLine, ASK_DESK_ROW } from './still-open.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
@@ -695,13 +696,16 @@ function referralsScreen(ctx) {
   // The clinics' names: the site's own (P23, #360) where it set them up, else the example list.
   let words = SERVICES;
   const ui = { service: SERVICES[ctx.rest[1]] ? ctx.rest[1] : 'all', picked: { service: null, source: null }, ask: null, rebook: new Map(), today: null, otherService: new Map(),
-    order: [], rows: new Map(), bookedNow: new Map(), removedNow: new Set(), scrollTo: null, keepHeight: new Map() };
+    order: [], rows: new Map(), bookedNow: new Map(), removedNow: new Set(), scrollTo: null, keepHeight: new Map(), recordSaid: new Map() };
   let data = null;
   const props = proposals(ctx, 'referrals');
   const mayOpen = can(ctx.role, 'ospeli_codes_open');
   const mayBook = can(ctx.role, 'ospeli_slots_book');
   const mayCancel = can(ctx.role, 'ospeli_slots_cancel');
   const mayClose = can(ctx.role, 'ospeli_codes_close');
+  // #151 point 8, export only (night list 2, item 6): the outpatient manager only, on this phone's own
+  // record (a device on a site server keeps no audit trail of its own, so it is not offered there).
+  const mayRecord = CODE_RECORD_ROLES.includes(ctx.role) && !ctx.site && ctx.storage !== 'site';
   const load = async () => {
     if (!ui.today) {
       ui.today = (await ctx.run('ospeli_slots_sessions', { sessionType: 'clinic', format: 'short', limit: 1 })).from;
@@ -829,6 +833,32 @@ function referralsScreen(ctx) {
         onclick: (e) => { e.currentTarget.disabled = true; ui.keepHeight.set(r.code, Math.round(e.currentTarget.closest('li')?.getBoundingClientRect().height || 0)); act('ospeli_codes_close', { code: r.code, reason: 'Opened in error' }, `${r.label}: removed (added by mistake)`, {
           onDone: () => { ui.removedNow.add(r.code); openPanels.delete(`undo-add:${r.code}`); } }); } }, `Yes, remove ${r.label}`));
   }
+  // "Download this code's record" (#151 point 8): one CSV of the code's steps, ids and times only
+  // (core/code-commands.js codeRecordCsv). The download is recorded in the audit trail (role, time,
+  // code) before the file is handed over. Practice makes no file. Nothing is erased.
+  function recordBox(r) {
+    if (!mayRecord) return null;
+    const save = async (e) => {
+      const btn = e.currentTarget;
+      if (ctx.core.practice) { ui.recordSaid.set(r.code, PRACTICE_REFUSED); draw(); return; }
+      btn.disabled = true;
+      try {
+        // Read in only when a file is made: the queue's first screen does not need it (cold start).
+        const { codeRecordCsv, CODE_RECORD_ACTION } = await import('../../core/code-commands.js');
+        const file = await codeRecordCsv(await ctx.run('ospeli_codes_get', { code: r.code }), ctx.role);
+        await ctx.core.record(ctx.role, CODE_RECORD_ACTION, r.code, { rows: file.rows });
+        download(file.fileName, file.text, 'text/csv;charset=utf-8');
+        ui.recordSaid.set(r.code, `Saved on this device: ${file.fileName}. Nothing was sent anywhere.`);
+        ctx.toast(`${r.label}: record saved`);
+      } catch (err) {
+        ui.recordSaid.set(r.code, `Not saved. ${err.message}`);
+      } finally { btn.disabled = false; draw(); }
+    };
+    return detailsBox('This code\'s record', 'code-record', `record:${r.code}`,
+      h('p', { class: 'cl-hint' }, `One spreadsheet file (CSV) of ${r.label}'s steps: ids, steps, times and roles. No name and no typed text. It is saved on this device, and the audit trail records that you downloaded it.`),
+      h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'code-record-download', onclick: save }, 'Download this code\'s record'),
+      h('p', { class: 'cl-hint', role: 'status', 'data-test': 'code-record-status' }, ui.recordSaid.get(r.code) || ''));
+  }
   function row(r) {
     const key = `book:${r.code}`;
     const long = r.waitingDays >= LONG_WAIT_DAYS;
@@ -845,7 +875,7 @@ function referralsScreen(ctx) {
         h('div', { class: 'cl-row-act' }, h('p', { class: 'cl-booked', 'data-test': 'booked-now' }, `Booked: ${done.words}`), mistakeBooking(r, done.appointmentId, done.words))));
     }
     return h('li', { class: `cl-ref${long ? ' is-long' : ''}`, 'data-code': r.code, 'data-service': r.service, 'data-state': 'waiting' }, head,
-      mayBook || mayClose ? h('div', { class: 'cl-row-act' },
+      mayBook || mayClose || mayRecord ? h('div', { class: 'cl-row-act' },
         mayBook ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-expanded': String(openPanels.has(key)), 'data-test': 'book-open',
           onclick: () => {
             const was = openPanels.has(key);
@@ -854,7 +884,7 @@ function referralsScreen(ctx) {
             draw();
           } }, openPanels.has(key) ? 'Close' : 'Book') : null,
         mayBook && openPanels.has(key) ? bookBox(r) : null,
-        mistakeReferral(r)) : null);
+        mistakeReferral(r), recordBox(r)) : null);
   }
   function draw() {
     if (!data) return;
@@ -875,7 +905,7 @@ function referralsScreen(ctx) {
       const words = at ? slotWords(at.date, at.slotTime) : 'a later date';
       return h('li', { class: 'cl-ref is-booked', 'data-code': r.code, 'data-service': r.service, 'data-state': 'booked' },
         h('div', { class: 'cl-row-text' }, h('p', { class: 'cl-who' }, h('b', {}, r.label), h('span', {}, r.serviceWord), r.clash ? h('span', { class: 'chip cl-long', 'data-test': 'clash', title: 'Opened twice, on two devices that were not connected: it may be two people. Check both against your site\'s own list.' }, 'Opened twice: check your list') : null), h('p', { class: 'cl-booked' }, `Booked: ${words}`)),
-        at && at.atMs > nowMs ? h('div', { class: 'cl-row-act' }, mistakeBooking(r, id, words)) : null);
+        (at && at.atMs > nowMs) || mayRecord ? h('div', { class: 'cl-row-act' }, at && at.atMs > nowMs ? mistakeBooking(r, id, words) : null, recordBox(r)) : null);
     };
     const counts = (id) => (id === 'all' ? first.length : first.filter((r) => r.service === id).length);
     setKids(box,

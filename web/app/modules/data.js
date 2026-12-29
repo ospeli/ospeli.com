@@ -124,7 +124,7 @@ function deviceLabel(e) {
 // cell as data-action and title.
 export function actionLabel(e, places = new Map()) {
   if (e.action === 'data.exported' && e.detail?.locked === true) return 'Data exported, locked with a passphrase';
-  const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded', 'walks.exported': 'Walks file saved', 'clock.went-back': 'Phone clock went back', 'month.exported': 'Month saved as a spreadsheet file (CSV)' }[e.action];
+  const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded', 'walks.exported': 'Walks file saved', 'clock.went-back': 'Phone clock went back', 'month.exported': 'Month saved as a spreadsheet file (CSV)', 'code.record-downloaded': 'Patient code\'s record downloaded (CSV)' }[e.action];
   if (plain) return plain;
   // The backup reminder switched on the Data page (panel call 16 Dec 2026).
   if (e.action === REMINDER_ACTION) return e.detail?.on === false ? 'Backup reminder turned off' : 'Backup reminder turned on';
