@@ -48,8 +48,12 @@ export async function exampleDataNotice(core) {
     + 'To see the example hospital as of now, make it again on the Data and audit page.');
 }
 
+// The tiles whose own definitions count at one moment ("at the time shown"), not over the 7 days.
+// Now's line over Key numbers names them too (night list 2 item 2).
+export const POINT_IN_TIME = ['occupancy', 'open-work-orders', 'overdue-work-orders'];
+
 function definitionDialog(kpi, res, kctx) {
-  const pointInTime = ['occupancy', 'open-work-orders', 'overdue-work-orders'].includes(kpi.id);
+  const pointInTime = POINT_IN_TIME.includes(kpi.id);
   const row = (label, text) => h('div', { class: 'def-row' }, h('dt', {}, label), h('dd', {}, text));
   const close = h('button', { class: 'btn btn-ghost', type: 'button', 'data-close': '' }, 'Close');
   const dlg = h('dialog', { class: 'kpi-dialog', 'aria-labelledby': `kpi-${kpi.id}-title` },

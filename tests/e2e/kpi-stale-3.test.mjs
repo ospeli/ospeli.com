@@ -17,6 +17,8 @@ for (const width of [360, 390, 1280]) {
     const { context, page, errors } = await openPage(env, { width, clock: MADE, timezoneId: 'UTC', locale: 'en-GB' });
     // Fresh example data: no notice, numbers are current.
     assert.equal(await page.locator('[data-test="kpi-stale"]').count(), 0);
+    // The line over the tiles names the ones counted at one moment, not "Last 7 days" (night list 2 item 2).
+    assert.match(await page.locator('[data-test="now-keys"] [data-test="kpi-period"]').textContent(), /^Bed occupancy, open work orders and late work orders are counts now; the others cover the last 7 days\./);
     await page.clock.setSystemTime(new Date(LATER));
     await page.reload();
     await page.waitForSelector('html[data-ready="true"]');

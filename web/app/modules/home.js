@@ -10,7 +10,7 @@ import { roleById } from '../core/model.js';
 import { siteHHMM, siteDate } from '../core/site-clock.js';
 import { SITE_DEVICES } from '../core/site.js';
 import { currentHour, siteShape } from '../core/example-site.js';
-import { kpiContext, kpiTiles, kpiTilesCounting } from './kpi-tiles.js';
+import { kpiContext, kpiTiles, kpiTilesCounting, POINT_IN_TIME } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
 import { stepsInSeconds } from '../core/walk.js';
 import { waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
@@ -70,6 +70,15 @@ const pageName = (id) => CHIP_NAMES[id] || moduleById(id)?.name || id;
 // 'own': they are the department's own, under "Key numbers". A department id: they belong to that
 // department, and are shown under its name with words that say they are not this department's own
 // (crew night 7 item 1: the emergency department sees them under "Whole hospital").
+// The line over Key numbers (night list 2 item 2): it names each tile counted at one moment, as the
+// bed board's line does (70f1527a), not "Last 7 days" over all of them.
+export function keyNumbersPeriod(ids) {
+  const now = KPIS.filter((k) => !k.diagnostic && ids.includes(k.id) && POINT_IN_TIME.includes(k.id)).map((k, i) => (i ? k.name.toLowerCase() : k.name));
+  const tail = 'Tap a number to see how it is defined.';
+  if (!now.length) return `Last 7 days, calculated from the event log. ${tail}`;
+  const names = now.length === 1 ? now[0] : `${now.slice(0, -1).join(', ')} and ${now[now.length - 1]}`;
+  return `${names} ${now.length === 1 ? 'is a count' : 'are counts'} now; the others cover the last 7 days. All are calculated from the event log. ${tail}`;
+}
 export function keyNumbersFor(dept) {
   if (!dept?.keyNumbers) return null;
   if (dept.keyNumbers === 'own') return { own: true, heading: 'Key numbers', words: null };
@@ -629,7 +638,7 @@ export async function render(el, ctx) {
   const keyNumbers = beds.length && keys ? h('section', { class: 'section', style: keysFirst ? 'margin-top:0' : null, 'aria-labelledby': 'kpi-h', 'data-test': 'now-keys' },
     h('h2', { id: 'kpi-h' }, keys.heading),
     keys.words ? h('p', { class: 'kpi-whose', 'data-test': 'kpi-whose' }, keys.words) : null,
-    h('p', { class: 'meta' }, 'Last 7 days, calculated from the event log. Tap a number to see how it is defined.'),
+    h('p', { class: 'meta', 'data-test': 'kpi-period' }, keyNumbersPeriod(kpiIds)),
     keysBox) : null;
   const shortcuts = [
     h('h2', { class: 'section', style: !keysFirst ? 'margin-top:0' : null }, 'Your pages'),
