@@ -35,6 +35,8 @@ export const STAGE_ID_PATTERN = '^[a-z][a-z0-9.-]{1,40}$';
 
 // What every screen and summary that opens or lists codes says (decision record 2026-11-20, #151).
 export const SITE_LIST_WORDS = 'Ospeli does not identify patients. Your site holds the list that links a code to a person; code and list together are personal data.';
+// Who may download one code's record (#151 point 8, export only; core/code-commands.js codeRecordCsv).
+export const CODE_RECORD_ROLES = ['outpatient-manager'];
 
 export const CODE_STATES = { open: { name: 'Open' }, closed: { name: 'Closed' } };
 // How the episode began. A pick, never text.
