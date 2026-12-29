@@ -143,3 +143,23 @@ test('#50 item 2: the Agents page and agents.md say a count with no next row is 
   assert.equal((page.match(new RegExp(said.source, 'g')) || []).length, 2, 'both places on the Agents page');
   assert.match(md, said);
 });
+
+// A start with nothing waiting writes nothing (no setting stored, no other tab told); and the setting's
+// read-modify-write may run its step again on what another tab wrote (#158): nothing is written twice.
+test('#50 item 2: a start with nothing waiting writes nothing; a step run twice writes each count once', async () => {
+  const { core, skip } = await setup();
+  const told = [];
+  core.onChange(({ kind, detail }) => { if (kind === 'meta') told.push(detail?.id); });
+  assert.equal(await flushRefusals(core), 0);
+  assert.deepEqual(told, []);
+  const orig = core.swapMeta.bind(core);
+  core.swapMeta = (id, fn, fb) => orig(id, async (raw) => { await fn(raw == null ? raw : structuredClone(raw)); return fn(raw); }, fb);
+  for (let i = 0; i < 3; i++) await board(core);
+  assert.equal(await flushRefusals(core), 1);
+  assert.equal((await refusals(core)).filter((e) => e.detail.flushed === 'start').length, 1);
+  for (let i = 0; i < 3; i++) await board(core);
+  skip(8 * 864e5);
+  await assert.rejects(runCommand(core, 'ospeli_beds_get', { bedId: 'ward-a1-bed-01' }, agent('bed-manager', 'looper')), off);
+  assert.equal((await refusals(core)).filter((e) => e.detail.flushed === 'prune').length, 1);
+  assert.equal(await seen(core), 1);
+});
