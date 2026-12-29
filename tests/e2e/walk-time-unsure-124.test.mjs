@@ -161,6 +161,12 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.locator('[data-test="walk-unsure"]').tap();
     await page.waitForFunction(() => document.querySelector('[data-test="walk-unsure"]')?.getAttribute('aria-pressed') === 'false');
     assert.equal((await stored(page)).steps[0].unsure, undefined, 'a second tap takes it back');
+    // Security read, 29 Dec: Undo of that second tap puts the mark back, and the words say so.
+    await page.locator('[data-test="walk-undo"]').tap();
+    await page.waitForFunction(() => /Undone\. Time unsure marked again\./.test(document.querySelector('[data-test="walk-status"]')?.textContent || ''));
+    assert.equal((await stored(page)).steps[0].unsure, true, 'the mark is back');
+    assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
+    assert.deepEqual(await seriousFaults(page), [], 'axe: after Undo');
     assert.deepEqual(errors, []);
     await context.close();
   });

@@ -9289,6 +9289,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -9930,6 +9934,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -10569,6 +10577,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -11208,6 +11220,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -11865,6 +11881,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -12506,6 +12526,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -13149,6 +13173,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -13859,6 +13887,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -14529,6 +14561,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -15191,6 +15227,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -15844,6 +15884,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -16485,6 +16529,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -17132,6 +17180,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -17785,6 +17837,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -18426,6 +18482,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },
@@ -19076,6 +19136,10 @@
           },
           "undone": {
             "type": "string"
+          },
+          "unsureNow": {
+            "type": "boolean",
+            "description": "After an Undo of a \"time unsure\" tap (undone \"unsure\"): true when that step is marked unsure again, false when the mark is taken off."
           }
         }
       },

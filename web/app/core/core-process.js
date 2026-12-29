@@ -710,7 +710,8 @@ const WALK_VIEW = {
       notSeenSec: { type: 'integer', description: 'Seconds not seen (paused) inside the steps and waits so far: neither waiting nor hands-on.' }, elapsedSec: { type: 'integer', description: 'The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true.' } } },
   },
 };
-const WALK_WRITE_OUTPUT = { type: 'object', required: ['status', 'walk'], properties: { status: { type: 'string', enum: ['done'] }, walk: WALK_VIEW, mapId: MAP_ID, undone: { type: 'string' } } };
+const WALK_WRITE_OUTPUT = { type: 'object', required: ['status', 'walk'], properties: { status: { type: 'string', enum: ['done'] }, walk: WALK_VIEW, mapId: MAP_ID, undone: { type: 'string' },
+  unsureNow: { type: 'boolean', description: 'After an Undo of a "time unsure" tap (undone "unsure"): true when that step is marked unsure again, false when the mark is taken off.' } } };
 // A first walk's department list with what has happened to each step so far (the tap-through sheet).
 function listView(w, steps) {
   const list = walkList(w);
@@ -1053,8 +1054,10 @@ const WALK_COMMANDS = [
     summary: 'Take back the last tap on the walk in progress: a step that just started goes back to waiting; a step that just carried on after an interruption is interrupted again, as it was; a step that just ended runs again as if it had not been marked done; a pause that just began is dropped; a coming back that was just tapped is paused again; a time just marked unsure (ospeli_walks_step_unsure) is as it was before.',
     mutate: (w) => {
       if (!w.current && !w.steps.length && !(w.pauses || []).length && !(w.skipped || []).length) throw new CommandError('conflict', 'There is nothing to undo yet.', { state: 'waiting' });
+      const tapped = w.last === 'unsure' ? w.unsureTap : null;
       const undone = undoLast(w);
-      return { undone, audit: { undone } };
+      // Undo of a "Time unsure" tap puts the mark back as it was: say which way (security read, 29 Dec).
+      return { undone, ...(undone === 'unsure' && tapped ? { unsureNow: !!w.steps[tapped.i]?.unsure } : {}), audit: { undone } };
     },
   }),
   walkWrite({
