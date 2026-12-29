@@ -1,6 +1,7 @@
 // Saving this phone's backup: the Data page's "Export JSON" and the clinic day's "Save today's backup"
 // (the backup reminder, panel call 16 Dec 2026) save the same file, made here once: one JSON file with
-// the site's set-up, the event log and the audit trail (core exportData). Nothing is sent anywhere: the
+// the site's set-up, the event log and the audit trail (core exportData), marked `actorsVerified: false`
+// with one sentence saying the browser cannot prove who tapped (#64 fix 4). Nothing is sent anywhere: the
 // browser saves the file on the phone, and only after a person's tap. Works the same with AI off.
 // In the core so a module's screen (the clinic day) may use it (module packs: a module imports the core).
 import { PRACTICE_REFUSED } from './core.js';
