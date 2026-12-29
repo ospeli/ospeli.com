@@ -27,7 +27,7 @@
 // a walk source on the map's step): title, owner role, state and dates, never a name. An action
 // already here (same title, same step) is not added twice; one moved on further elsewhere (in
 // progress, done, checked) is moved on here too.
-import { walkRecords, storedWalks, MAX_WALKS_PER_MAP, waitReasonText } from './walk.js';
+import { walkRecords, storedWalks, MAX_WALKS_PER_MAP, MAX_WAIT_NOTES, waitReasonText } from './walk.js';
 import { inDateOrder, markInStartOrder, addedBeforeMark } from './walk-order.js';
 import { personalDetailIn, personNameIn } from './processmap.js';
 import { PRACTICE_REFUSED } from './core.js';
@@ -164,7 +164,7 @@ export function readWalkFile(text) {
       if (!isTime(r.startedAt) || !(r.finishedAt == null || isTime(r.finishedAt))) return damaged(`${w}, its times`);
       if (!Array.isArray(r.steps) || r.steps.length > 200) return damaged(`${w}, its steps`);
       const secs = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-      if (!r.steps.every((s) => isObj(s) && secs(s.waitSec) && secs(s.workSec) && (s.stepId == null || typeof s.stepId === 'string'))) return damaged(`${w}, its steps`);
+      if (!r.steps.every((s) => isObj(s) && secs(s.waitSec) && secs(s.workSec) && (s.stepId == null || typeof s.stepId === 'string') && tapsRead(s))) return damaged(`${w}, its steps`);
       if (r.finishWaitReason != null && !waitReasonText(r.finishWaitReason)) return damaged(`${w}, its reason`);
     }
   }
@@ -185,9 +185,22 @@ export function readWalkFile(text) {
   // pooling and change-mark fields), so a field added to a file by hand (say, patientName) is neither
   // stored on this phone nor sent on in its next walks file. Left out, not refused: a phone on another
   // build may not write every field, and no walk or time is lost by leaving one out.
-  const maps = f.maps.map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => MAP_FILE_KEYS.has(k))));
+  // Security read of 29 Dec: a walk's step keeps only the fields core/walk.js recordFromWalk writes, the same way.
+  const keep = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.has(k)));
+  const maps = f.maps.map((m) => ({ ...keep(m, MAP_FILE_KEYS), walks: m.walks.map((r) => ({ ...r, steps: r.steps.map((x) => keep(x, STEP_FILE_KEYS)) })) }));
   return { file: { ...f, maps } };
 }
+// Where a step's taps fell and when each note was made (#124 items 4 and 5, #223 item 1), and "time
+// unsure": whole seconds from the walk's start, a start not after its end, one time per note counted.
+const wholeSecs = (v) => Number.isInteger(v) && v >= 0;
+function tapsRead(s) {
+  if (![s.startSec, s.endSec].every((v) => v == null || wholeSecs(v))) return false;
+  if (s.startSec != null && s.endSec != null && s.startSec > s.endSec) return false;
+  if (s.notedAtSec != null && !(Array.isArray(s.notedAtSec) && s.notedAtSec.length <= MAX_WAIT_NOTES && s.notedAtSec.length === s.notedInWait && s.notedAtSec.every(wholeSecs))) return false;
+  return s.unsure == null || typeof s.unsure === 'boolean';
+}
+export const STEP_FILE_KEYS = new Set(['stepId', 'name', 'role', 'waitSec', 'workSec', 'waitNotSeenSec', 'workNotSeenSec', 'interrupted', 'interruptedWaitSec', 'interruptions',
+  'waitReason', 'stopReason', 'typed', 'nameFrom', 'roleFrom', 'again', 'afterVisit', 'moment', 'notedInWait', 'msg', 'inWait', 'handsOn', 'startSec', 'endSec', 'notedAtSec', 'unsure']);
 export const MAP_FILE_KEYS = new Set(['title', 'start', 'from', 'today', 'proposed', 'tried', 'hidden', 'revision', 'nextStep', 'createdAt', 'createdByRole', 'updatedAt',
   'agreed', 'walk', 'walks', 'changeAfterWalk', 'changeMovedAt', 'changeCleared', 'siteId', 'example', 'pool', 'alsoPool', 'actions']);
 
