@@ -99,3 +99,30 @@ for (const [width, height] of SIZES) {
     await context.close();
   });
 }
+
+// Night list 3 item 1b (29 Dec): a download whose audit entry fails at commit says so in the same words
+// as the clinic runner ("Not saved. This phone could not save (<name>)."), never the browser's own.
+for (const [width, height] of SIZES) {
+  test(`night list 3 item 1b at ${width}x${height}: a code record whose audit entry fails at commit says "Not saved. This phone could not save (UnknownError).", never the browser's words`, { timeout: 120000 }, async () => {
+    const { context, page, errors } = await at(width, height, 'outpatient-manager');
+    await page.waitForSelector('[data-test="waiting"] > li');
+    const row = page.locator('[data-test="waiting"] > li[data-state="waiting"]').first();
+    const code = await row.getAttribute('data-code');
+    await row.locator('[data-test="code-record"] > summary').tap();
+    const btn = row.locator('[data-test="code-record-download"]');
+    await btn.waitFor();
+    // From here a stand-in store: each write is taken, then fails at commit with the browser's own error,
+    // as IndexedDB's transaction does when it aborts (IDBAdapter answers with the transaction's error).
+    await page.evaluate(() => {
+      window.ospeli.core.db._write = () => new Promise((resolve, reject) => setTimeout(() => reject(new DOMException('The write did not commit (stand-in).', 'UnknownError')), 0));
+    });
+    await btn.tap();
+    const status = row.locator('[data-test="code-record-status"]');
+    await status.filter({ hasText: 'Not saved' }).waitFor();
+    assert.equal((await status.textContent()).trim(), 'Not saved. This phone could not save (UnknownError).');
+    await checkPart(page, `[data-code="${code}"] [data-test="code-record"]`);
+    // The whole error goes to the console, for whoever looks into it; nothing else.
+    assert.deepEqual(errors.filter((e) => !e.startsWith('Ospeli: this phone could not save.')), []);
+    await context.close();
+  });
+}
