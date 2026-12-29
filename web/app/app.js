@@ -1151,6 +1151,8 @@ async function boot() {
   document.documentElement.dataset.ready = 'true';
   mark('ready');
   loadRest();
+  // Agent refusals counted on this phone but not yet in the audit trail are written now (#50 item 2).
+  commands.flushRefusals(core).catch(() => { /* nothing to show a person: the Agents screen still counts them */ });
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* the app still works online */ });
