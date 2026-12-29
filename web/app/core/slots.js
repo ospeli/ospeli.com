@@ -253,6 +253,9 @@ function noteOtherClose(a, e) {
   if (a.otherCloses.length < 5) a.otherCloses.push({ kept: kept[1], keptAt: a.closedAt, other: other[1], at: e.at, byRole: e.actorRole ?? null });
 }
 
+// A service id from an event: lower-case letters, digits and hyphens, as slotCatalogue checks each one,
+// and never a name every object has (constructor, toString). null otherwise.
+const serviceId = (v) => (typeof v === 'string' && TYPE_ID.test(v) && !(v in Object.prototype) ? v : null);
 export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue = null } = {}) {
   const { sessionTypes } = catalogue || slotCatalogue(packs, null);
   const templates = new Map();
@@ -265,7 +268,8 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
     const d = e.data || {};
     if (e.subject && OTHER_CLOSE(e)) { const a = appointments.get(e.subject); if (a && !isOpenAppointment(a)) noteOtherClose(a, e); }
     switch (e.type) {
-      case 'code.opened': if (!codes.has(e.subject)) codes.set(e.subject, { code: e.subject, service: typeof d.service === 'string' ? d.service : null, openedAt: e.at, closedAt: null }); break;
+      // Security read, 29 Dec: a service is an id, as every service is declared (TYPE_ID), never any text.
+      case 'code.opened': if (!codes.has(e.subject)) codes.set(e.subject, { code: e.subject, service: serviceId(d.service), openedAt: e.at, closedAt: null }); break;
       case 'code.closed': { const c = codes.get(e.subject); if (c && !c.closedAt) c.closedAt = e.at; break; }
       case 'slot.template-set': {
         const v = { start: d.start, minutes: d.minutes, slotMinutes: d.slotMinutes, slotTypes: [...(d.slotTypes || [])], released: d.released !== false, from: d.from, at: e.at };
