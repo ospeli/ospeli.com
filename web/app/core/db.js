@@ -264,8 +264,8 @@ export class IDBAdapter {
   _copies(store, records) {
     return KEPT_STORES.includes(store) && records.length < BIG_BATCH ? records.map((r) => deepFreeze(copy(r))) : null;
   }
-  // The stores that are not kept (meta, audit) are written exactly as before: a single put answers
-  // when the request is accepted.
+  // The stores that are not kept (meta, audit): a single put answers when its write commits, like
+  // every other write here; a save that fails at commit is refused, not reported as saved (night list 2, item 4).
   async put(store, record, opts = {}) {
     if (opts.after !== undefined) {
       // The stored record is read inside this same transaction, so nothing can come between the
@@ -278,7 +278,7 @@ export class IDBAdapter {
         };
       }, (base) => mine && merged(base, mine, KEYS[store]));
     }
-    if (!KEPT_STORES.includes(store)) { await req(this._tx(store, 'readwrite').put(record)); return; }
+    if (!KEPT_STORES.includes(store)) return this._write(store, (os) => { os.put(record); }, () => null);
     await this.putMany(store, [record]);
   }
   putMany(store, records) {
