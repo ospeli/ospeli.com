@@ -128,7 +128,7 @@ const RECORD = {
     ownerRole: { type: ['string', 'null'], description: 'The role that owns the reply. Never a person.' }, ownerName: { type: ['string', 'null'] },
     ownerText: { type: ['string', 'null'], description: 'Whose it is in words: the owner role and the service, for example "Ward or department lead · Outpatients".' },
     clinicalSince: { type: ['string', 'null'], description: 'When it was passed to clinical review, while it is there: the time it happened (happenedAt) when one was given, otherwise when the mark was entered.' },
-    clinicalEnteredAt: { type: ['string', 'null'], description: 'While it is marked: when the mark was entered in Ospeli. The same as clinicalSince unless the mark was entered later than it happened (#352).' },
+    clinicalEnteredAt: { type: ['string', 'null'], description: 'While it is marked: when the mark was entered in Ospeli. The same as clinicalSince unless the mark was entered later than it happened (issue 352).' },
     clinicalEnteredBy: { type: ['string', 'null'], description: 'While it is marked: the role that entered the mark. A role, never a person.' },
     clinicalDays: { type: ['integer', 'null'], description: 'While it is marked as passed to clinical review: whole days since it was marked (since clinicalSince). null otherwise.' },
     receivedDays: { type: 'integer', description: 'Whole days since it was received.' },
@@ -667,7 +667,7 @@ export const COMMANDS = [
       type: 'object', required: ['record', 'timeline', 'actions', 'next', 'settings', 'guideOn'],
       properties: {
         asOf: TIME, synthetic: SYNTHETIC, record: RECORD,
-        timeline: { type: 'array', items: { type: 'object', required: ['step', 'at', 'role'], properties: { step: { type: 'string' }, stepName: { type: 'string' }, at: TIME, role: { type: 'string' }, roleName: { type: 'string' }, detail: { type: ['string', 'null'] }, happenedAt: { ...TIME, description: 'A clinical mark entered late (#352): when it happened. `at` is when it was entered.' } } } },
+        timeline: { type: 'array', items: { type: 'object', required: ['step', 'at', 'role'], properties: { step: { type: 'string' }, stepName: { type: 'string' }, at: TIME, role: { type: 'string' }, roleName: { type: 'string' }, detail: { type: ['string', 'null'] }, happenedAt: { ...TIME, description: 'A clinical mark entered late (issue 352): when it happened. `at` is when it was entered.' } } } },
         due: { type: 'object', description: 'Each due date and whether it was met. Example settings, set locally, not a standard.' },
         actions: { type: 'array', items: { type: 'object', properties: { id: ACTION_ID, what: { type: 'string' }, whatName: { type: 'string' }, ownerRole: { type: 'string' }, ownerName: { type: 'string' }, dueAt: TIME, note: { type: ['string', 'null'] }, typedBy: TYPED_BY, agreedAt: TIME, closedAt: { type: ['string', 'null'] }, late: { type: 'boolean' } } } },
         next: { type: 'array', items: { type: 'string', enum: Object.keys(STEPS) }, description: 'Steps the caller\'s role can take now (ospeli_experience_record_update).' },
