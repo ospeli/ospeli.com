@@ -413,16 +413,12 @@ export { addDays, localInstant, shortDate };
 
 // ---- the slip for the patient (#151 point 4) ----
 // What the desk prints or copies for a patient on the queue: the patient number in large type, the
-// service, the clinic and the booked time. Only these: paper and pasted text leave the phone, so no
-// name, no other time and no id goes on it (panel 28 Dec). Built when asked; nothing is stored.
+// clinic (the service, by the name the site gave it) and the booked time. Only these: paper and pasted
+// text leave the phone, so no name, no other time, no id, and neither the room or place nor the site
+// goes on it (panel 28 Dec, item 4; security read, 29 Dec). Built when asked; nothing is stored.
 export function slipOf(p, clinic) {
-  const service = clinic?.serviceWord || 'Clinic';
-  const place = clinic?.name && clinic.name.startsWith(`${service}, `) ? clinic.name.slice(service.length + 2) : null;
-  // The site once: a place named for its site already ("Consulting rooms (Main site)") is not given it again.
-  const site = clinic?.siteName && !(place || '').includes(clinic.siteName) ? clinic.siteName : null;
-  const where = [place, site].filter(Boolean).join(', ');
   // A walk-in has no booked time; the slip says "Walk-in" and makes none up (no booked-time words, #402).
-  return { code: codeLabel(p.code).replace(/^Patient /, ''), label: codeLabel(p.code), service, clinic: where || clinic?.name || service,
+  return { code: codeLabel(p.code).replace(/^Patient /, ''), label: codeLabel(p.code), clinic: clinic?.serviceWord || 'Clinic',
     booked: p.slotTime ? `Booked for ${p.slotTime}` : 'Walk-in' };
 }
-export const slipText = (s) => [s.label, s.service, s.clinic, s.booked].join('\n');
+export const slipText = (s) => [s.label, s.clinic, s.booked].join('\n');

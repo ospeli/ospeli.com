@@ -179,7 +179,7 @@ for (const [width, height] of SIZES) {
 }
 
 for (const [width, height] of SIZES) {
-  test(`#151 point 4 at ${width}x${height}: the desk's slip for a waiting patient shows the number large, the service, clinic and booked time only; Print prints only the slip; Copy; nothing stored`, { timeout: 120000 }, async () => {
+  test(`#151 point 4 at ${width}x${height}: the desk's slip for a waiting patient shows the number large, the clinic and booked time only (no place, no site); Print prints only the slip; Copy; nothing stored`, { timeout: 120000 }, async () => {
     const { context, page, errors } = await at(width, height, 'clinic-receptionist', 'queue');
     await page.waitForSelector('.cl-rows > li [data-test="slip"]');
     const kept = () => page.evaluate(async () => ({ events: (await window.ospeli.core.events()).length, audit: (await window.ospeli.core.auditLog()).length,
@@ -199,9 +199,9 @@ for (const [width, height] of SIZES) {
     const card = row.locator('[data-test="slip-card"]');
     await card.waitFor();
     const lines = await card.locator('p').allTextContents();
-    assert.deepEqual(lines.slice(0, 3), ['Patient number', p.label.replace(/^Patient /, ''), q.clinic.serviceWord]);
-    assert.equal(lines.length, 5);
-    assert.equal(lines[4], p.slotTime ? `Booked for ${p.slotTime}` : 'Walk-in');
+    // Security read, 29 Dec: the clinic's name, never its place or site (panel record item 4).
+    assert.deepEqual(lines, ['Patient number', p.label.replace(/^Patient /, ''), q.clinic.serviceWord, p.slotTime ? `Booked for ${p.slotTime}` : 'Walk-in']);
+    for (const where of [q.clinic.siteName, q.clinic.name.slice(q.clinic.serviceWord.length + 2)].filter(Boolean)) assert.ok(!(await card.textContent()).includes(where), `not on the slip: ${where}`);
     assert.ok(parseFloat(await card.locator('.cl-slip-code').evaluate((e) => getComputedStyle(e).fontSize)) >= 48, 'the number at 48 px or more');
     assert.doesNotMatch(await card.textContent(), /apt-|pc-|ses-|arrived|waiting/i, 'no id, step or wait on the slip');
     await checkPart(page, `[data-appointment="${id}"] [data-test="slip"]`);
@@ -216,11 +216,11 @@ for (const [width, height] of SIZES) {
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     await page.emulateMedia({ media: 'screen' });
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains('print-slip') || !!document.querySelector('.print-slip-root')), false);
-    // Copy: the same four things as text.
+    // Copy: the same three things as text.
     await page.evaluate(() => { window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t); } } }); });
     await row.locator('[data-test="slip-copy"]').tap();
     await page.waitForFunction(() => window.__copied.length === 1);
-    assert.equal(await page.evaluate(() => window.__copied[0]), [p.label, q.clinic.serviceWord, lines[3], lines[4]].join('\n'));
+    assert.equal(await page.evaluate(() => window.__copied[0]), [p.label, q.clinic.serviceWord, lines[3]].join('\n'));
     assert.deepEqual(await kept(), before, 'nothing stored: no event, no audit entry, nothing kept on the phone');
     assert.deepEqual(errors, []);
     await context.close();

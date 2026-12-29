@@ -511,7 +511,6 @@ function queueScreen(ctx) {
     const card = h('div', { class: 'cl-slip', 'data-test': 'slip-card' },
       h('p', { class: 'cl-slip-label' }, 'Patient number'),
       h('p', { class: 'cl-slip-code' }, sl.code),
-      h('p', { class: 'cl-slip-line' }, sl.service),
       h('p', { class: 'cl-slip-line' }, sl.clinic),
       h('p', { class: 'cl-slip-line' }, sl.booked));
     return detailsBox('Slip', 'slip', `slip:${p.appointmentId}`,
