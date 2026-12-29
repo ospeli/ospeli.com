@@ -13,7 +13,7 @@
 // stands still and the button opens the walk at "Finish walk" (it never finishes the walk itself).
 // Text people typed (the walk's title, step names) is only ever set as text, never as HTML.
 import { h } from './ui.js';
-import { fmtClock } from '../core/durations.js';
+import { fmtClock, stepOnButton } from '../core/durations.js';
 
 const WALK_HREF = '#/process/walk';
 const isUnnamedTitle = (t) => /^Walk \d+$/.test(t || '');
@@ -81,8 +81,9 @@ export function ribbonModel(w) {
   // After the patient left: the button opens the walk screen at its Finish button. The walk is never
   // finished from another page: the walk screen's own question (and "Check the names") comes first.
   else if (ph.allDone) act = { open: true, label: 'Finish walk', name: 'Finish walk: opens the walk to check and finish' };
-  else if (under === 'step') act = { cmd: 'ospeli_walks_step_done', input: {}, label: `${name || 'Step'} done`, said: `${name || `Step ${n}`} done. Waiting.`, note: `${name || `Step ${n}`} done. ${UNDO}`, thenOpen: !(rp && rp.now) && !w.running?.name };
-  else if (resume) act = { cmd: 'ospeli_walks_step_start', input: { resume: true }, label: `${name || 'Step'} carries on`, said: 'The same step carries on. Hands-on.', note: `${name || `Step ${n}`} carries on. ${UNDO}` };
+  // stepOnButton: a step named for its end ("Test or scan done") reads once with the button's own word (site faults, 28 Dec).
+  else if (under === 'step') act = { cmd: 'ospeli_walks_step_done', input: {}, label: `${name ? stepOnButton(name) : 'Step'} done`, said: `${name ? stepOnButton(name) : `Step ${n}`} done. Waiting.`, note: `${name ? stepOnButton(name) : `Step ${n}`} done. ${UNDO}`, thenOpen: !(rp && rp.now) && !w.running?.name };
+  else if (resume) act = { cmd: 'ospeli_walks_step_start', input: { resume: true }, label: `${name ? stepOnButton(name) : 'Step'} carries on`, said: 'The same step carries on. Hands-on.', note: `${name ? stepOnButton(name) : `Step ${n}`} carries on. ${UNDO}` };
   else {
     const unnamedBefore = !!last && !last.named ? last.n : null;
     // A repeat walk names its list step too: the core records a moment only by its place on the list (#211 item 2).
@@ -91,7 +92,7 @@ export function ribbonModel(w) {
     // A moment (the patient arrived, left; a result came back) is one tap with no hands-on time:
     // the tap says what was saved, as the walk screen does ("Arrived saved.").
     if (ph.moment) act = { cmd: 'ospeli_walks_step_start', input, label: momentWords(ph.next), said: `${ph.next.name} saved.`, unnamedBefore, note: `${ph.next.name} saved. ${before}` };
-    else act = { cmd: 'ospeli_walks_step_start', input, label: `${name || 'Step'} starts`, said: `${name || `Step ${n}`} started. Hands-on.`, unnamedBefore, note: `${name || `Step ${n}`} started. ${before}` };
+    else act = { cmd: 'ospeli_walks_step_start', input, label: `${name ? stepOnButton(name) : 'Step'} starts`, said: `${name ? stepOnButton(name) : `Step ${n}`} started. Hands-on.`, unnamedBefore, note: `${name ? stepOnButton(name) : `Step ${n}`} started. ${before}` };
   }
   return { title, n, of, stepWords, words, segs, act, state: w.state, phase: ph.allDone ? 'done' : ph.ready ? 'ready' : w.state };
 }

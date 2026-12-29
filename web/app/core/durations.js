@@ -73,3 +73,9 @@ export function fmtClock(sec) {
   const two = (n) => String(n).padStart(2, '0');
   return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
 }
+
+// A step's name on a button that adds its own "starts", "done" or "carries on" (site faults, 28 Dec):
+// a step named for its end ("Test or scan done") read "Test or scan done starts". The button drops a
+// trailing "done" from the name; the step keeps its name everywhere else. Here, not in core/walk.js,
+// so the walk ribbon reads it before the walk's own code is loaded (as fmtClock).
+export const stepOnButton = (name) => String(name).replace(/\s+done$/i, '');

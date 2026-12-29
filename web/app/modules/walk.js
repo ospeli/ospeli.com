@@ -22,7 +22,7 @@
 // button's step is "from the list", and the list's role is "from the list" until a person picks one.
 import { h } from './ui.js';
 import { fmtClock, clockOffsetMs, walkStateLine, sameButtonTwice, timesWords, MAX_WALKS_PER_MAP, roleGiven, roleWords, walkPractice } from '../core/walk.js';
-import { stepTime } from '../core/durations.js';
+import { stepTime, stepOnButton } from '../core/durations.js';
 import { listNumber, listNumberWord } from '../core/walk-order.js';
 import { handsOnRow, handsOnTarget } from './walk-hands-on.js';
 
@@ -796,7 +796,8 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     // The visit's list is used up: the one thing left to do is finish (#199 point 2). The core's own rule (walk.allDone),
     // so the walk screen, the ribbon and an agent's read say the same thing.
     const allDone = !step && !resume && !nextItem && !!w.allDone;
-    const mainText = allDone ? 'Finish walk' : step ? `${stepName || 'Step'} done` : resume ? `${stepName || 'Step'} carries on` : momentText || `${stepName || 'Step'} starts`;
+    const onButton = stepName ? stepOnButton(stepName) : 'Step'; // "Test or scan done" reads once (site faults, 28 Dec)
+    const mainText = allDone ? 'Finish walk' : step ? `${onButton} done` : resume ? `${onButton} carries on` : momentText || `${onButton} starts`;
     const starts = async ({ fresh = false, list = null } = {}) => {
       const p = pending(); const unnamedN = ui.sheet === true && !p ? data.walk.steps.length : 0;
       // Which step starts: the row that was tapped, or the step offered next (kept as "from the list").
