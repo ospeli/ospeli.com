@@ -19,7 +19,7 @@ import {
   KPIS as KPI_LIST, KPI_FUNCTIONS, roleLabel, ownerText, leftOutText, withoutClinicalText, themesBoard, monthBounds, monthOf, GUIDE_RULES, GUIDE_LEFT_OUT, guideReplyDue, replyTemplate,
   agreedReplyOf, lastUpdateOf, updatesGivenOf, undoableEntry, guideUpdateDue, newDateText, localDate, dayEnd, isDate, UNDO_MINUTES, UPDATE_EVERY_DAYS, NEW_DATE_MAX_DAYS,
   needsFollowUp, FOLLOW_UP_REFUSAL, WHAT_WAS_DONE_REFUSAL, onePersonIn, ONE_PERSON_ASK, SPOT_DONE_PICKS, spotDoneFor, LEFT_SATISFIED,
-  FOLLOW_UP_HOW, followUpDoneOf, followUpState, followUpsDue, followUpMeasure, followUpText, FOLLOW_UP_DEFINITION, CLINICAL_VIEW_ROLES,
+  FOLLOW_UP_HOW, followUpDoneOf, followUpState, followUpsDue, followUpMeasure, followUpText, FOLLOW_UP_DEFINITION, CLINICAL_VIEW_ROLES, clinicalMarkOf,
 } from './logic.js';
 
 export const id = 'feedback';
@@ -127,8 +127,10 @@ const RECORD = {
     theme: { type: ['string', 'null'] }, themeName: { type: ['string', 'null'] }, stage: STAGE, stageName: { type: 'string' },
     ownerRole: { type: ['string', 'null'], description: 'The role that owns the reply. Never a person.' }, ownerName: { type: ['string', 'null'] },
     ownerText: { type: ['string', 'null'], description: 'Whose it is in words: the owner role and the service, for example "Ward or department lead · Outpatients".' },
-    clinicalSince: { type: ['string', 'null'], description: 'When it was passed to clinical review, while it is there.' },
-    clinicalDays: { type: ['integer', 'null'], description: 'While it is marked as passed to clinical review: whole days since it was marked. null otherwise.' },
+    clinicalSince: { type: ['string', 'null'], description: 'When it was passed to clinical review, while it is there: the time it happened (happenedAt) when one was given, otherwise when the mark was entered.' },
+    clinicalEnteredAt: { type: ['string', 'null'], description: 'While it is marked: when the mark was entered in Ospeli. The same as clinicalSince unless the mark was entered later than it happened (#352).' },
+    clinicalEnteredBy: { type: ['string', 'null'], description: 'While it is marked: the role that entered the mark. A role, never a person.' },
+    clinicalDays: { type: ['integer', 'null'], description: 'While it is marked as passed to clinical review: whole days since it was marked (since clinicalSince). null otherwise.' },
     receivedDays: { type: 'integer', description: 'Whole days since it was received.' },
     receivedAt: TIME, ackDueAt: { type: ['string', 'null'] }, replyDueAt: { type: ['string', 'null'], description: 'Due dates are example settings, set locally, not a standard.' },
     daysToReplyDue: { type: ['number', 'null'], description: 'Days until the reply is due; negative when late; null once replied or not timed.' },
@@ -195,7 +197,7 @@ function out(r, svc, now, short = false, offsetMinutes = 0) {
     id: r.id, kind: r.kind, kindName: KINDS[r.kind]?.name || r.kind, serviceId: r.serviceId, serviceName: svc.get(r.serviceId)?.name || r.serviceId,
     theme: r.theme, themeName: r.theme ? THEMES[r.theme]?.name || r.theme : null, stage: r.stage, stageName: STAGES[r.stage],
     ownerRole: r.ownerRole, ownerName: r.ownerRole ? roleName(r.ownerRole) : null, ownerText: ownerText(r.ownerRole, svc.get(r.serviceId)?.name || r.serviceId),
-    clinicalSince: r.clinical ? r.clinicalAt : null, clinicalDays: r.clinical ? wholeDays(r.clinicalAt, now) : null, receivedDays: wholeDays(r.receivedAt, now),
+    clinicalSince: r.clinical ? r.clinicalAt : null, clinicalEnteredAt: clinicalMarkOf(r)?.enteredAt ?? null, clinicalEnteredBy: clinicalMarkOf(r)?.enteredBy ?? null, clinicalDays: r.clinical ? wholeDays(r.clinicalAt, now) : null, receivedDays: wholeDays(r.receivedAt, now),
     receivedAt: r.receivedAt, replyDueAt: r.replyDueAt,
     daysToReplyDue: t.daysToReplyDue, overdue: t.overdue, dueSoon: t.dueSoon, clinical: r.clinical,
   };
@@ -269,6 +271,7 @@ function verifyStep(records, input, role, at = null) {
   for (const k of ['followUpDate', 'followUpRole']) {
     if (step !== 'close' && input[k] != null) throw new CommandError('invalid-input', `The step ${step} takes no ${k}: leave it out.`);
   }
+  if (step !== 'clinical-review' && input.happenedAt != null) throw new CommandError('invalid-input', `The step ${step} takes no happenedAt: leave it out. Only the clinical review mark takes one.`);
   const lead = LEADS.includes(role);
   const owner = role === r.ownerRole;
   if (role && !(lead || (owner && OWNER_STEPS.includes(step)))) {
@@ -288,6 +291,7 @@ function verifyStep(records, input, role, at = null) {
   if (step === 'close' && r.stage !== 'replied' && input.outcome !== 'withdrawn') throw new CommandError('conflict', `${r.id.toUpperCase()} has no reply recorded yet. Record the reply first, or close it as withdrawn if the person withdrew it.`, { stage: r.stage });
   if (step === 'close') verifyFollowUp(r, input, at);
   if (step === 'clinical-review' && r.clinical) throw new CommandError('conflict', `${r.id.toUpperCase()} is already passed to clinical review.`);
+  if (step === 'clinical-review' && input.happenedAt != null) verifyHappened(r, input.happenedAt, at);
   if (step === 'clinical-return' && !r.clinical) throw new CommandError('conflict', `${r.id.toUpperCase()} is not with clinical review.`);
   return r;
 }
@@ -304,6 +308,21 @@ function verifyFollowUp(r, input, at) {
   if (!OWNER_ROLES.includes(who)) throw new CommandError('invalid-input', `Who follows it up is a role: one of ${OWNER_ROLES.join(', ')}. Never a person.`, { roles: OWNER_ROLES });
   if (at && date < localDate(at.now, at.offsetMinutes)) throw new CommandError('invalid-input', 'The follow-up date is in the past. Pick today or later.');
 }
+// #352 item 2 (backdating): a clinical mark entered late says when it happened. Not after the moment
+// it is entered, not before the record was received, and not before it last came back from clinical
+// review. Both times are kept: the event is at the entry and carries happenedAt, and the audit entry
+// names the role that entered it, when, and the time given. `at` is null for the screen's step list.
+function verifyHappened(r, happenedAt, at) {
+  const t = Date.parse(happenedAt);
+  if (typeof happenedAt !== 'string' || !Number.isFinite(t) || !/^\d{4}-\d{2}-\d{2}T/.test(happenedAt)) {
+    throw new CommandError('invalid-input', 'The time given for the mark (happenedAt) is not a date and time. Use the moment it was passed to clinical review, for example 2026-12-01T09:30:00.000Z.');
+  }
+  const id = r.id.toUpperCase();
+  if (at && t > Date.parse(at.now)) throw new CommandError('invalid-input', 'The time given for the mark (happenedAt) is after now. A mark entered late can say it happened earlier, never later than when it is entered. Leave it out if it happened just now.');
+  if (t < Date.parse(r.receivedAt)) throw new CommandError('invalid-input', `The time given for the mark (happenedAt) is before ${id} was received. Use a time on or after that.`, { receivedAt: r.receivedAt });
+  const back = r.clinicalPeriods.at(-1)?.to;
+  if (back && t < Date.parse(back)) throw new CommandError('invalid-input', `The time given for the mark (happenedAt) is before ${id} last came back from clinical review. Use a time on or after that.`, { returnedAt: back });
+}
 function stepEvents(r, input, role, at) {
   const s = input.step;
   if (s === 'acknowledge') return [ev(EVENT.acknowledged, r.id, role, at, { channel: input.channel })];
@@ -311,7 +330,7 @@ function stepEvents(r, input, role, at) {
   if (s === 'reply') return [...(r.acknowledgedAt ? [] : [ev(EVENT.acknowledged, r.id, role, at, { channel: input.channel })]), ev(EVENT.replied, r.id, role, at, { channel: input.channel })];
   if (s === 'set-owner') return [ev(EVENT.ownerSet, r.id, role, at, { ownerRole: input.ownerRole })];
   if (s === 'close') return [ev(EVENT.closed, r.id, role, at, { outcome: input.outcome, ...(input.followUpDate ? { followUpDate: input.followUpDate, followUpRole: input.followUpRole } : {}) })];
-  if (s === 'clinical-review') return [ev(EVENT.clinical, r.id, role, at)];
+  if (s === 'clinical-review') return [ev(EVENT.clinical, r.id, role, at, input.happenedAt != null ? { happenedAt: new Date(input.happenedAt).toISOString() } : null)];
   if (s === 'clinical-return') return [ev(EVENT.clinicalReturned, r.id, role, at)];
   return [ev(EVENT.shared, r.id, role, at)];
 }
@@ -648,7 +667,7 @@ export const COMMANDS = [
       type: 'object', required: ['record', 'timeline', 'actions', 'next', 'settings', 'guideOn'],
       properties: {
         asOf: TIME, synthetic: SYNTHETIC, record: RECORD,
-        timeline: { type: 'array', items: { type: 'object', required: ['step', 'at', 'role'], properties: { step: { type: 'string' }, stepName: { type: 'string' }, at: TIME, role: { type: 'string' }, roleName: { type: 'string' }, detail: { type: ['string', 'null'] } } } },
+        timeline: { type: 'array', items: { type: 'object', required: ['step', 'at', 'role'], properties: { step: { type: 'string' }, stepName: { type: 'string' }, at: TIME, role: { type: 'string' }, roleName: { type: 'string' }, detail: { type: ['string', 'null'] }, happenedAt: { ...TIME, description: 'A clinical mark entered late (#352): when it happened. `at` is when it was entered.' } } } },
         due: { type: 'object', description: 'Each due date and whether it was met. Example settings, set locally, not a standard.' },
         actions: { type: 'array', items: { type: 'object', properties: { id: ACTION_ID, what: { type: 'string' }, whatName: { type: 'string' }, ownerRole: { type: 'string' }, ownerName: { type: 'string' }, dueAt: TIME, note: { type: ['string', 'null'] }, typedBy: TYPED_BY, agreedAt: TIME, closedAt: { type: ['string', 'null'] }, late: { type: 'boolean' } } } },
         next: { type: 'array', items: { type: 'string', enum: Object.keys(STEPS) }, description: 'Steps the caller\'s role can take now (ospeli_experience_record_update).' },
@@ -677,7 +696,7 @@ export const COMMANDS = [
         'reply-date-agreed': 'New reply date agreed with the person who complained', 'update-given': 'Update given to the person who complained', 'followed-up': 'Followed up', 'entry-undone': 'Undone: entered by mistake' };
       return {
         asOf: now, synthetic: await isSynthetic(core), record: out(r, svc, now, false, offsetMinutes),
-        timeline: r.timeline.map((x) => ({ step: x.step, stepName: stepName[x.step] || x.step, at: x.at, role: x.role, roleName: roleName(x.role), detail: detail(x) })),
+        timeline: r.timeline.map((x) => ({ step: x.step, stepName: stepName[x.step] || x.step, at: x.at, role: x.role, roleName: roleName(x.role), detail: detail(x), ...(x.happenedAt ? { happenedAt: x.happenedAt } : {}) })),
         due: isTimed(r) ? { ackDueAt: r.ackDueAt, ackLate: t.ackLate, replyDueAt: r.replyDueAt, replyLate: t.replyLate, timed: true, clinical: r.clinical,
           note: r.clinical ? `${MARKED}. Both due dates stay as they were: the reply clock does not stop for clinical review. ${SETTINGS.basis}` : SETTINGS.basis } : null,
         actions: r.actions.map((a) => ({ id: a.id, what: a.what, whatName: ACTION_KINDS[a.what] || a.what, ownerRole: a.ownerRole, ownerName: roleName(a.ownerRole), dueAt: a.dueAt, note: a.note, typedBy: a.note == null ? null : a.agreedByRole, agreedAt: a.agreedAt, closedAt: a.closedAt, late: a.closedAt ? a.closedAt > a.dueAt : now > a.dueAt })),
@@ -705,6 +724,7 @@ export const COMMANDS = [
         outcome: enumOf(OUTCOMES, 'close: how it ended. Before a reply, only withdrawn.'),
         followUpDate: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$', description: 'close: the day the complaint is followed up, site local (YYYY-MM-DD), today or later. Needed to close a complaint unless it was withdrawn.' },
         followUpRole: { type: 'string', enum: OWNER_ROLES, description: 'close: the role that follows the complaint up. A role, never a person. Needed with followUpDate.' },
+        happenedAt: { ...TIME, description: 'clinical-review only, optional: when it was passed to clinical review, if earlier than now (a mark entered late or after being offline). Not after now, not before the record was received, not before it last came back from clinical review. Both times are kept and shown: when it happened and when it was entered, by which role. Days since marked count from this time; the reply measures still count from the entry.' },
         expectedState: { ...STAGE, description: 'The stage the caller last saw. If the record has moved on since, the command is refused (conflict).' },
       },
     },
@@ -728,7 +748,7 @@ export const COMMANDS = [
         stage = { acknowledge: 'acknowledged', reply: 'replied', close: 'closed', share: 'shared' }[input.step] || r.stage;
         return list;
       });
-      await core.recordAs(actor, `feedback.${input.step}`, input.recordId, { step: input.step, ...(input.channel ? { channel: input.channel } : {}), ...(input.ownerRole ? { ownerRole: input.ownerRole } : {}), ...(input.outcome ? { outcome: input.outcome } : {}), ...(input.followUpDate ? { followUpDate: input.followUpDate, followUpRole: input.followUpRole } : {}) });
+      await core.recordAs(actor, `feedback.${input.step}`, input.recordId, { step: input.step, ...(input.channel ? { channel: input.channel } : {}), ...(input.ownerRole ? { ownerRole: input.ownerRole } : {}), ...(input.outcome ? { outcome: input.outcome } : {}), ...(input.followUpDate ? { followUpDate: input.followUpDate, followUpRole: input.followUpRole } : {}), ...(input.happenedAt != null ? { happenedAt: new Date(input.happenedAt).toISOString() } : {}) });
       return { status: 'done', recordId: input.recordId, stage, events: recs.map((x) => x.seq) };
     },
     example: {

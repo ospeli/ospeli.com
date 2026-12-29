@@ -30612,14 +30612,28 @@
                     "string",
                     "null"
                   ],
-                  "description": "When it was passed to clinical review, while it is there."
+                  "description": "When it was passed to clinical review, while it is there: the time it happened (happenedAt) when one was given, otherwise when the mark was entered."
+                },
+                "clinicalEnteredAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "While it is marked: when the mark was entered in Ospeli. The same as clinicalSince unless the mark was entered later than it happened (#352)."
+                },
+                "clinicalEnteredBy": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "While it is marked: the role that entered the mark. A role, never a person."
                 },
                 "clinicalDays": {
                   "type": [
                     "integer",
                     "null"
                   ],
-                  "description": "While it is marked as passed to clinical review: whole days since it was marked. null otherwise."
+                  "description": "While it is marked as passed to clinical review: whole days since it was marked (since clinicalSince). null otherwise."
                 },
                 "receivedDays": {
                   "type": "integer",
@@ -31146,14 +31160,28 @@
                   "string",
                   "null"
                 ],
-                "description": "When it was passed to clinical review, while it is there."
+                "description": "When it was passed to clinical review, while it is there: the time it happened (happenedAt) when one was given, otherwise when the mark was entered."
+              },
+              "clinicalEnteredAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "While it is marked: when the mark was entered in Ospeli. The same as clinicalSince unless the mark was entered later than it happened (#352)."
+              },
+              "clinicalEnteredBy": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "While it is marked: the role that entered the mark. A role, never a person."
               },
               "clinicalDays": {
                 "type": [
                   "integer",
                   "null"
                 ],
-                "description": "While it is marked as passed to clinical review: whole days since it was marked. null otherwise."
+                "description": "While it is marked as passed to clinical review: whole days since it was marked (since clinicalSince). null otherwise."
               },
               "receivedDays": {
                 "type": "integer",
@@ -31403,6 +31431,12 @@
                     "string",
                     "null"
                   ]
+                },
+                "happenedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 40,
+                  "description": "A clinical mark entered late (#352): when it happened. `at` is when it was entered."
                 }
               }
             }
@@ -31631,6 +31665,12 @@
               "ops-manager"
             ],
             "description": "close: the role that follows the complaint up. A role, never a person. Needed with followUpDate."
+          },
+          "happenedAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "clinical-review only, optional: when it was passed to clinical review, if earlier than now (a mark entered late or after being offline). Not after now, not before the record was received, not before it last came back from clinical review. Both times are kept and shown: when it happened and when it was entered, by which role. Days since marked count from this time; the reply measures still count from the entry."
           },
           "expectedState": {
             "type": "string",
