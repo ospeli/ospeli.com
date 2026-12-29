@@ -244,6 +244,7 @@ test('390x844, a write that fails at commit on the clinic queue: the step says "
   const { context, page, errors } = await openPage(env, { ...PHONE, clock: T('09:00'), example: null, department: null });
   await ownSetUp(page);
   await setRole(page, 'clinic-receptionist');
+  assert.equal(await opens(page, '#/home'), null); // set-up ends on the queue: away and back, so the queue is drawn anew
   assert.equal(await opens(page, '#/clinics/queue'), null);
   await notNow(page);
   for (const sel of ['#main [data-test="add-here"]', '#main [data-test="add-clinic"][data-service="general-medicine"]', '#main [data-test="add-walk-in"]']) { await read(page); await page.locator(sel).first().tap(); }
