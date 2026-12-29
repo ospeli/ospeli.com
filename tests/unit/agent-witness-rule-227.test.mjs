@@ -44,6 +44,10 @@ const WITNESS_STEPS = {
   ospeli_slots_session_change: { field: 'change', values: ['held'] },
   ospeli_stores_order_step: { field: 'step', values: ['delivered'] },
   ospeli_publichealth_session_report: { field: 'outcome', values: ['held'] }, // #316: a session that ran, doses given
+  // Security read, 29 Dec (#316's open entries): the clean of a bed started, where a patient is now, babies in the spaces now.
+  ospeli_tasks_start: { field: 'task kind', values: ['bed-clean'] },
+  ospeli_codes_stage: { field: 'stage', values: ['birthing-room', 'postnatal'] },
+  ospeli_maternity_counts_set: { field: 'spacesInUse', values: ['sent'] },
 };
 // The shared action object (core/action-commands.js, ospeli/ospeli#274) is offered once a module
 // declares ACTION_SOURCES. Then marking an action done and recording whether it worked are on the rule.
@@ -58,9 +62,11 @@ const flaggedSteps = () => Object.fromEntries(raw().filter((c) => c.witness && c
   .map((c) => [c.name, { field: c.witness.field, values: [...c.witness.values].sort() }]));
 
 // Every call the rule covers: each whole command with its example input, and each witness step.
+// A step told by something other than one input field (witness.read) is its example's own input.
 const calls = () => [
   ...flaggedWhole().map((name) => ({ name, input: { ...commandByName(name).example.input } })),
-  ...Object.entries(flaggedSteps()).flatMap(([name, w]) => w.values.map((v) => ({ name, input: { ...commandByName(name).example.input, [w.field]: v } }))),
+  ...Object.entries(flaggedSteps()).flatMap(([name, w]) => (commandByName(name).witness.read ? [{ name, input: { ...commandByName(name).example.input } }]
+    : w.values.map((v) => ({ name, input: { ...commandByName(name).example.input, [w.field]: v } })))),
 ];
 
 async function site() {

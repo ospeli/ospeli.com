@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { loadSyntheticHospital, generateHospital } from '../../web/app/core/generator.js';
-import { runCommand, CommandError } from '../../web/app/core/commands.js';
+import { runCommand, commandByName, CommandError } from '../../web/app/core/commands.js';
 import { computeKpi } from '../../web/app/core/kpi.js';
 import { validate } from '../../web/app/core/schema.js';
 import { ROLES } from '../../web/app/core/model.js';
@@ -259,29 +259,33 @@ test('an agent may read the queue of its wards; what it asks to change waits for
   const all = await runCommand(core, 'ospeli_tasks_list', { limit: 500 }, human('coo'));
   assert.ok(all.total >= seen.total);
 
-  const before = await core.eventCount();
   // A job done is seen by a person who was there (#316): an agent's "done" is refused, nothing queued.
   await assert.rejects(runCommand(core, 'ospeli_tasks_complete', { taskId: id }, agent('ward-nurse')), (err) => code('forbidden')(err) && err.detail?.witness === true);
+  // So is the start of a bed's clean, which marks the bed being cleaned (security read, 29 Dec; #316's open entry).
+  await assert.rejects(runCommand(core, 'ospeli_tasks_start', { taskId: id }, agent('ward-nurse')), (err) => code('forbidden')(err) && err.detail?.witness === true);
   assert.equal((await core.proposals()).length, 0, 'nothing queued');
-  // A pick-up is still a proposal.
-  const prop = await runCommand(core, 'ospeli_tasks_start', { taskId: id }, agent('ward-nurse'));
+  // A person starts it; a hand-back is still a proposal.
+  await runCommand(core, 'ospeli_tasks_start', { taskId: id }, human('ward-nurse'));
+  const before = await core.eventCount();
+  const reason = commandByName('ospeli_tasks_release').input.properties.reason.enum[0];
+  const prop = await runCommand(core, 'ospeli_tasks_release', { taskId: id, reason }, agent('ward-nurse'));
   assert.equal(prop.status, 'proposed');
   assert.equal(prop.taskId, id);
-  assert.equal(prop.proposal.seenState, 'requested');
+  assert.equal(prop.proposal.seenState, 'started');
   assert.equal(await core.eventCount(), before, 'nothing changed');
-  assert.equal((await runCommand(core, 'ospeli_beds_get', { bedId: bed.id }, human('bed-manager'))).bed.state, 'vacated');
+  assert.equal((await runCommand(core, 'ospeli_beds_get', { bedId: bed.id }, human('bed-manager'))).bed.state, 'cleaning');
   // The same call again returns the proposal already waiting.
-  const again = await runCommand(core, 'ospeli_tasks_start', { taskId: id }, agent('ward-nurse'));
+  const again = await runCommand(core, 'ospeli_tasks_release', { taskId: id, reason }, agent('ward-nurse'));
   assert.equal(again.existing, true);
   // One open proposal per command for one task: a different input for the same task is refused.
-  await assert.rejects(runCommand(core, 'ospeli_tasks_start', { taskId: id, expectedState: 'requested' }, agent('ward-nurse')),
+  await assert.rejects(runCommand(core, 'ospeli_tasks_release', { taskId: id, reason, expectedState: 'started' }, agent('ward-nurse')),
     (err) => code('conflict')(err) && /same task/.test(err.message));
 
   const out = await runCommand(core, 'ospeli_proposals_accept', { id: prop.proposal.id }, human('ward-nurse'));
   assert.equal(out.status, 'accepted');
-  assert.equal((await runCommand(core, 'ospeli_beds_get', { bedId: bed.id }, human('bed-manager'))).bed.state, 'cleaning');
-  const entry = (await core.auditLog()).filter((a) => a.action === 'task.started').at(-1);
-  assert.deepEqual([entry.actorType, entry.actorRole], ['human', 'ward-nurse'], 'recorded as started by the person who accepted');
+  assert.equal((await runCommand(core, 'ospeli_beds_get', { bedId: bed.id }, human('bed-manager'))).bed.state, 'vacated');
+  const entry = (await core.auditLog()).filter((a) => a.action === 'task.released').at(-1);
+  assert.deepEqual([entry.actorType, entry.actorRole], ['human', 'ward-nurse'], 'recorded as handed back by the person who accepted');
 });
 
 test('attack: an agent cannot act outside its role or its wards, or on a task that is not open', async () => {
@@ -292,13 +296,16 @@ test('attack: an agent cannot act outside its role or its wards, or on a task th
   // Another ward's clean: the ward is not switched on for agents.
   const other = (await runCommand(core, 'ospeli_beds_board', {}, human('bed-manager'))).beds.find((b) => b.state === 'occupied' && b.wardId !== bed.wardId);
   await runCommand(core, 'ospeli_beds_mark_vacated', { bedId: other.id }, human('ward-nurse'));
-  await assert.rejects(runCommand(core, 'ospeli_tasks_start', { taskId: bedCleanId(other.id) }, agent('ward-nurse', 'ward-bot')), code('agents-off'));
+  // (The start of a bed's clean is people only since the security read of 29 Dec: a hand-back is asked here.)
+  const reason = commandByName('ospeli_tasks_release').input.properties.reason.enum[0];
+  await assert.rejects(runCommand(core, 'ospeli_tasks_release', { taskId: bedCleanId(other.id), reason }, agent('ward-nurse', 'ward-bot')), code('agents-off'));
   await assert.rejects(runCommand(core, 'ospeli_tasks_list', { locationId: other.wardId }, agent('ward-nurse', 'ward-bot')), code('agents-off'));
   // A task that is not open is refused before it reaches a person's queue.
-  await assert.rejects(runCommand(core, 'ospeli_tasks_start', { taskId: 'clean-ward-zz-bed-99' }, agent('ward-nurse', 'ward-bot')), (err) => code('not-found')(err) && !err.message.includes('ward-zz'));
+  await assert.rejects(runCommand(core, 'ospeli_tasks_release', { taskId: 'clean-ward-zz-bed-99', reason }, agent('ward-nurse', 'ward-bot')), (err) => code('not-found')(err) && !err.message.includes('ward-zz'));
   assert.equal((await core.proposals()).length, 0);
   // A dry run says what would happen and changes nothing.
-  const dry = await runCommand(core, 'ospeli_tasks_start', { taskId: id }, agent('ward-nurse', 'ward-bot'), { dryRun: true });
+  await runCommand(core, 'ospeli_tasks_start', { taskId: id }, human('ward-nurse'));
+  const dry = await runCommand(core, 'ospeli_tasks_release', { taskId: id, reason }, agent('ward-nurse', 'ward-bot'), { dryRun: true });
   assert.equal(dry.status, 'dry-run');
   assert.equal((await core.proposals()).length, 0);
 });

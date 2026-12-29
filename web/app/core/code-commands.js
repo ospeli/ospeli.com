@@ -374,10 +374,14 @@ export function codeCommands(packs = []) {
   ];
   if (stageIds.length) {
     const ex = firstStaged ? [...firstStaged.stages.values()].find((s) => s.id !== firstStaged.openStage) : null;
+    // Stages that say where a patient is now (seen: true, as maternity's birthing room and postnatal bed)
+    // are people only: an agent cannot have seen it (security read, 29 Dec; #316's open entry).
+    const seenStages = [...new Set(all.flatMap((k) => [...k.stages.values()].filter((s) => s.seen).map((s) => s.id)))];
     list.push(write({
+      ...(seenStages.length ? { witness: { field: 'stage', values: seenStages } } : {}),
       // The example's own kind's roles first, so the role a reader or a test tries first may mark the example's stage.
       verb: 'stage', roles: [...new Set([...(firstStaged && ex ? stageRolesOf(firstStaged, ex) : []), ...anyStageRoles])], target: (input) => ({ id: input.code, word: 'patient code' }),
-      summary: 'Mark the stage a patient code has reached. Each kind of episode has its own stages and order; a stage that does not follow the current one is refused, and the answer lists what may come next. Arrived, called and finished are not stages: they are written once, on the appointment (ospeli_slots_step). The same stage sent twice answers done and writes nothing. No clinical step and no outcome is recorded.',
+      summary: `Mark the stage a patient code has reached. Each kind of episode has its own stages and order; a stage that does not follow the current one is refused, and the answer lists what may come next. Arrived, called and finished are not stages: they are written once, on the appointment (ospeli_slots_step). The same stage sent twice answers done and writes nothing. No clinical step and no outcome is recorded.${seenStages.length ? ` A stage that says where a patient is now (${seenStages.join(', ')}) is people only: a person who was there records it.` : ''}`,
       required: ['code', 'stage'],
       properties: { code: CODE, stage: STAGE, placeId: { ...PLACE, description: 'Optional: where the code is now, if the stage is a move.' },
         appointmentId: { type: 'string', pattern: '^apt-[0-9]{5,}$', maxLength: 20, description: 'Optional: the appointment of this code the stage belongs to.' }, expectedStage: EXPECTED_STAGE },

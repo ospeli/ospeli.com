@@ -505,6 +505,9 @@ COMMAND_LIST.push({
 // A command says so with one registry flag, and the core enforces it here and nowhere else:
 //   witness: true                                the whole command
 //   witness: { field: 'step', values: [...] }    only those values of one input field (a step)
+//   witness: { field, values, read(input) }       the same, for a step told by something other than one
+//                                                input field's value (a task's kind from its id, a count
+//                                                sent or not); field then only names it (security read, 29 Dec)
 // An agent's call is refused (forbidden, detail { peopleOnly: true, witness: true }) and nothing
 // is queued; a proposal queued before the flag was set expires at Accept (nowPeopleOnly).
 // A new command that records something seen or done by hand must set it.
@@ -512,8 +515,9 @@ export const WITNESS_WORDS = 'people only: a person who was there records this';
 export const isWitness = (cmd, input) => {
   const w = cmd?.witness;
   if (w === true) return true;
-  return !!(w && typeof w === 'object' && w.values.includes(input?.[w.field]));
+  return !!(w && typeof w === 'object' && w.values.includes(witnessValue(w, input)));
 };
+const witnessValue = (w, input) => (typeof w.read === 'function' ? w.read(input ?? {}) : input?.[w.field]);
 // Checked for the core's own commands here and for each group as it comes in (addCommands below).
 function checkCommands(list, seen) {
   for (const c of list) {
@@ -524,8 +528,9 @@ function checkCommands(list, seen) {
     const w = c.witness;
     if (w === undefined || w === true) continue;
     const enumOf = c.input?.properties?.[w?.field]?.enum;
-    if (!(w && typeof w.field === 'string' && Array.isArray(w.values) && w.values.length && Array.isArray(enumOf) && w.values.every((v) => enumOf.includes(v)))) {
-      throw new Error(`command ${c.name}: witness must be true or { field, values } naming values of one input field`);
+    const named = typeof w?.read === 'function' || (Array.isArray(enumOf) && w.values.every((v) => enumOf.includes(v)));
+    if (!(w && typeof w.field === 'string' && Array.isArray(w.values) && w.values.length && named)) {
+      throw new Error(`command ${c.name}: witness must be true, { field, values } naming values of one input field, or { field, values, read }`);
     }
   }
   for (const c of list) {
@@ -1008,7 +1013,7 @@ async function runChecked(core, name, input, actor, opts = {}) {
   // The witness rule (#227): what only a person who was there can know is refused to every agent,
   // whatever its access, and nothing is queued.
   if (isWitness(cmd, input)) {
-    const step = cmd.witness === true ? null : `${cmd.witness.field} "${input[cmd.witness.field]}"`;
+    const step = cmd.witness === true ? null : `${cmd.witness.field} "${witnessValue(cmd.witness, input)}"`;
     refuse('forbidden', `People only: a person who was there records this. An agent cannot have seen it, so ${step ? `${name} with ${step}` : name} is refused and nothing is queued. A person records it on screen.`,
       { peopleOnly: true, witness: true }, step ? 'people-only-step' : 'people-only');
   }

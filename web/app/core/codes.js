@@ -80,6 +80,8 @@ const plainId = (v) => (typeof v === 'string' && PLAIN_ID.test(v) ? v : null);
 //     stages: [{ id, word, after: [stage ids], roles? }],
 //                                     after: the stages this one may follow; [] = only first.
 //                                     roles: only these may mark it (default: stageRoles)
+//                                     seen: true: the stage says where a patient is now, which a
+//                                     person who was there records (people only; security read, 29 Dec)
 //     openStage: 'referral.accepted', optional: the stage written with the opening
 //     dueBy: true, dueRoles: [...],   optional: a person may set a due-by date (never a rule)
 //     links: true }                   optional: codes of this kind may be linked
@@ -120,7 +122,8 @@ export function codeCatalogue(packs = [], roleIds = []) {
           if (!Array.isArray(s.roles) || !s.roles.length) bad(`stage ${s.id}: roles, when given, lists at least one role`);
           for (const r of s.roles) if (roleIds && !roleIds.includes(r)) bad(`unknown role ${r} in stage ${s.id}`);
         }
-        stages.set(s.id, { id: s.id, word: s.word, after: [...s.after], roles: s.roles ? [...s.roles] : null });
+        if (s.seen != null && s.seen !== true) bad(`stage ${s.id}: seen, when given, is true`);
+        stages.set(s.id, { id: s.id, word: s.word, after: [...s.after], roles: s.roles ? [...s.roles] : null, ...(s.seen ? { seen: true } : {}) });
       }
       for (const s of stages.values()) for (const a of s.after) if (!stages.has(a)) bad(`stage ${s.id}: after names ${a}, which is not a stage of this kind`);
       if (k.openStage != null) {

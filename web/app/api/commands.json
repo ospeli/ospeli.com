@@ -19894,7 +19894,7 @@
     },
     {
       "name": "ospeli_tasks_start",
-      "summary": "A team has started a task that was waiting (cleaning started, patient or goods collected). For the clean of a vacated bed, the bed board shows the bed as being cleaned.",
+      "summary": "A team has started a task that was waiting (cleaning started, patient or goods collected). For the clean of a vacated bed, the bed board shows the bed as being cleaned: that start is people only (a person who was there records it). An agent may propose any other start.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -19906,6 +19906,13 @@
       "humanApproval": true,
       "agentsMayCall": true,
       "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "witnessSteps": {
+        "field": "task kind",
+        "values": [
+          "bed-clean"
+        ],
+        "note": "people only: a person who was there records this: an agent's call with task kind bed-clean is refused and nothing is queued."
+      },
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -26151,7 +26158,7 @@
     },
     {
       "name": "ospeli_codes_stage",
-      "summary": "Mark the stage a patient code has reached. Each kind of episode has its own stages and order; a stage that does not follow the current one is refused, and the answer lists what may come next. Arrived, called and finished are not stages: they are written once, on the appointment (ospeli_slots_step). The same stage sent twice answers done and writes nothing. No clinical step and no outcome is recorded.",
+      "summary": "Mark the stage a patient code has reached. Each kind of episode has its own stages and order; a stage that does not follow the current one is refused, and the answer lists what may come next. Arrived, called and finished are not stages: they are written once, on the appointment (ospeli_slots_step). The same stage sent twice answers done and writes nothing. No clinical step and no outcome is recorded. A stage that says where a patient is now (birthing-room, postnatal) is people only: a person who was there records it.",
       "kind": "write",
       "roles": [
         "midwife-in-charge",
@@ -26166,6 +26173,14 @@
       "humanApproval": true,
       "agentsMayCall": true,
       "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "witnessSteps": {
+        "field": "stage",
+        "values": [
+          "birthing-room",
+          "postnatal"
+        ],
+        "note": "people only: a person who was there records this: an agent's call with stage birthing-room or postnatal is refused and nothing is queued."
+      },
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -42902,7 +42917,7 @@
     },
     {
       "name": "ospeli_maternity_counts_set",
-      "summary": "Declare the unit's counts: birthing rooms open (staffed and usable), neonatal care spaces open (staffed), and neonatal care spaces in use. Numbers only, never names. Send the ones that changed; the others are kept (all three the first time). The same counts again write nothing. Ospeli records the counts; it does not decide whether a baby or a patient is accepted.",
+      "summary": "Declare the unit's counts: birthing rooms open (staffed and usable), neonatal care spaces open (staffed), and neonatal care spaces in use. Numbers only, never names. Send the ones that changed; the others are kept (all three the first time). The same counts again write nothing. Ospeli records the counts; it does not decide whether a baby or a patient is accepted. Spaces in use is people only: a person who was there counts the babies in the spaces. An agent may propose rooms and spaces open.",
       "kind": "write",
       "roles": [
         "midwife-in-charge",
@@ -42912,6 +42927,13 @@
       "humanApproval": true,
       "agentsMayCall": true,
       "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "witnessSteps": {
+        "field": "spacesInUse",
+        "values": [
+          "sent"
+        ],
+        "note": "people only: a person who was there records this: an agent's call with spacesInUse sent is refused and nothing is queued."
+      },
       "input": {
         "type": "object",
         "additionalProperties": false,

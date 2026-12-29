@@ -38,7 +38,6 @@ const NOT_A_FACT_SEEN = {
   ospeli_tasks_release: 'hands a started job back to the queue with a reason, a decision (#316: an agent may propose it)',
   ospeli_tasks_set_priority: 'moves a job in its team\'s queue, a decision (#316: an agent may propose it)',
   ospeli_tasks_cancel: 'cancels a job someone asked for, a decision',
-  ospeli_tasks_start: 'Open (#227 item 1): a pick-up is taking a job on (#316 keeps it a proposal), but on a bed clean it marks the bed "being cleaned", which ospeli_beds_start_clean keeps for people',
   ospeli_stock_request: 'asks a store for stock, a request',
   ospeli_stock_request_cancel: 'cancels a request, a decision',
   ospeli_stock_write_off: 'a person decides stock is not fit to use (#227); the count that finds a difference is people only',
@@ -49,7 +48,6 @@ const NOT_A_FACT_SEEN = {
   ospeli_slots_move: 'moves a booking, a plan',
   ospeli_slots_cancel: 'cancels a booking, a decision',
   ospeli_slots_reminder_record: 'a reply the patient gave by phone or message, not something seen',
-  ospeli_codes_stage: 'Open: the stage of an episode (arrived, called and finished are people only on the appointment), but "birthing-room" and "postnatal" say where a patient is now',
   ospeli_codes_close: 'closes a code when the episode ends, record-keeping',
   ospeli_actions_create: 'raises an action, a plan',
   ospeli_actions_update: 'changes an action\'s wording, owner, place or check date, a plan',
@@ -72,7 +70,6 @@ const NOT_A_FACT_SEEN = {
   ospeli_diagnostics_request_cancel: 'cancels a request not yet at the lab, a decision',
   ospeli_pharmacy_request_raise: 'asks the pharmacy for something, a request',
   ospeli_pharmacy_request_cancel: 'cancels a request not collected, a decision',
-  ospeli_maternity_counts_set: 'Open: rooms and spaces open are a staffing declaration, but "spaces in use" counts babies in the spaces now',
   ospeli_maternity_close: 'a closure to admissions is the unit\'s decision',
   ospeli_maternity_reopen: 'a reopening is the unit\'s decision',
   ospeli_critcare_set_staffed: 'staffing is a rota decision, not something seen at the bed',
@@ -99,6 +96,10 @@ const OTHER_STEPS = {
   ospeli_slots_book: 'a booking is a plan; arrived now is people only',
   ospeli_slots_session_change: 'reduced and cancelled are decisions; held is people only',
   ospeli_stores_order_step: 'requested, approved, ordered and cancelled are decisions; delivered is people only',
+  // Security read, 29 Dec: the three "Open" entries settled. The steps that record something seen are people only.
+  ospeli_tasks_start: 'a pick-up is taking a job on (#316 keeps it a proposal); the clean of a bed, which marks the bed being cleaned, is people only',
+  ospeli_codes_stage: 'a stage is a step of an episode, record-keeping; birthing-room and postnatal say where a patient is now and are people only',
+  ospeli_maternity_counts_set: 'rooms and spaces open are a staffing declaration; spaces in use counts babies in the spaces now and is people only',
 };
 // Physical facts this item flags (people only); each matches a command or step already flagged.
 const FLAGGED_BY_316 = {
@@ -108,6 +109,10 @@ const FLAGGED_BY_316 = {
   ospeli_critcare_record_left: true, // a patient left the unit, as ospeli_beds_mark_vacated
   ospeli_publichealth_temperature_record: true, // a reading from a thermometer, as ospeli_stock_count
   ospeli_publichealth_session_report: { field: 'outcome', values: ['held'] }, // as ospeli_slots_session_change "held"
+  // Security read, 29 Dec: the "Open" entries that record something seen.
+  ospeli_tasks_start: { field: 'task kind', values: ['bed-clean'] }, // as ospeli_beds_start_clean
+  ospeli_codes_stage: { field: 'stage', values: ['birthing-room', 'postnatal'] }, // where a patient is now
+  ospeli_maternity_counts_set: { field: 'spacesInUse', values: ['sent'] }, // babies in the spaces now
 };
 
 const raw = () => listCommands().map((c) => commandByName(c.name)).filter(Boolean);
@@ -141,7 +146,8 @@ test('#316: each reason is one line, and the lists name only writes an agent may
 
 test('#316: the physical facts this item found are people only, and commands.json says so', () => {
   for (const [name, w] of Object.entries(FLAGGED_BY_316)) {
-    assert.deepEqual(commandByName(name).witness, w, name);
+    const own = commandByName(name).witness;
+    assert.deepEqual(own === true ? own : { field: own?.field, values: own?.values }, w, name);
     const d = describeCommand(name);
     if (w === true) {
       assert.equal(d.agentsMayCall, false, name);
@@ -228,4 +234,45 @@ test('#316: an agent\'s "done" queued before the rule is out of date at Accept a
   assert.ok(after.every((e) => e.type.startsWith('proposal.') || e.type.startsWith('agent.')), after.map((e) => e.type).join(', '));
   const open = await runCommand(core, 'ospeli_tasks_list', { state: 'open', limit: 500 }, human('cleaner'));
   assert.ok(open.tasks.some((t) => t.id === taskId), 'the task is still open');
+});
+
+// Security read, 29 Dec: the steps of the three "Open" entries that record something seen are refused
+// to an agent with a plain reason, and nothing is queued; their other steps are still proposals.
+const refusedSeen = (err) => err instanceof CommandError && err.code === 'forbidden' && err.detail?.witness === true && err.detail?.peopleOnly === true
+  && /^People only: a person who was there records this\. An agent cannot have seen it/.test(err.message);
+async function noneQueued(core, call) {
+  const before = (await core.proposals()).length; const events = await core.eventCount();
+  await assert.rejects(call(), refusedSeen);
+  assert.equal((await core.proposals()).length, before, 'a proposal was queued');
+  assert.equal(await core.eventCount(), events, 'something was written');
+}
+
+test('security read: an agent cannot start the clean of a vacated bed; a person can, and a pick-up is still a proposal', async () => {
+  const { core, wards } = await site();
+  const bed = (await runCommand(core, 'ospeli_beds_board', {}, human('bed-manager'))).beds.find((b) => b.state === 'occupied');
+  await runCommand(core, 'ospeli_beds_mark_vacated', { bedId: bed.id }, human('ward-nurse'));
+  const cleaner = await bot(core, wards, 'cleaner');
+  for (const opts of [{}, { dryRun: true }]) await noneQueued(core, () => runCommand(core, 'ospeli_tasks_start', { taskId: `clean-${bed.id}` }, cleaner, opts));
+  assert.match(describeCommand('ospeli_tasks_start').witnessSteps.note, /task kind bed-clean/);
+  const { taskId } = await runCommand(core, 'ospeli_tasks_request', { kind: 'room-clean', locationId: 'ward-a3', detail: 'Spill' }, human('ward-nurse'));
+  assert.equal((await runCommand(core, 'ospeli_tasks_start', { taskId }, cleaner)).status, 'proposed');
+  assert.equal((await runCommand(core, 'ospeli_tasks_start', { taskId: `clean-${bed.id}` }, human('cleaner'))).status, 'done');
+  // Queued before the rule: out of date at Accept.
+  const bed2 = (await runCommand(core, 'ospeli_beds_board', {}, human('bed-manager'))).beds.find((b) => b.state === 'occupied');
+  await runCommand(core, 'ospeli_beds_mark_vacated', { bedId: bed2.id }, human('ward-nurse'));
+  const p = await core.propose({ type: 'agent', role: 'cleaner', agent: 'old-bot' }, 'ospeli_tasks_start', { taskId: `clean-${bed2.id}` }, {});
+  assert.equal((await runCommand(core, 'ospeli_proposals_accept', { id: p.id }, human('cleaner'))).status, 'expired');
+});
+
+test('security read: an agent cannot say a maternity patient is in a birthing room or a postnatal bed, nor how many spaces are in use', async () => {
+  const { core, wards } = await site();
+  const at = await runCommand(core, 'ospeli_codes_open', { kind: 'maternity-stay', service: 'maternity-care', source: 'walk-in' }, human('midwife-in-charge'));
+  assert.equal(at.stage, 'assessment');
+  const mw = await bot(core, wards, 'midwife-in-charge');
+  for (const stage of ['birthing-room', 'postnatal']) await noneQueued(core, () => runCommand(core, 'ospeli_codes_stage', { code: at.code, stage }, mw));
+  assert.equal((await runCommand(core, 'ospeli_codes_stage', { code: at.code, stage: 'ready-home' }, mw)).status, 'proposed');
+  await noneQueued(core, () => runCommand(core, 'ospeli_maternity_counts_set', { spacesInUse: 3 }, mw));
+  await noneQueued(core, () => runCommand(core, 'ospeli_maternity_counts_set', { roomsOpen: 4, spacesInUse: 3 }, mw));
+  assert.equal((await runCommand(core, 'ospeli_maternity_counts_set', { roomsOpen: 4 }, mw)).status, 'proposed');
+  assert.equal((await runCommand(core, 'ospeli_maternity_counts_set', { spacesInUse: 3 }, human('midwife-in-charge'))).status, 'done');
 });

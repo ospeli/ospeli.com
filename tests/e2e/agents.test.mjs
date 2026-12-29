@@ -328,10 +328,13 @@ test('issue #101: a dry run through window.ospeli queues nothing, an unknown opt
   const spec = await (await page.request.get(`${env.appUrl}api/commands.json`)).json();
   assert.match(spec.howToCall.browser, /dryRun/);
   const results = await page.evaluate(async (commands) => {
-    const { runCommand } = await import('./core/commands.js');
+    const { runCommand, commandByName, isWitness } = await import('./core/commands.js');
     const core = window.ospeli.core;
     const res = [];
     for (const c of commands) {
+      // A step only a person who was there may record (#227, witnessSteps), also one told by something
+      // other than one input field (a bed clean's start, spaces in use; security read, 29 Dec), is for people.
+      if (isWitness(commandByName(c.name), c.example.input)) continue;
       const name = `example-${c.roles[0]}`;
       await runCommand(core, 'ospeli_agents_add', { name, role: c.roles[0], wards: (await core.listEntities('ward')).map((w) => w.id), days: 30 }, { type: 'human', role: 'coo' }).catch(() => {});
       try { await window.ospeli.run(c.name, c.example.input, { agent: name, role: c.roles[0] }); res.push({ name: c.name, ok: true }); } catch (e) { res.push({ name: c.name, ok: false, code: e.code, needs: c.example.needs || null }); }

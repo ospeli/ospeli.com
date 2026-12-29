@@ -309,8 +309,10 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_maternity_counts_set',
-    summary: 'Declare the unit\'s counts: birthing rooms open (staffed and usable), neonatal care spaces open (staffed), and neonatal care spaces in use. Numbers only, never names. Send the ones that changed; the others are kept (all three the first time). The same counts again write nothing. Ospeli records the counts; it does not decide whether a baby or a patient is accepted.',
+    summary: 'Declare the unit\'s counts: birthing rooms open (staffed and usable), neonatal care spaces open (staffed), and neonatal care spaces in use. Numbers only, never names. Send the ones that changed; the others are kept (all three the first time). The same counts again write nothing. Ospeli records the counts; it does not decide whether a baby or a patient is accepted. Spaces in use is people only: a person who was there counts the babies in the spaces. An agent may propose rooms and spaces open.',
     kind: 'write', roles: COUNT_ROLES, approval: true,
+    // Security read, 29 Dec (#316's open entry): babies in the spaces now is seen; rooms and spaces open are a staffing declaration.
+    witness: { field: 'spacesInUse', values: ['sent'], read: (input) => (input.spacesInUse != null ? 'sent' : null) },
     input: { type: 'object', additionalProperties: false, properties: {
       unitId: UNIT,
       roomsOpen: COUNT('Birthing rooms open and staffed now.'),

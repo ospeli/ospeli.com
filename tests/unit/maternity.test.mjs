@@ -225,14 +225,16 @@ test('agents: a count from an agent is a proposal that changes nothing until a p
   await run('ospeli_agents_add', { name: 'space-bot', role: 'neonatal-nic', wards, days: 30 }, 'coo');
   const bot = { type: 'agent', role: 'neonatal-nic', agent: 'space-bot' };
   const n = await core.eventCount();
-  const p = await run('ospeli_maternity_counts_set', { spacesInUse: 9 }, bot);
+  // Spaces in use counts babies in the spaces now: people only (security read, 29 Dec). Spaces open is a proposal.
+  await assert.rejects(run('ospeli_maternity_counts_set', { spacesInUse: 9 }, bot), (e) => code('forbidden')(e) && e.detail?.witness === true);
+  const p = await run('ospeli_maternity_counts_set', { spacesOpen: 12 }, bot);
   assert.equal(p.status, 'proposed');
   assert.equal(await core.eventCount(), n, 'nothing written');
-  assert.equal((await run('ospeli_maternity_board', {}, 'neonatal-nic')).capacity.spacesInUse, 6);
+  assert.equal((await run('ospeli_maternity_board', {}, 'neonatal-nic')).capacity.spacesOpen, 10);
   await assert.rejects(run('ospeli_proposals_accept', { id: p.proposal.id }, 'ward-nurse'), code('forbidden'), 'a role that cannot set counts cannot accept them');
   const acc = await run('ospeli_proposals_accept', { id: p.proposal.id }, 'midwife-in-charge');
   assert.equal(acc.status, 'accepted');
-  assert.equal((await run('ospeli_maternity_board', {}, 'neonatal-nic')).capacity.spacesInUse, 9);
+  assert.equal((await run('ospeli_maternity_board', {}, 'neonatal-nic')).capacity.spacesOpen, 12);
   // An arrival or a move from an agent is a proposal too (the shared code commands).
   const o = await run('ospeli_codes_open', { kind: 'maternity-stay', service: 'maternity-care', source: 'walk-in', placeId: UNIT }, { type: 'agent', role: 'bed-manager', agent: 'flow-bot-none' }).catch((e) => e);
   assert.ok(o instanceof CommandError, 'an agent that is not on the list gets nothing');

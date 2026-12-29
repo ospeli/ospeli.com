@@ -12,7 +12,7 @@ import {
 import { roleById, currentWords } from './model.js';
 import {
   TASK_STATES, TASK_PRIORITIES, CANCEL_REASONS, RELEASE_REASONS, TASK_ID_PATTERN, taskCatalogue, deriveTasks, nextTaskId, openDuplicate, taskTimes, sortQueue,
-  bedOfCleanId,
+  bedOfCleanId, BED_CLEAN,
 } from './tasks.js';
 
 const TASK_ID = { type: 'string', pattern: TASK_ID_PATTERN, maxLength: 80, description: 'A task id from ospeli_tasks_list: task-00001 for a task someone asked for, clean-<bed id> for the clean of a vacated bed.' };
@@ -254,7 +254,9 @@ export function taskCommands(packs = []) {
     },
     taskWrite({
       name: 'ospeli_tasks_start', verb: 'start', to: 'started',
-      summary: 'A team has started a task that was waiting (cleaning started, patient or goods collected). For the clean of a vacated bed, the bed board shows the bed as being cleaned.',
+      // Security read, 29 Dec (#316's open entry): the clean of a bed under way is seen, as ospeli_beds_start_clean.
+      witness: { field: 'task kind', values: [BED_CLEAN.id], read: (input) => (bedOfCleanId(input.taskId) ? BED_CLEAN.id : null) },
+      summary: 'A team has started a task that was waiting (cleaning started, patient or goods collected). For the clean of a vacated bed, the bed board shows the bed as being cleaned: that start is people only (a person who was there records it). An agent may propose any other start.',
       guard: (t) => { if (t.state !== 'requested') throw new CommandError('conflict', 'This task is already in progress.', { state: t.state }); },
       events: (t, input, role, at) => [t.source === 'bed' ? ev('bed.clean-started', t.locationId, role, at) : ev('task.started', t.id, role, at)],
       example: { input: { taskId: 'clean-ward-a1-bed-01' }, needs: `${NEED_OPEN} It must still be waiting, not in progress.` },

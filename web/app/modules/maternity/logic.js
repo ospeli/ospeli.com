@@ -57,8 +57,9 @@ const A = ['assessment', 'assessment.back'];
 export const STAGES = [
   { id: 'assessment', word: 'Waiting in assessment area', after: [] },
   { id: 'assessment.back', word: 'Back in assessment area', after: ['birthing-room', 'postnatal', 'ready-home'] },
-  { id: 'birthing-room', word: 'In a birthing room', after: [...A, 'postnatal'] },
-  { id: 'postnatal', word: 'In a postnatal bed', after: [...A, 'birthing-room', 'ready-home'] },
+  // seen: where a patient is now, recorded by a person who was there (people only; security read, 29 Dec).
+  { id: 'birthing-room', word: 'In a birthing room', after: [...A, 'postnatal'], seen: true },
+  { id: 'postnatal', word: 'In a postnatal bed', after: [...A, 'birthing-room', 'ready-home'], seen: true },
   { id: 'ready-home', word: 'Ready to go home', after: [...A, 'birthing-room', 'postnatal'] },
 ];
 // The stage that puts a patient back in a column (an undo marks this).

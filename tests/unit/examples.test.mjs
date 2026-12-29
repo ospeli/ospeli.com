@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { loadHospital, readyBeds } from './hospital-clock.mjs';
-import { runCommand, listCommands, CommandError, ACTION_COMMANDS } from '../../web/app/core/commands.js';
+import { runCommand, listCommands, commandByName, CommandError, ACTION_COMMANDS } from '../../web/app/core/commands.js';
+import { isWitness } from '../../web/app/core/command-registry.js';
 import { MODULE_PACKS } from '../../web/app/core/modules.js';
 
 const END = '2026-11-06T18:00:00.000Z';
@@ -25,7 +26,8 @@ async function freshSite(role) {
 }
 // The caller the example is written for: an agent where agents may call, a person otherwise.
 // A step only a person who was there may record (#227, witnessSteps) is written for a person too.
-const witnessStep = (c) => !!c.witnessSteps && c.witnessSteps.values.includes(c.example.input?.[c.witnessSteps.field]);
+// A step told by something other than one input field (witness.read, security read 29 Dec) is asked of the registry.
+const witnessStep = (c) => !!c.witnessSteps && isWitness(commandByName(c.name), c.example.input);
 const callerFor = (c, role = c.roles[0]) => (c.agentsMayCall && !witnessStep(c) ? { type: 'agent', agent: 'example-runner', role } : human(role));
 
 test('every published example runs as written on a fresh example hospital, or says what it needs (issue #101)', async () => {
