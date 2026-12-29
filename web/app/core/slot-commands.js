@@ -73,7 +73,7 @@ export function slotCommands(packs = []) {
     return service;
   }
   // #144 point 5: the pick that books a code into a session of another service.
-  const MISMATCH = serviceIds.length ? { serviceMismatch: { type: 'string', enum: [SERVICE_MISMATCH], description: `Only for a patient code opened for one service, put in a session of another (the answer without it says so and names both): send "${SERVICE_MISMATCH}" when a person picked "Book here anyway". Kept on the booking and counted on the clinic's day. Refused when the services match.` } } : {};
+  const MISMATCH = serviceIds.length ? { serviceMismatch: { type: 'string', enum: [SERVICE_MISMATCH], description: `People only. Only for a patient code opened for one service, put in a session of another (the answer without it says so and names both): "${SERVICE_MISMATCH}" is sent when a person picks "Book here anyway" on screen. Kept on the booking and counted on the clinic's day. Refused when the services match. An agent leaves it out: its proposal says the clinic is of another service (acceptPicks), and a person's Accept is the pick.` } } : {};
   const SESSION_STATE = { type: 'string', enum: Object.keys(SESSION_STATES) };
   const APPOINTMENT_STATE = { type: 'string', enum: Object.keys(APPOINTMENT_STATES) };
   const EXPECTED = (schema, what) => ({ ...schema, description: `The state the caller last saw. If the ${what} has changed since, the command is refused (conflict). The same step sent twice still answers done.` });
@@ -169,19 +169,35 @@ export function slotCommands(packs = []) {
   // Only a service the session's own type lists counts: a list of another kind (a community programme
   // booked onto a home-visit round) is how those sessions are filled, not another service.
   const serviceWordOf = (c, id) => ownServiceWord(c, id) ?? serviceWords[id] ?? id;
-  function serviceMatch(c, s, code, input, from = null) {
-    const codeService = c.d.codes.get(code)?.service ?? null;
+  const codeServiceOf = (c, code) => c.d.codes.get(code)?.service ?? null;
+  function otherServiceHere(c, s, code, from = null) {
+    const codeService = codeServiceOf(c, code);
     const sameKind = Boolean(codeService && sessionTypes.get(s.sessionType)?.services?.[codeService]);
-    const other = Boolean(s.service && sameKind && s.service !== codeService && from?.service !== s.service);
-    if (!other) {
+    return Boolean(s.service && sameKind && s.service !== codeService && from?.service !== s.service);
+  }
+  function serviceMatch(c, s, code, input, from = null) {
+    if (!otherServiceHere(c, s, code, from)) {
       if (input.serviceMismatch != null) throw invalid('serviceMismatch is only for a code opened for another service than this session\'s: leave serviceMismatch out.');
       return false;
     }
+    // Security read, 29 Dec: an agent's proposal is queued without the pick; the proposal says so
+    // (acceptPicks, from snapshot below) and the person's Accept is the pick.
+    if (c.agentAsks) return true;
     if (input.serviceMismatch !== SERVICE_MISMATCH) {
-      throw conflict(`${codeLabel(code)} was added to the ${serviceWordOf(c, codeService)} list, and this session is the ${serviceWordOf(c, s.service)}. Pick a session of its own service, or send serviceMismatch "${SERVICE_MISMATCH}" to book it here on purpose (counted on the clinic's day).`,
-        { serviceMismatch: true, codeService, sessionService: s.service, confirm: SERVICE_MISMATCH });
+      throw conflict(`${codeLabel(code)} was added to the ${serviceWordOf(c, codeServiceOf(c, code))} list, and this session is the ${serviceWordOf(c, s.service)}. Pick a session of its own service, or book it here on purpose (counted on the clinic's day): a person's pick, serviceMismatch "${SERVICE_MISMATCH}".`,
+        { serviceMismatch: true, codeService: codeServiceOf(c, code), sessionService: s.service, confirm: SERVICE_MISMATCH });
     }
     return true;
+  }
+  // The booking or move an agent proposes goes into a clinic of another service: what the person's
+  // Accept then picks (#144 point 5; security read, 29 Dec). null: no pick.
+  function acceptPicksOf(c, verb, input) {
+    if (verb === 'book') { const s = c.d.sessions.get(input.sessionId); return s && otherServiceHere(c, s, input.code) ? { serviceMismatch: SERVICE_MISMATCH } : null; }
+    if (verb === 'move') {
+      const a = c.d.appointments.get(input.appointmentId); const s = c.d.sessions.get(input.sessionId);
+      return a && s && otherServiceHere(c, s, a.code, c.d.sessions.get(a.sessionId)) ? { serviceMismatch: SERVICE_MISMATCH } : null;
+    }
+    return null;
   }
   function codeOpenElsewhere(c, s, code, exceptId = null) {
     const other = appointmentsOf(c.d, s.id).find((a) => a.id !== exceptId && a.code === code && isOpenAppointment(a));
@@ -603,6 +619,14 @@ export function slotCommands(packs = []) {
       throw new CommandError('forbidden', 'People only: a person who was there records this. An agent cannot have seen that a patient did not come, so ospeli_slots_book with missedNow is refused and nothing is queued. A person records it on screen.', { peopleOnly: true, witness: true });
     }
   }
+  // #144 point 5's pick ("Book here anyway") is a person's (security read, 29 Dec): an agent that sends
+  // it is refused at precheck and run, so nothing is queued, and a proposal queued with it before is
+  // out of date at Accept.
+  function peopleOnlyPick(verb, input, actor) {
+    if ((verb === 'book' || verb === 'move') && input?.serviceMismatch != null && actor?.type === 'agent') {
+      throw new CommandError('forbidden', `People only: booking a patient into a clinic of another service on purpose is a person's pick. Leave serviceMismatch out: the proposal then says the clinic is of another service, and a person's Accept is the pick.`, { peopleOnly: true });
+    }
+  }
   function write({ verb, summary, roles, required, properties, target, people = false, witness, example }) {
     return {
       name: `ospeli_slots_${verb}`, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}), ...(witness ? { witness } : {}),
@@ -620,11 +644,15 @@ export function slotCommands(packs = []) {
       },
       async snapshot(core, input) {
         const c = await ctx(core);
-        return { seenState: input.expectedState ?? c.d.appointments.get(input.appointmentId)?.state ?? c.d.sessions.get(input.sessionId)?.state ?? null };
+        const picks = acceptPicksOf(c, verb, input);
+        return { seenState: input.expectedState ?? c.d.appointments.get(input.appointmentId)?.state ?? c.d.sessions.get(input.sessionId)?.state ?? null, ...(picks ? { acceptPicks: picks } : {}) };
       },
-      async precheck(core, input, { actor } = {}) { peopleOnlyMissed(verb, input, actor); decide(verb, await ctx(core), input, actor?.role); },
+      async precheck(core, input, { actor } = {}) {
+        peopleOnlyMissed(verb, input, actor); peopleOnlyPick(verb, input, actor);
+        decide(verb, { ...(await ctx(core)), agentAsks: actor?.type === 'agent' }, input, actor?.role);
+      },
       async run(core, input, { actor }) {
-        peopleOnlyMissed(verb, input, actor);
+        peopleOnlyMissed(verb, input, actor); peopleOnlyPick(verb, input, actor);
         let res = null;
         const recs = await core.appendChecked(async (evs) => { res = decide(verb, await ctx(core, evs), input, actor.role); return res.events; });
         if (res.audit && recs.length) await core.recordAs(actor, ...res.audit);

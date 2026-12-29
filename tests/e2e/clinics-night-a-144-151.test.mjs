@@ -92,6 +92,41 @@ for (const [width, height] of SIZES) {
   });
 }
 
+// Security read, 29 Dec: the pick is a person's. An agent's booking into a clinic of another service is
+// queued without it; the card says so, and the person's Accept is the pick.
+for (const [width, height] of SIZES) {
+  test(`#144 point 5 at ${width}x${height}: an agent's booking in a clinic of another service says on the card that Accept books it there on purpose`, { timeout: 120000 }, async () => {
+    const { context, page, errors } = await at(width, height, 'booking-clerk', 'referrals');
+    await page.waitForSelector('[data-test="waiting"] > li');
+    const row = page.locator('[data-test="waiting"] > li[data-state="waiting"]').first();
+    const code = await row.getAttribute('data-code');
+    await row.locator('[data-test="book-open"]').tap();
+    await row.locator('[data-test="other-clinic"] > summary').tap();
+    const slot = row.locator('[data-test="other-slot"]').first();
+    await slot.waitFor();
+    const [sessionId, slotTime] = [await slot.getAttribute('data-session'), await slot.getAttribute('data-slot')];
+    const wards = await page.evaluate(async () => (await window.ospeli.core.listEntities('ward')).map((w) => w.id));
+    await run(page, 'ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, 'coo');
+    await run(page, 'ospeli_agents_add', { name: 'clinic-bot', role: 'booking-clerk', wards, days: 30 }, 'coo');
+    const p = await page.evaluate(async (input) => {
+      const { runCommand } = await import('/app/core/commands.js');
+      return runCommand(window.ospeli.core, 'ospeli_slots_book', input, { type: 'agent', role: 'booking-clerk', agent: 'clinic-bot' }, { reason: 'Free slot soon' });
+    }, { sessionId, slotTime, code, slotType: 'new', bookedFrom: 'referral' });
+    assert.equal(p.status, 'proposed');
+    await page.reload();
+    const item = page.locator(`[data-test="proposals"] .proposal-item[data-proposal="${p.proposal.id}"]`);
+    await item.waitFor();
+    assert.match(await item.textContent(), /in a clinic of another service: Accept books it there on purpose/);
+    await checkPart(page, '[data-test="proposals"]');
+    await item.locator('.proposal-yes').tap();
+    await page.waitForSelector(`[data-test="waiting"] [data-code="${code}"][data-state="booked"]`);
+    const b = await page.evaluate(async (c) => (await window.ospeli.core.events({ type: 'appointment.booked' })).filter((e) => e.data.code === c).at(-1), code);
+    assert.deepEqual([b.data.sessionId, b.data.serviceMismatch, b.actorRole], [sessionId, 'on-purpose', 'booking-clerk']);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
 for (const [width, height] of SIZES) {
   test(`#144 added on the day at ${width}x${height}: the missed rate and utilisation keep their figure and say how many were added on the day`, { timeout: 120000 }, async () => {
     const { context, page, errors } = await at(width, height, 'outpatient-manager', 'summary');

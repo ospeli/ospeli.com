@@ -3049,6 +3049,10 @@
                   ],
                   "description": "For a stock count: the newest stock event when the agent proposed it. On accept, a count of stock that moved since is refused as out of date."
                 },
+                "acceptPicks": {
+                  "type": "object",
+                  "description": "A pick only a person makes, which the person's Accept makes, as the card says: { serviceMismatch: \"on-purpose\" } for a booking or move into a clinic of another service (#144 point 5). Never sent by the agent."
+                },
                 "why": {
                   "type": "string",
                   "description": "The agent's reason for proposing it, as it sent it in \"reason\" (#81). Missing when the agent sent none, and on proposals queued before reasons were kept: the card then says \"No reason given\"."
@@ -3270,6 +3274,10 @@
                   "null"
                 ],
                 "description": "For a stock count: the newest stock event when the agent proposed it. On accept, a count of stock that moved since is refused as out of date."
+              },
+              "acceptPicks": {
+                "type": "object",
+                "description": "A pick only a person makes, which the person's Accept makes, as the card says: { serviceMismatch: \"on-purpose\" } for a booking or move into a clinic of another service (#144 point 5). Never sent by the agent."
               },
               "why": {
                 "type": "string",
@@ -3501,6 +3509,10 @@
                   "null"
                 ],
                 "description": "For a stock count: the newest stock event when the agent proposed it. On accept, a count of stock that moved since is refused as out of date."
+              },
+              "acceptPicks": {
+                "type": "object",
+                "description": "A pick only a person makes, which the person's Accept makes, as the card says: { serviceMismatch: \"on-purpose\" } for a booking or move into a clinic of another service (#144 point 5). Never sent by the agent."
               },
               "why": {
                 "type": "string",
@@ -24081,7 +24093,7 @@
             "enum": [
               "on-purpose"
             ],
-            "description": "Only for a patient code opened for one service, put in a session of another (the answer without it says so and names both): send \"on-purpose\" when a person picked \"Book here anyway\". Kept on the booking and counted on the clinic's day. Refused when the services match."
+            "description": "People only. Only for a patient code opened for one service, put in a session of another (the answer without it says so and names both): \"on-purpose\" is sent when a person picks \"Book here anyway\" on screen. Kept on the booking and counted on the clinic's day. Refused when the services match. An agent leaves it out: its proposal says the clinic is of another service (acceptPicks), and a person's Accept is the pick."
           }
         }
       },
@@ -24218,7 +24230,7 @@
             "enum": [
               "on-purpose"
             ],
-            "description": "Only for a patient code opened for one service, put in a session of another (the answer without it says so and names both): send \"on-purpose\" when a person picked \"Book here anyway\". Kept on the booking and counted on the clinic's day. Refused when the services match."
+            "description": "People only. Only for a patient code opened for one service, put in a session of another (the answer without it says so and names both): \"on-purpose\" is sent when a person picks \"Book here anyway\" on screen. Kept on the booking and counted on the clinic's day. Refused when the services match. An agent leaves it out: its proposal says the clinic is of another service (acceptPicks), and a person's Accept is the pick."
           }
         }
       },

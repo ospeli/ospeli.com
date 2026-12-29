@@ -250,6 +250,7 @@ const PROPOSAL = {
     id: ID, command: { type: 'string' }, input: { type: 'object' }, agent: { type: 'string' }, role: ID, at: TIME,
     status: { type: 'string', enum: ['pending', 'accepting', 'accepted', 'declined', 'expired'] },
     wardId: { type: ['string', 'null'] }, placeId: { type: ['string', 'null'], description: 'Where the proposal belongs when its command names its own place (a clinic session\'s department, or the piece of equipment it is held on). wardId is then that place only if it is a ward, otherwise null.' }, seenState: { type: ['string', 'null'] }, seenSeq: { type: ['integer', 'null'], description: 'For a stock count: the newest stock event when the agent proposed it. On accept, a count of stock that moved since is refused as out of date.' },
+    acceptPicks: { type: 'object', description: 'A pick only a person makes, which the person\'s Accept makes, as the card says: { serviceMismatch: "on-purpose" } for a booking or move into a clinic of another service (#144 point 5). Never sent by the agent.' },
     why: { type: 'string', description: 'The agent\'s reason for proposing it, as it sent it in "reason" (#81). Missing when the agent sent none, and on proposals queued before reasons were kept: the card then says "No reason given".' },
     source: { type: 'object', description: 'What produced the proposal, as the agent said: { kind: rule | model | script | person-forwarded, ruleId?, model?, version?, agentName? }. Missing when not sent.' },
     decidedAt: TIME, decidedByRole: ID, reason: { type: ['string', 'null'], description: 'The person\'s reason for declining, or why the proposal expired. The agent\'s own reason is in why.' }, events: { type: 'array', items: { type: 'integer' } },
@@ -399,6 +400,9 @@ COMMAND_LIST.push(
       if (p.seenRevision && realCommand(p.command).input.properties.expectedRevision && !args.expectedRevision) args.expectedRevision = p.seenRevision;
       // The number kept with the proposal wins over a higher one the agent typed (19 Nov).
       if (p.seenSeq != null && realCommand(p.command).input.properties.seenSeq) args.seenSeq = Math.min(args.seenSeq ?? p.seenSeq, p.seenSeq);
+      // A pick the proposal's card names, which only a person makes (#144 point 5, "Book here anyway";
+      // security read, 29 Dec): accepting it is the pick. Never what the agent sent.
+      if (p.acceptPicks && typeof p.acceptPicks === 'object') for (const [k, v] of Object.entries(p.acceptPicks)) if (realCommand(p.command).input.properties[k]) args[k] = v;
       // The newest event before the command runs: if the log has grown when an Accept fails, something
       // was saved, and the proposal must not wait for a second yes (3 Dec).
       // Read from the core's own tail, not from storage: nothing is added to the time between the

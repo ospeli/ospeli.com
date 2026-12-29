@@ -77,15 +77,17 @@ test('#144 point 5: a move into a clinic of another service asks the same; movin
   assert.equal((await run('ospeli_slots_move', { appointmentId: a.appointmentId, sessionId: 'ses-00001', slotTime: '09:40' })).status, 'done');
 });
 
-test('#144 point 5: an agent may propose it only with the pick, which a person then accepts; the Clinic day counts it per clinic and day', async () => {
+// Security read, 29 Dec: the pick is a person's. The agent proposes without it and the Accept picks.
+test('#144 point 5: an agent proposes it without the pick, and a person\'s Accept is the pick; the Clinic day counts it per clinic and day', async () => {
   const { core, run } = await site();
   const wards = (await core.listEntities('ward')).map((w) => w.id);
   await run('ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, 'coo');
   await run('ospeli_agents_add', { name: 'clinic-bot', role: 'booking-clerk', wards, days: 30 }, 'coo');
   const bot = (input) => runCommand(core, 'ospeli_slots_book', { slotType: 'new', bookedFrom: 'referral', ...input }, { type: 'agent', role: 'booking-clerk', agent: 'clinic-bot' });
-  await assert.rejects(bot({ sessionId: 'ses-00002', slotTime: '09:00', code: 'pc-00001' }), code('conflict'), 'no pick: nothing is queued');
-  const p = await bot({ sessionId: 'ses-00002', slotTime: '09:00', code: 'pc-00001', serviceMismatch: 'on-purpose' });
+  await assert.rejects(bot({ sessionId: 'ses-00002', slotTime: '09:00', code: 'pc-00001', serviceMismatch: 'on-purpose' }), code('forbidden'), 'the agent\'s own pick: nothing is queued');
+  const p = await bot({ sessionId: 'ses-00002', slotTime: '09:00', code: 'pc-00001' });
   assert.equal(p.status, 'proposed');
+  assert.deepEqual(p.proposal.acceptPicks, { serviceMismatch: 'on-purpose' });
   assert.equal((await run('ospeli_proposals_accept', { id: p.proposal.id })).status, 'accepted');
   await book(run, 'ses-00002', '09:20', 'pc-00003');
   const s = await run('ospeli_clinics_day_summary', { date: MON }, 'outpatient-manager');

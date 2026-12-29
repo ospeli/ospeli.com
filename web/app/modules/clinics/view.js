@@ -1323,8 +1323,9 @@ function describeProposal(p, words = new Map()) {
   const i = p.input || {};
   if (p.command === 'ospeli_slots_step' && words.has(i.appointmentId)) return `${words.get(i.appointmentId)}: ${STEP_WORDS[i.step] || i.step}`;
   switch (p.command) {
-    case 'ospeli_slots_book': return `Book Patient ${String(i.code || '').replace(/^pc-0*/, 'P')} at ${i.slotTime || ''}${i.serviceMismatch ? ', in a clinic of another service, on purpose' : ''}`; // #144 point 5
-    case 'ospeli_slots_move': return `Move appointment ${i.appointmentId} to ${i.slotTime || 'another slot'}`;
+    // #144 point 5: the pick is the person's Accept, so the card says so (security read, 29 Dec).
+    case 'ospeli_slots_book': return `Book Patient ${String(i.code || '').replace(/^pc-0*/, 'P')} at ${i.slotTime || ''}${p.acceptPicks?.serviceMismatch ? ', in a clinic of another service: Accept books it there on purpose' : ''}`;
+    case 'ospeli_slots_move': return `Move appointment ${i.appointmentId} to ${i.slotTime || 'another slot'}${p.acceptPicks?.serviceMismatch ? ', in a clinic of another service: Accept moves it there on purpose' : ''}`;
     case 'ospeli_slots_cancel': return `Cancel appointment ${i.appointmentId}: ${String(i.reason || '').toLowerCase()}`;
     case 'ospeli_slots_step': return `Mark appointment ${i.appointmentId}: ${i.step === 'no-show' ? 'missed appointment' : i.step === 'seen-no-times' ? 'seen, no times' : i.step}`;
     case 'ospeli_slots_session_change': return `${i.change === 'cancelled' ? 'Cancel' : i.change === 'held' ? 'Finish clinic' : 'Change'} session ${i.sessionId}${i.reason ? `: ${i.reason.toLowerCase()}` : ''}`;
