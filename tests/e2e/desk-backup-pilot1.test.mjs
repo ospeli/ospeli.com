@@ -68,6 +68,34 @@ test('pilot-1 gate at 390x844: the front desk queue offers "Save today\'s backup
   assert.deepEqual(saved, ['clinic-receptionist'], 'the save is in the audit trail with the desk\'s role');
   await context.setOffline(false);
 
+  // A full phone (night list 2 item 3, follow-up): the save is refused, said in the app's own words,
+  // never the browser's. Chromium's own quota control sets the app's quota below what it holds; a write
+  // is tried until the browser refuses it (its quota figure is kept for a few seconds).
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin: env.base, quotaSize: 1 });
+  const probe = () => page.evaluate(() => new Promise((resolve) => {
+    const tx = window.ospeli.core.db.db.transaction('meta', 'readwrite');
+    tx.objectStore('meta').put({ id: 'desk-backup-probe', value: Date.now() });
+    tx.oncomplete = () => resolve('saved');
+    tx.onabort = () => resolve(tx.error?.name || 'aborted');
+  }));
+  let refused = await probe();
+  for (let i = 0; i < 60 && refused === 'saved'; i += 1) { await page.waitForTimeout(1000); refused = await probe(); }
+  assert.equal(refused, 'QuotaExceededError', 'the browser refuses writes (test set-up)');
+  let fullDownloads = 0;
+  const countFull = () => { fullDownloads += 1; };
+  page.on('download', countFull);
+  await queue(page);
+  await save(page).waitFor({ timeout: 30000 });
+  await read(page);
+  await save(page).tap();
+  await page.waitForFunction(() => /^The backup was not saved\./.test(document.querySelector('#main [data-test="save-backup-status"]')?.textContent || ''), null, { timeout: 15000 });
+  assert.equal(await page.evaluate(() => document.querySelector('#main [data-test="save-backup-status"]').textContent), 'The backup was not saved. This phone is full.');
+  assert.equal(fullDownloads, 0, 'full: no file handed over');
+  page.off('download', countFull);
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin: env.base });
+  for (let i = 0; i < 60 && (await probe()) !== 'saved'; i += 1) await page.waitForTimeout(1000); // space again
+
   // The reminder switched off (Data page switch): no card, no button.
   await reminder(page, false);
   await queue(page);
@@ -93,6 +121,7 @@ test('pilot-1 gate at 390x844: the front desk queue offers "Save today\'s backup
   assert.equal(await page.evaluate(() => document.querySelector('#main [data-test="save-backup-status"]')?.textContent || ''), '', 'practice: nothing said to be saved');
 
   assert.equal(await page.evaluate(async () => !!(await window.ospeli.core.getMeta('agents', null))?.allowed), false, 'AI helpers stayed off');
-  assert.deepEqual(errors, []);
+  // The full phone's whole error goes to the console, for whoever looks into it; nothing else.
+  assert.deepEqual(errors.filter((e) => !e.startsWith('Ospeli: this phone could not save.')), []);
   await context.close();
 });
