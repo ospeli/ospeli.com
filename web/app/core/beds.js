@@ -196,3 +196,12 @@ export function since(iso, now) {
 
 // A short reference with no direct identifier (the site's own list links it to a person) for a synthetic encounter id: "enc-004512" -> "Patient 4512".
 export const encounterLabel = (enc) => (enc ? `Patient ${String(enc).replace(/^enc-0*/, '')}` : '');
+
+// A ward that is a maternity unit: the same rule as the maternity module's isMaternityUnit
+// (a ward marked unitType "maternity", or one with no unitType whose specialty is maternity).
+const isMaternityWard = (w) => w?.type === 'ward' && (w.unitType === 'maternity' || (w.unitType == null && /maternity/i.test(String(w.specialty || ''))));
+
+// What "Find a bed" says about a ward it offers (site faults, 28 Dec): the board shortens
+// "Ward C1 (maternity)" to "Ward C1", so a maternity ward offered to a patient asked for another
+// ward (or for any ward) says so. Ospeli lists; a person decides. '' when there is nothing to say.
+export const wardOfferNote = (ward, askedWard) => (isMaternityWard(ward) && !isMaternityWard(askedWard) ? 'Maternity ward' : '');

@@ -5,7 +5,7 @@ import { h } from './ui.js';
 import { roleById } from '../core/model.js';
 import { kpiContext, kpiTiles } from './kpi-tiles.js';
 import {
-  BED_STATES, OUT_OF_SERVICE_REASONS, ACTION_LABELS, deriveBoard, countStates, bedActions, since, encounterLabel,
+  BED_STATES, OUT_OF_SERVICE_REASONS, ACTION_LABELS, deriveBoard, countStates, bedActions, since, encounterLabel, wardOfferNote,
 } from '../core/beds.js';
 import { ACTION_COMMANDS, commandByName } from '../core/command-registry.js';
 import { proposalsCard } from './proposals.js';
@@ -181,7 +181,8 @@ export async function render(el, ctx) {
         bed.encounter ? h('div', { class: 'def-row' }, h('dt', {}, bed.state === 'allocated' ? 'Held for' : 'Patient'), h('dd', {}, encounterLabel(bed.encounter))) : null,
         bed.expectedAt ? h('div', { class: 'def-row' }, h('dt', {}, 'Expected to leave'), h('dd', {}, new Date(bed.expectedAt).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }))) : null,
         bed.reason ? h('div', { class: 'def-row' }, h('dt', {}, 'Reason'), h('dd', {}, bed.reason)) : null,
-        h('div', { class: 'def-row' }, h('dt', {}, 'Bed'), h('dd', {}, info.sideRoom ? 'Single room' : 'Shared room'))),
+        // A maternity ward's bed says so here too, where a patient can be chosen for it (site faults, 28 Dec).
+        h('div', { class: 'def-row' }, h('dt', {}, 'Bed'), h('dd', {}, `${info.sideRoom ? 'Single room' : 'Shared room'}${wardOfferNote(ward, null) ? `, ${wardOfferNote(ward, null).toLowerCase()}` : ''}`))),
       ...body,
       h('p', { class: 'meta' }, actions.length
         ? `Each change is saved to the event log as ${roleById(ctx.role).name}.`
@@ -278,8 +279,9 @@ export async function render(el, ctx) {
       if (!ui.held) { banner.replaceChildren(); return; }
       const info = bedInfo.get(ui.held.bedId);
       const where = `${shortWard(wardById.get(info.parentId))} ${info.name}`;
+      const heldNote = wardOfferNote(wardById.get(info.parentId), wardById.get(board.waiting.find((w) => w.encounter === ui.held.encounter)?.wardId));
       banner.replaceChildren(h('div', { class: 'banner held', tabindex: '-1', 'data-test': 'held' },
-        h('span', {}, h('b', {}, where), ' is held for ', h('b', {}, encounterLabel(ui.held.encounter)), '.'),
+        h('span', {}, h('b', {}, where), heldNote ? ` (${heldNote.toLowerCase()})` : '', ' is held for ', h('b', {}, encounterLabel(ui.held.encounter)), '.'),
         h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_beds_cancel_allocation',
           'aria-label': `Undo: free ${where} again`, onclick: undoHeld }, 'Undo')));
       return;
@@ -290,17 +292,20 @@ export async function render(el, ctx) {
     const here = free(ui.ward);
     const others = wards.filter((w) => w.id !== ui.ward && free(w.id) > 0);
     const hereName = shortWard(wardById.get(ui.ward));
+    // A maternity ward offered to a patient asked for another ward says so (site faults, 28 Dec).
+    const note = (w) => wardOfferNote(w, wardById.get(pick.wardId));
+    const hereNote = note(wardById.get(ui.ward));
     banner.replaceChildren(h('div', { class: 'banner', tabindex: '-1' },
       h('span', {}, 'Choose a bed for ', h('b', {}, encounterLabel(pick.encounter)),
         pick.wardId ? ` (asked for ${shortWard(wardById.get(pick.wardId))}). ` : '. ',
-        here ? 'Available beds are highlighted; tap one to allocate it.'
+        here ? `${hereNote ? `${hereName} is a ${hereNote.toLowerCase()}. ` : ''}Available beds are highlighted; tap one to allocate it.`
           : others.length ? `No bed is free on ${hereName}. Wards with a free bed:`
             : 'No bed is available yet. Beds being cleaned are shown, and you can come back to this.'),
       !here && others.length ? h('span', { class: 'banner-wards' }, others.map((w) => h('button', {
         class: 'btn btn-ghost btn-small', type: 'button', 'data-go-ward': w.id,
-        'aria-label': `Show ${shortWard(w)}: ${free(w.id)} free`,
+        'aria-label': `Show ${shortWard(w)}${note(w) ? `, ${note(w).toLowerCase()}` : ''}: ${free(w.id)} free`,
         onclick: () => { setWard(w.id); draw(); },
-      }, `${shortWard(w)} (${free(w.id)})`))) : null,
+      }, `${shortWard(w)}${note(w) ? `, ${note(w).toLowerCase()}` : ''} (${free(w.id)})`))) : null,
       h('button', { class: 'btn btn-ghost btn-small', type: 'button', onclick: cancelPick }, 'Cancel')));
     if (hadFocus) banner.querySelector('.banner').focus({ preventScroll: true });
   }
@@ -340,6 +345,8 @@ export async function render(el, ctx) {
     const now = Date.now();
     const [, , test, none] = FILTERS.find((f) => f[0] === ui.filter);
     const picking = !!ui.picking;
+    // While choosing a bed, a maternity ward's free beds carry the words, as a single room does (site faults, 28 Dec).
+    const pickNote = picking ? wardOfferNote(ward, wardById.get(board.waiting.find((w) => w.encounter === ui.picking)?.wardId)) : '';
     wardHead.textContent = ward.name;
     if (wardCounts) {
       const c = countStates(wardBeds(ui.ward));
@@ -354,7 +361,7 @@ export async function render(el, ctx) {
         type: 'button', class: `bed st-${b.state}${match ? ' match' : ''}${picking && !match ? ' dim' : ''}`, 'data-bed': b.id, 'data-cmd': 'ospeli_beds_get',
         // The spoken name is built from the words on the tile, with who is in the bed (issue #90),
         // in the order the tile shows them, so voice control can say what is seen (issue #143).
-        'aria-label': `${info.name}${b.since ? `, ${since(b.since, now)}` : ''}, ${BED_STATES[b.state].short}${who ? `, ${who}` : ''}${info.sideRoom ? ', Single room' : ''}${match ? ', available to allocate' : ''}`,
+        'aria-label': `${info.name}${b.since ? `, ${since(b.since, now)}` : ''}, ${BED_STATES[b.state].short}${who ? `, ${who}` : ''}${info.sideRoom ? ', Single room' : ''}${match && pickNote ? `, ${pickNote}` : ''}${match ? ', available to allocate' : ''}`,
         onclick: () => openBed(b.id),
       },
         // A space between the parts (not drawn: the tile is a flex box) keeps the words apart when
@@ -362,7 +369,8 @@ export async function render(el, ctx) {
         h('span', { class: 'bed-row' }, h('b', { class: 'bed-no' }, info.name.replace('Bed ', '')), ' ', h('span', { class: 'bed-age' }, since(b.since, now))), ' ',
         h('span', { class: `chip st-${b.state}` }, BED_STATES[b.state].short),
         who ? [' ', h('span', { class: 'bed-who' }, who)] : null,
-        info.sideRoom ? [' ', h('span', { class: 'bed-tag' }, 'Single room')] : null);
+        info.sideRoom ? [' ', h('span', { class: 'bed-tag' }, 'Single room')] : null,
+        match && pickNote ? [' ', h('span', { class: 'bed-tag', 'data-test': 'ward-note' }, pickNote)] : null);
     }) : [h('div', { class: 'empty-state', 'data-test': 'grid-empty', style: 'grid-column: 1 / -1' },
       h('p', { style: 'margin: 0 0 10px' }, ui.filter === 'all' ? none : `${none} Pick "All beds" to see every bed again.`),
       ui.filter === 'all' ? null : h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-test': 'show-all-beds',
