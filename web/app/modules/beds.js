@@ -5,7 +5,7 @@ import { h } from './ui.js';
 import { roleById } from '../core/model.js';
 import { kpiContext, kpiTiles } from './kpi-tiles.js';
 import {
-  BED_STATES, OUT_OF_SERVICE_REASONS, ACTION_LABELS, deriveBoard, countStates, bedActions, since, encounterLabel, wardOfferNote, canHold,
+  BED_STATES, OUT_OF_SERVICE_REASONS, ACTION_LABELS, deriveBoard, countStates, bedActions, since, encounterLabel, wardOfferNote, canHold, isMaternityWard,
 } from '../core/beds.js';
 import { ACTION_COMMANDS, commandByName } from '../core/command-registry.js';
 import { proposalsCard } from './proposals.js';
@@ -58,6 +58,7 @@ export async function render(el, ctx) {
 
   const offset = siteClock() ?? -new Date().getTimezoneOffset();
   const ahead = aheadCard(ctx, { wards, beds: bedEntities, offset });
+  ahead.el.hidden = !wards.some((w) => !isMaternityWard(w)); // maternity only: nothing to count
   const freeIn = (states) => states.filter(canHold).length; // a bed with no nurse is never offered as free
   const kpiBox = h('div');
   const summary = h('div', { class: 'stats board-summary', 'data-test': 'board-summary' });

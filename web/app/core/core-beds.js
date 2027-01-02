@@ -152,7 +152,7 @@ export const COMMANDS = [
       type: 'object', required: ['asOf', 'synthetic', 'wards', 'beds', 'waiting', 'conflicts', 'total', 'truncated'],
       properties: {
         asOf: TIME, synthetic: SYNTHETIC, total: TOTAL, truncated: TRUNCATED,
-        wards: { type: 'array', items: { type: 'object', required: ['id', 'name', 'counts'], properties: { id: ID, name: { type: 'string' }, counts: { type: 'object' } } } },
+        wards: { type: 'array', items: { type: 'object', required: ['id', 'name', 'counts'], properties: { id: ID, name: { type: 'string' }, counts: { type: 'object', description: 'Beds in each state.' }, noNurse: { type: 'integer', description: 'How many of the available beds are marked as having no nurse: take them off available for the beds that can be held.' } } } },
         beds: { type: 'array', items: BED_STATE_SCHEMA },
         waiting: { type: 'array', items: { type: 'object', required: ['encounter', 'decisionAt'], properties: { encounter: ID, wardId: { type: ['string', 'null'] }, decisionAt: TIME, requestedAt: TIME, allocatedBed: { type: ['string', 'null'] } } } },
         conflicts: { type: 'array', items: { type: 'object' }, description: 'Events that were not applied because the bed held someone else.' },
@@ -174,6 +174,7 @@ export const COMMANDS = [
         synthetic: (await core.getMeta('synthetic', false)) === true,
         wards: wards.filter((w) => wardIds.has(w.id)).map((w) => ({
           id: w.id, name: w.name, counts: countStates(beds.filter((b) => b.parentId === w.id).map((b) => board.beds.get(b.id))),
+          noNurse: beds.filter((b) => b.parentId === w.id && board.beds.get(b.id).state === 'available' && board.beds.get(b.id).noNurse).length,
         })),
         beds: cut.items.map((b) => bedOut(board.beds.get(b.id), b)),
         waiting: board.waiting.filter((x) => !x.wardId || wardIds.has(x.wardId) || !allowed),

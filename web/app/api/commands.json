@@ -150,7 +150,12 @@
                   "type": "string"
                 },
                 "counts": {
-                  "type": "object"
+                  "type": "object",
+                  "description": "Beds in each state."
+                },
+                "noNurse": {
+                  "type": "integer",
+                  "description": "How many of the available beds are marked as having no nurse: take them off available for the beds that can be held."
                 }
               }
             }
@@ -1855,11 +1860,13 @@
           "toClean",
           "leaving",
           "waiting",
+          "heldNoNurse",
           "noNurse",
           "dirtyLate",
           "pastTime",
           "noTime",
-          "leavingLate"
+          "leavingLate",
+          "leavingAfter"
         ],
         "properties": {
           "asOf": {
@@ -1898,7 +1905,7 @@
               "integer",
               "null"
             ],
-            "description": "Beds to spare (below zero: short). null while the usual new patients are not known."
+            "description": "Beds to spare (below zero: short). null while the usual new patients are not known, and from 2 p.m. Read it with state: if-staffed means at most this many."
           },
           "before": {
             "type": "integer",
@@ -1906,7 +1913,7 @@
           },
           "words": {
             "type": "string",
-            "description": "The count in words, for example \"3 beds short\"."
+            "description": "The answer in words, for example \"3 beds short\", \"Up to 4 beds to spare\" or \"Not known yet\". Quote these words, not the number alone."
           },
           "empty": {
             "type": "integer",
@@ -1928,10 +1935,15 @@
             "minimum": 0,
             "description": "Patients waiting for a ward bed with no bed held for them, or held one with no nurse. Taken away."
           },
+          "heldNoNurse": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of waiting are held a bed that has no nurse."
+          },
           "noNurse": {
             "type": "integer",
             "minimum": 0,
-            "description": "Beds marked as having no nurse. Not counted."
+            "description": "Empty beds, and beds whose patient is going home by 2 p.m., marked as having no nurse. Not counted."
           },
           "dirtyLate": {
             "type": "integer",
@@ -1952,6 +1964,11 @@
             "type": "integer",
             "minimum": 0,
             "description": "Patients leaving by 2 p.m. but too late for the bed to be cleaned by then. Not counted."
+          },
+          "leavingAfter": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Patients leaving today after 2 p.m. Not counted."
           },
           "anyWardWaiting": {
             "type": "integer",
@@ -2028,10 +2045,15 @@
                   "minimum": 0,
                   "description": "Patients waiting for a ward bed with no bed held for them, or held one with no nurse. Taken away."
                 },
+                "heldNoNurse": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many of waiting are held a bed that has no nurse."
+                },
                 "noNurse": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Beds marked as having no nurse. Not counted."
+                  "description": "Empty beds, and beds whose patient is going home by 2 p.m., marked as having no nurse. Not counted."
                 },
                 "dirtyLate": {
                   "type": "integer",
@@ -2052,6 +2074,11 @@
                   "type": "integer",
                   "minimum": 0,
                   "description": "Patients leaving by 2 p.m. but too late for the bed to be cleaned by then. Not counted."
+                },
+                "leavingAfter": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Patients leaving today after 2 p.m. Not counted."
                 }
               }
             }
@@ -2175,10 +2202,12 @@
                         "type": "integer"
                       },
                       "count": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "With state not-known: before any usual new patients are taken away."
                       },
-                      "usualKnown": {
-                        "type": "boolean"
+                      "state": {
+                        "type": "string",
+                        "description": "As in ospeli_beds_ahead."
                       },
                       "warn": {
                         "type": "boolean"

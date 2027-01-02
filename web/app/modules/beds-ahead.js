@@ -4,7 +4,7 @@
 import { h, setKids } from './ui.js';
 import { commandByName } from '../core/command-registry.js';
 import { siteHHMM, siteDate } from '../core/site-clock.js';
-import { AHEAD_DONE, OFF_LIST_REASONS, LOG_DAYS, OWNER_ROLE, aheadRecord, aheadAt, aheadLog, aheadScore, dayStart, spareWords } from '../core/beds-ahead.js';
+import { AHEAD_DONE, OFF_LIST_REASONS, LOG_DAYS, OWNER_ROLE, aheadRecord, aheadAt, aheadLog, aheadScore, aheadWords, dayStart } from '../core/beds-ahead.js';
 
 const may = (role, name) => Boolean(commandByName(name)?.roles.includes(role));
 const beds = (n) => `${n} ${n === 1 ? 'bed' : 'beds'}`;
@@ -65,11 +65,11 @@ export function aheadCard(ctx, { wards, beds: bedEntities, offset }) {
   const line = (sign, label, n, test, note) => h('tr', { 'data-test': test }, h('td', { class: 'ahead-sign' }, sign), h('th', { scope: 'row' }, label, note ? h('span', { class: 'ahead-note' }, note) : null), h('td', { class: 'ahead-n' }, n));
 
   function headline(a) {
-    if (a.state === 'past') return ['It is past 2 p.m.', 'The next count starts after midnight.'];
-    if (a.state === 'short') return [spareWords(a.count ?? a.before), a.count == null ? 'Even before any new patient comes in.' : 'If nothing changes before 2 p.m.'];
-    if (a.state === 'not-known') return ['Not known yet', `Ospeli needs ${a.usual.need} earlier ${a.usual.weekend ? 'weekend days' : 'weekdays'} of records to say how many new patients are usual. It has ${a.usual.days}.`];
-    if (a.state === 'if-staffed') return [`Up to ${spareWords(a.count)}`, 'Only if every empty bed has a nurse and everyone leaves on time. Nobody has checked nurse cover today.'];
-    return [spareWords(a.count), 'If everyone leaves on time.'];
+    if (a.state === 'past') return [aheadWords(a), 'The next count starts after midnight.'];
+    if (a.state === 'short') return [aheadWords(a), a.count == null ? 'Even before any new patient comes in.' : 'If nothing changes before 2 p.m.'];
+    if (a.state === 'not-known') return [aheadWords(a), `Ospeli needs ${a.usual.need} earlier ${a.usual.weekend ? 'weekend days' : 'weekdays'} of records to say how many new patients are usual. It has ${a.usual.days}.`];
+    if (a.state === 'if-staffed') return [aheadWords(a), 'Only if every empty bed has a nurse and everyone leaves on time. Nobody has checked nurse cover today.'];
+    return [aheadWords(a), 'If everyone leaves on time.'];
   }
 
   // What the count leaves out, each in words with its number.
@@ -80,6 +80,7 @@ export function aheadCard(ctx, { wards, beds: bedEntities, offset }) {
     if (a.pastTime) out.push(`${patients(a.pastTime)} still here after the planned leaving time. Counted once the ward updates the time.`);
     if (a.noTime) out.push(`${patients(a.noTime)} going home with no leaving time given.`);
     if (a.leavingLate) out.push(`${patients(a.leavingLate)} leaving by 2 p.m. but too late for the bed to be cleaned.`);
+    if (a.leavingAfter) out.push(`${patients(a.leavingAfter)} leaving today after 2 p.m.`);
     return out;
   }
 
@@ -123,16 +124,16 @@ export function aheadCard(ctx, { wards, beds: bedEntities, offset }) {
         h('thead', {}, h('tr', {}, ['Day', 'Count at 10 a.m.', 'First warning', 'At 2 p.m.', 'What was done'].map((x) => h('th', { scope: 'col' }, x)))),
         h('tbody', {}, days.map((d) => h('tr', { 'data-day': d.day },
           h('th', { scope: 'row' }, siteDate(`${d.day}T12:00:00Z`, { weekday: 'short', day: 'numeric', month: 'short' }, 0)),
-          h('td', {}, d.checks[0] ? words(d.checks[0].count) : 'Not yet'),
+          h('td', {}, d.checks[0] ? (d.checks[0].state === 'not-known' ? 'Not known' : d.checks[0].state === 'if-staffed' ? ['Up to ', words(d.checks[0].count)] : words(d.checks[0].count)) : 'Not yet'),
           h('td', {}, d.warning ? `${HOURS[d.warning.hour]}` : 'None'),
           h('td', {}, d.outcome ? [words(d.outcome.count), h('span', { class: 'ahead-note' }, `${d.outcome.empty} empty, ${d.outcome.waiting} waiting`)] : 'Not yet'),
-          h('td', {}, d.acted.length ? d.acted.flatMap((x) => x.done).map((x) => AHEAD_DONE[x]).join('. ') : d.warning ? 'Nothing recorded' : '')))))),
-      h('p', { class: 'meta' }, 'The count is kept for 10, 11, 12 and 1 p.m. "At 2 p.m." is clean empty beds with a nurse, less patients still waiting. A warning with beds to spare at 2 p.m. may have been wrong, or answered in time.'));
+          h('td', {}, d.acted.length ? [...new Set(d.acted.flatMap((x) => x.done))].map((x) => AHEAD_DONE[x]).join('. ') : d.warning ? 'Nothing recorded' : '')))))),
+      h('p', { class: 'meta' }, 'The count is kept for 10, 11, 12 and 1 p.m. "At 2 p.m." is clean empty beds with a nurse, less patients still waiting. A warning with beds to spare at 2 p.m. may have been wrong, or answered in time. "Up to" means nobody had checked nurse cover that day. Earlier days with nothing entered are left out.'));
   }
 
   function draw() {
     if (!rec) return;
-    const a = aheadAt(rec, Date.now());
+    const a = aheadAt(rec, Date.now(), { live: true });
     el.dataset.state = a.state;
     const [big, small] = headline(a);
     // Read out only when the words change, not once a minute.
@@ -143,9 +144,9 @@ export function aheadCard(ctx, { wards, beds: bedEntities, offset }) {
       a.state === 'past' ? null : h('table', { class: 'ahead-sum' }, h('tbody', {},
         line('', 'Empty beds with a nurse', a.empty, 'ahead-empty', a.toClean ? `${a.toClean} still to be cleaned` : null),
         line('+', 'Leaving in time for the bed to be cleaned', a.leaving, 'ahead-leaving'),
-        line('−', 'Waiting for a ward bed', a.waiting, 'ahead-waiting'),
+        line('−', 'Waiting for a ward bed', a.waiting, 'ahead-waiting', a.heldNoNurse ? `${a.heldNoNurse} held a bed with no nurse` : null),
         line('−', 'Usual new patients before 2 p.m.', a.usual.count ?? '?', 'ahead-usual')),
-      h('tfoot', {}, h('tr', {}, h('td', { class: 'ahead-sign' }, '='), h('th', { scope: 'row' }, a.count == null ? 'Before new patients' : 'Beds to spare'), h('td', { class: 'ahead-n', 'data-test': 'ahead-total' }, String(a.count ?? a.before).replace('-', '−'))))),
+      h('tfoot', {}, h('tr', {}, h('td', { class: 'ahead-sign' }, '='), h('th', { scope: 'row' }, a.count == null ? 'Before new patients' : a.state === 'if-staffed' ? 'Beds to spare, at most' : 'Beds to spare'), h('td', { class: 'ahead-n', 'data-test': 'ahead-total' }, String(a.count ?? a.before).replace('-', '−'))))),
       out.length ? h('div', { 'data-test': 'ahead-left-out' }, h('p', { class: 'ahead-sub' }, 'Not counted:'), h('ul', { class: 'ahead-list' }, out.map((x) => h('li', {}, x)))) : null,
       a.state === 'past' ? null : h('p', { class: 'meta', 'data-test': 'ahead-fit' }, `Whole hospital, without maternity. A free bed may not suit the patient waiting.${short.length ? ` More patients waiting than beds on: ${short.join(', ')}.` : ''}`),
       a.state === 'past' ? null : a.nurseCoverCheckedAt ? h('p', { class: 'meta', 'data-test': 'ahead-cover' }, `Nurse cover checked at ${siteHHMM(a.nurseCoverCheckedAt)}.`)

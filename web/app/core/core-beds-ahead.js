@@ -4,8 +4,8 @@
 // patient needs a ward bed, and whether a bed has a nurse, is for the people there to say; an agent may
 // read the count and may never propose a discharge or a leaving time (agents.md rule 8).
 import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, isSynthetic } from './kit.js';
-import { deriveBoard, encounterLabel } from './beds.js';
-import { AHEAD_DONE, OFF_LIST_REASONS, LOG_DAYS, OWNER_ROLE, aheadRecord, aheadAt, aheadLog, aheadScore, spareWords } from './beds-ahead.js';
+import { deriveBoard, encounterLabel, isMaternityWard } from './beds.js';
+import { AHEAD_DONE, OFF_LIST_REASONS, LOG_DAYS, OWNER_ROLE, aheadRecord, aheadAt, aheadLog, aheadScore, aheadWords } from './beds-ahead.js';
 
 const ADD_ROLES = ['bed-manager', 'ae-nic', 'ward-nurse', 'unit-clerk'];
 const AGAIN_MS = 2 * 60e3; // the same ward asked for again this soon may be a double tap: ask first
@@ -15,9 +15,11 @@ const ev = (core, actor, type, subject, data = null) => ({ type, subject, actorR
 async function places(core) {
   const [beds, wards, sites] = await Promise.all([core.listEntities('bed'), core.listEntities('ward'), core.listEntities('site')]);
   const site = sites.find((s) => s.utcOffsetMinutes != null) || sites[0];
-  return { beds, wards, siteId: site?.id || 'site', offset: site?.utcOffsetMinutes ?? 0 };
+  return { beds, wards, siteId: site?.id || 'site', 
+    // No clock set for the site: this device's own, as the screen does (core/site-clock.js).
+    offset: site?.utcOffsetMinutes ?? -new Date(core.now()).getTimezoneOffset() };
 }
-function needBeds(p) { if (!p.beds.length) throw conflict('This site has no ward beds set up, so there is nothing to count.'); }
+function needBeds(p) { const ok = new Set(p.wards.filter((w) => !isMaternityWard(w)).map((w) => w.id)); if (!p.beds.some((b) => ok.has(b.parentId))) throw conflict('This site has no ward beds set up outside maternity, so there is nothing to count.'); }
 
 const N = { type: 'integer', minimum: 0 };
 const COUNTS = {
@@ -25,11 +27,13 @@ const COUNTS = {
   toClean: { ...N, description: 'How many of empty are still to be cleaned.' },
   leaving: { ...N, description: 'Patients whose ward team gave a leaving time early enough for the bed to be cleaned by 2 p.m. Counted.' },
   waiting: { ...N, description: 'Patients waiting for a ward bed with no bed held for them, or held one with no nurse. Taken away.' },
-  noNurse: { ...N, description: 'Beds marked as having no nurse. Not counted.' },
+  heldNoNurse: { ...N, description: 'How many of waiting are held a bed that has no nurse.' },
+  noNurse: { ...N, description: 'Empty beds, and beds whose patient is going home by 2 p.m., marked as having no nurse. Not counted.' },
   dirtyLate: { ...N, description: 'Empty beds that are unlikely to be clean by 2 p.m. Not counted.' },
   pastTime: { ...N, description: 'Patients still in a bed after their planned leaving time. Not counted until the ward updates the time.' },
   noTime: { ...N, description: 'Patients expected to go home with no leaving time given. Not counted.' },
   leavingLate: { ...N, description: 'Patients leaving by 2 p.m. but too late for the bed to be cleaned by then. Not counted.' },
+  leavingAfter: { ...N, description: 'Patients leaving today after 2 p.m. Not counted.' },
 };
 const DONE = { type: 'array', items: { type: 'string', enum: Object.keys(AHEAD_DONE) } };
 
@@ -42,8 +46,8 @@ export const AHEAD_COMMANDS = [
     output: { type: 'object', required: ['asOf', 'synthetic', 'state', 'warn', 'count', 'before', 'words', 'usual', 'clean', 'wards', 'owner', 'note', ...Object.keys(COUNTS)], properties: {
       asOf: TIME, synthetic: SYNTHETIC, day: { type: 'string' }, targetAt: TIME,
       state: { type: 'string', enum: ['short', 'spare', 'if-staffed', 'not-known', 'past'], description: 'short: zero or below. spare: above zero if everyone leaves on time. if-staffed: above zero, but nurse cover has not been checked today. not-known: too few days of records to say how many new patients are usual. past: 2 p.m. has gone by.' },
-      warn: { type: 'boolean' }, count: { type: ['integer', 'null'], description: 'Beds to spare (below zero: short). null while the usual new patients are not known.' },
-      before: { type: 'integer', description: 'The same sum before the usual new patients are taken away.' }, words: { type: 'string', description: 'The count in words, for example "3 beds short".' },
+      warn: { type: 'boolean' }, count: { type: ['integer', 'null'], description: 'Beds to spare (below zero: short). null while the usual new patients are not known, and from 2 p.m. Read it with state: if-staffed means at most this many.' },
+      before: { type: 'integer', description: 'The same sum before the usual new patients are taken away.' }, words: { type: 'string', description: 'The answer in words, for example "3 beds short", "Up to 4 beds to spare" or "Not known yet". Quote these words, not the number alone.' },
       ...COUNTS, anyWardWaiting: { ...N, description: 'How many of waiting asked for no particular ward.' }, oldMarks: { ...N, description: 'How many no-nurse marks were made before today and may be out of date.' },
       usual: { type: 'object', description: 'New patients usually needing a bed between now and 2 p.m.: count is the average of the same hours on earlier weekdays (or weekend days), rounded up; most is the busiest of those days; days is how many there were.' },
       clean: { type: 'object', description: 'Minutes a bed here usually takes to be ready after a patient leaves (median, last 14 days). known false: an example setting of 60.' },
@@ -52,8 +56,8 @@ export const AHEAD_COMMANDS = [
       owner: { type: 'string', description: 'The one role that answers a warning.' }, note: { type: 'string' } } },
     async run(core) {
       const p = await places(core); needBeds(p);
-      const a = aheadAt(aheadRecord(p.beds, p.wards, await core.events(), p.offset), core.now());
-      return { ...a, synthetic: await isSynthetic(core), words: a.state === 'past' ? '2 p.m. has gone by' : spareWords(a.count ?? a.before), owner: OWNER_ROLE,
+      const a = aheadAt(aheadRecord(p.beds, p.wards, await core.events(), p.offset), core.now(), { live: true });
+      return { ...a, synthetic: await isSynthetic(core), words: aheadWords(a), owner: OWNER_ROLE,
         note: 'A count from what has been entered, not a proven forecast. People decide what to do. Never propose a discharge or a leaving time for a patient.' };
     },
     example: { input: {} },
@@ -66,7 +70,7 @@ export const AHEAD_COMMANDS = [
     output: { type: 'object', required: ['asOf', 'synthetic', 'days', 'score', 'note'], properties: { asOf: TIME, synthetic: SYNTHETIC,
       days: { type: 'array', items: { type: 'object', required: ['day', 'checks', 'warning', 'acted', 'outcome'], properties: {
         day: { type: 'string', description: 'The site\'s day, for example 2026-11-09.' },
-        checks: { type: 'array', items: { type: 'object', properties: { hour: { type: 'integer' }, count: { type: 'integer' }, usualKnown: { type: 'boolean' }, warn: { type: 'boolean' } } } },
+        checks: { type: 'array', items: { type: 'object', properties: { hour: { type: 'integer' }, count: { type: 'integer', description: 'With state not-known: before any usual new patients are taken away.' }, state: { type: 'string', description: 'As in ospeli_beds_ahead.' }, warn: { type: 'boolean' } } } },
         warning: { type: ['object', 'null'], description: 'The first check that was zero or below.' },
         acted: { type: 'array', items: { type: 'object', properties: { at: TIME, done: DONE, count: { type: ['integer', 'null'] } } } },
         outcome: { type: ['object', 'null'], description: 'At 2 p.m.: clean empty beds with a nurse (empty), patients still waiting (waiting), and count, the first less the second. null until 2 p.m.' } } } },
@@ -90,8 +94,8 @@ export const AHEAD_COMMANDS = [
       if (!done.length) throw new CommandError('invalid-input', 'Tick at least one thing that was done.');
       let count = null;
       await core.appendChecked((events) => {
-        const rec = aheadRecord(p.beds, p.wards, events, p.offset); const a = aheadAt(rec, core.now());
-        if (!a.warn && !aheadLog(rec, core.now(), 1)[0]?.warning) throw conflict('There has been no warning today, so there is nothing to record.');
+        const rec = aheadRecord(p.beds, p.wards, events, p.offset); const a = aheadAt(rec, core.now(), { live: true });
+        if (!a.warn && !aheadLog(rec, core.now(), 1)[0]?.warning) throw conflict('There is no warning now and none was kept today, so there is nothing to record.');
         count = a.state === 'past' ? null : a.count ?? a.before;
         const { empty, leaving, waiting, usual } = a;
         return [ev(core, actor, 'beds.ahead-acted', p.siteId, { day: a.day, done, count, ...(count == null ? {} : { empty, leaving, waiting, usual: usual.count }) })];

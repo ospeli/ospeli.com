@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { runCommand, describeCommand } from '../../web/app/core/commands.js';
-import { aheadRecord, aheadAt, aheadLog, aheadScore, spareWords, AHEAD_DONE } from '../../web/app/core/beds-ahead.js';
+import { aheadRecord, aheadAt, aheadLog, aheadScore, aheadWords, spareWords, AHEAD_DONE } from '../../web/app/core/beds-ahead.js';
 import { deriveBoard, canHold } from '../../web/app/core/beds.js';
 import { computeKpi } from '../../web/app/core/kpi.js';
 
@@ -22,7 +22,7 @@ const go = (day, hhmm, enc, bedId, leave) => ev(day, hhmm, 'patient.expected-dis
 const ask = (day, hhmm, enc, wardId) => ev(day, hhmm, 'bed.requested', enc, { wardId, added: true });
 // Wed 11 to Tue 24 Nov 2026 have records; `perDay` patients a day ask at 12:00 and are taken off at 15:00.
 const history = (perDay, days = [11, 12, 13, 16, 17, 18, 19, 20, 23, 24]) => days.flatMap((d) => [
-  ev(d, '00:10', 'bed.clean-started', 'ward-m-bed-4'), ev(d, '00:20', 'bed.cleaned', 'ward-m-bed-4'),
+  ev(d, '00:10', 'bed.clean-started', 'ward-b-bed-4'), ev(d, '00:20', 'bed.cleaned', 'ward-b-bed-4'),
   ...Array.from({ length: perDay }, (_, i) => ask(d, '12:00', `enc-${d}${i}00`, 'ward-a')),
   ...Array.from({ length: perDay }, (_, i) => ev(d, '15:00', 'bed.request-cancelled', `enc-${d}${i}00`, { reason: 'went-home' }))]);
 const TODAY = 25; // a Wednesday
@@ -163,6 +163,61 @@ test('the log shows what was known at each hour: a tap sent later does not chang
   assert.deepEqual(d.checks.map((c) => c.count), [8, 8, 8, 7]);
 });
 
+// ---- found by an independent tester, 2 Jan 2027: each was wrong before its fix ----
+test('a patient held a maternity bed that loses its nurse is still counted as waiting, under the ward they need', () => {
+  const a = look([...history(0), ask(TODAY, '08:00', 'enc-2', 'ward-a'), ev(TODAY, '08:10', 'bed.allocated', 'ward-m-bed-1', { encounter: 'enc-2' }), ev(TODAY, '08:20', 'bed.nurse-none', 'ward-m-bed-1'), checked()]);
+  assert.deepEqual([a.waiting, a.heldNoNurse, a.count], [1, 1, 7]);
+  assert.equal(a.wards.find((w) => w.id === 'ward-a').waiting, 1);
+});
+
+test('no answer says a plain "N beds to spare" while cover is unchecked or the usual figure is unknown', () => {
+  assert.equal(aheadWords(look([...history(0)])), 'Up to 8 beds to spare');
+  assert.equal(aheadWords(look([...history(0, [20, 23]), checked()])), 'Not known yet');
+  assert.equal(aheadWords(look([...history(0), checked()])), '8 beds to spare');
+  const [d] = aheadLog(aheadRecord(BEDS, WARDS, [...history(0, [20, 23])], OFF), at(TODAY, '11:00'));
+  assert.deepEqual(d.checks.map((c) => c.state), ['not-known', 'not-known']);
+});
+
+test('a day with only a nurse mark, maternity work or a typed-in admission is not a day with no new patients', () => {
+  const thin = [11, 12, 13, 16, 17, 18, 19, 20, 23, 24].flatMap((d) => [ev(d, '08:00', 'bed.nurse-none', 'ward-m-bed-1'), ev(d, '08:30', 'bed.nurse-back', 'ward-m-bed-1'), ev(d, '09:00', 'bed.cleaned', 'ward-m-bed-2'), admit(d, '09:00', `enc-8${d}`, 'ward-m-bed-3')]);
+  const a = look([admit(10, '09:00', 'enc-800', 'ward-a-bed-1'), ...thin, checked()]);
+  assert.deepEqual([a.usual.count, a.state], [null, 'not-known']);
+});
+
+test('a full day on which nothing is entered is still in today\'s log', () => {
+  const full = [...history(0), ...BEDS.map((b, i) => admit(24, '20:00', `enc-${900 + i}`, b.id))];
+  const log = aheadLog(aheadRecord(BEDS, WARDS, full, OFF), at(TODAY, '14:10'));
+  assert.equal(log[0].day, '2026-11-25'); assert.equal(log[0].warning.hour, 10); assert.equal(log[0].outcome.none, true);
+});
+
+test('the usual figure in the log uses only what had arrived by each hour; a later "added by mistake" does not rewrite it', () => {
+  const late = { ...ask(24, '12:00', 'enc-77', 'ward-a'), offline: 'outbox', recordedAt: at(TODAY, '10:30') };
+  const off = ev(TODAY, '12:30', 'bed.request-cancelled', 'enc-77', { reason: 'mistake' });
+  const gone = ev(24, '13:00', 'bed.request-cancelled', 'enc-77', { reason: 'went-home' });
+  const usualAt = (events, t) => look(events, t).usual.count;
+  assert.deepEqual([usualAt([...history(0), late, gone], '10:00'), usualAt([...history(0), late, gone], '11:00')], [0, 1]);
+  assert.deepEqual([usualAt([...history(0), ask(24, '13:30', 'enc-77', 'ward-a'), off], '12:00'), usualAt([...history(0), ask(24, '13:30', 'enc-77', 'ward-a'), off], '13:00')], [1, 0]);
+});
+
+test('now: a tap stamped ahead of a clock that moved back still counts', () => {
+  const rec = aheadRecord(BEDS, WARDS, [...history(0), ev(TODAY, '10:50', 'bed.out-of-service', 'ward-a-bed-1', { reason: 'Other' })], OFF);
+  assert.equal(aheadAt(rec, at(TODAY, '10:00'), { live: true }).empty, 7);
+});
+
+test('the time to clean is not set by maternity, nor by taps made together', () => {
+  const cleans = (bed, to) => Array.from({ length: 11 }, (_, i) => [ev(12 + i, '01:00', 'bed.vacated', bed), ev(12 + i, to, 'bed.cleaned', bed)]).flat();
+  assert.deepEqual(look([...history(0), ...cleans('ward-m-bed-1', '01:10')]).clean, { minutes: 60, known: false });
+  assert.deepEqual(look([...history(0), ...cleans('ward-b-bed-3', '01:00')]).clean, { minutes: 30, known: true });
+});
+
+test('everything left out is said once: a bed with no nurse is not also promised "once the time is updated"; after 2 p.m. leavers are named', () => {
+  const base = [...history(0), admit(24, '20:00', 'enc-1', 'ward-a-bed-1')];
+  const a = look([...base, go(TODAY, '08:00', 'enc-1', 'ward-a-bed-1', at(TODAY, '09:00')), ev(TODAY, '09:30', 'bed.nurse-none', 'ward-a-bed-1')]);
+  assert.deepEqual([a.noNurse, a.pastTime], [1, 0]);
+  assert.equal(look([...base, go(TODAY, '08:00', 'enc-1', 'ward-a-bed-1', at(TODAY, '16:00'))]).leavingAfter, 1);
+  assert.equal(look([...base, go(TODAY, '08:00', 'enc-1', 'ward-a-bed-1', at(26, '10:00'))]).leavingAfter, 0);
+});
+
 test('words: short, none, one bed', () => {
   assert.deepEqual([-3, -1, 0, 1, 4].map(spareWords), ['3 beds short', '1 bed short', 'No beds to spare', '1 bed to spare', '4 beds to spare']);
 });
@@ -238,7 +293,7 @@ test('leaving times: none is stored as none, a past one is refused, and it can b
 
 test('what was done: the flow coordinator only, only about a warning, from the list, with the numbers then', async () => {
   const { core, run, refused } = await site();
-  assert.match((await refused(run('ahead_record', { done: ['ed-told'] }, 'bed-manager'))).message, /no warning today/);
+  assert.match((await refused(run('ahead_record', { done: ['ed-told'] }, 'bed-manager'))).message, /nothing to record/);
   for (let i = 1; i <= 4; i++) await run('take_out_of_service', { bedId: `ward-b-bed-${i}`, reason: 'Other' }, 'bed-manager');
   assert.equal((await run('ahead', {}, 'bed-manager')).state, 'short');
   assert.equal((await refused(run('ahead_record', { done: ['ed-told'] }, 'ward-nurse'))).code, 'forbidden');
