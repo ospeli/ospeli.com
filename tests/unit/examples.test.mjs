@@ -78,6 +78,18 @@ async function bedIn(core, state) {
 // What each "needs" line asks for, put in place by people; returns the ids to use instead of the example's.
 async function prepare(core, c) {
   const { name } = c;
+  if (name === 'ospeli_beds_ahead_record') {
+    assert.match(c.example.needs, /ospeli_beds_ahead/, `${name}: the needs line says where to see a warning`);
+    // Nobody can look after a patient in any empty bed today: a warning, whatever the example holds.
+    for (const b of (await runCommand(core, 'ospeli_beds_board', {}, human('bed-manager'))).beds.filter((x) => ['available', 'vacated', 'cleaning'].includes(x.state))) {
+      await runCommand(core, 'ospeli_beds_set_nurse', { bedId: b.id, hasNurse: false }, human('bed-manager'));
+    }
+    return {};
+  }
+  if (name === 'ospeli_beds_request_cancel') {
+    assert.match(c.example.needs, /ospeli_beds_find_free/, `${name}: the needs line says where to find a waiting patient`);
+    return { encounter: (await runCommand(core, 'ospeli_beds_request', {}, human('bed-manager'))).encounter };
+  }
   if (name.startsWith('ospeli_beds_')) {
     assert.ok(Array.isArray(c.example.needsState) && c.example.needsState.length, `${name}: needsState lists the bed states the example works on`);
     for (const s of c.example.needsState) assert.ok(c.example.needs.includes(s), `${name}: the needs line names the state ${s}`);

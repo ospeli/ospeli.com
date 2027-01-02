@@ -132,7 +132,7 @@ const CALC = {
       if (e.type === 'ae.decision-to-admit') { if (!waits.has(e.subject)) waits.set(e.subject, { from: ms(e.at), to: null, how: null }); continue; }
       const w = waits.get(e.subject);
       if (!w || w.to != null || ms(e.at) < w.from) continue;
-      if (e.type === 'patient.admitted') { w.to = ms(e.at); w.how = 'bed'; } else if (e.type === 'ae.departed') { w.to = ms(e.at); w.how = 'left'; }
+      if (e.type === 'patient.admitted') { w.to = ms(e.at); w.how = 'bed'; } else if (e.type === 'ae.departed' || e.type === 'bed.request-cancelled') { w.to = ms(e.at); w.how = 'left'; }
     }
     let total = 0; let patients = 0; let waiting = 0; let left = 0; let over = 0;
     const ended = [];

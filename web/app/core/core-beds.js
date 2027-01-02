@@ -3,7 +3,8 @@
 // first needed, so a clinic's first screen does not read them (pilot-1 cold-start gate); core/commands.js
 // reads every group in at once. The same commands, answers and refusals as before the split.
 import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint } from './kit.js';
-import { BED_STATES, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
+import { BED_STATES, deriveBoard, bedActions, actionEvents, countStates, canHold } from './beds.js';
+import { AHEAD_COMMANDS } from './core-beds-ahead.js';
 import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from './kpi.js';
 import { commandByName, ACTION_COMMANDS, BED_WRITES } from './command-registry.js';
 
@@ -34,7 +35,7 @@ const BED_STATE_SCHEMA = {
   properties: {
     id: ID, name: { type: 'string' }, wardId: ID, state: STATE,
     since: { type: ['string', 'null'] }, encounter: { type: ['string', 'null'] },
-    expectedAt: { type: ['string', 'null'] }, reason: { type: ['string', 'null'] }, sideRoom: { type: 'boolean' },
+    expectedAt: { type: ['string', 'null'], description: 'The leaving time the ward team gave; null when nobody has given one.' }, noNurse: { type: 'boolean', description: 'true: marked as having no nurse, so it cannot be held for a patient.' }, reason: { type: ['string', 'null'] }, sideRoom: { type: 'boolean' },
   },
 };
 
@@ -56,7 +57,7 @@ const WRITE_OUTPUT = {
 
 const bedOut = (b, info) => ({
   id: b.id, name: info.name, wardId: info.parentId, state: b.state, since: b.since, encounter: b.encounter,
-  expectedAt: b.expectedAt, reason: b.reason, sideRoom: !!info.sideRoom,
+  expectedAt: b.timeSet ? b.expectedAt : null, noNurse: b.noNurse, reason: b.reason, sideRoom: !!info.sideRoom,
 });
 
 async function loadBoard(core, events) {
@@ -86,12 +87,18 @@ async function checkBedWrite(core, w, input, events) {
   if (!bedActions(bed).includes(w.action)) {
     throw new CommandError('conflict', `A bed marked "${BED_STATES[bed.state].short}" cannot do that.`, { state: bed.state });
   }
+  if (input.expectedAt != null && !(Date.parse(input.expectedAt) > Date.parse(core.now()))) {
+    throw new CommandError('invalid-input', 'The leaving time must be later than now. Leave it empty if nobody knows it yet.');
+  }
   if (w.action === 'allocate') {
+    if (bed.noNurse) throw new CommandError('conflict', 'This bed is marked "No nurse", so it cannot be held. Mark the nurse back first.', { noNurse: true });
     const wait = board.waiting.find((x) => x.encounter === input.encounter);
     if (!wait) throw new CommandError('conflict', 'That patient is not waiting for a bed.');
     if (wait.allocatedBed) throw new CommandError('conflict', 'That patient already has a bed held.', { bedId: wait.allocatedBed });
   }
-  return { info, bed };
+  // A patient added by hand (not from the emergency department's own record) arrives with no route recorded.
+  const added = w.action === 'admit' && board.waiting.find((x) => x.encounter === bed.encounter)?.added === true;
+  return { info, bed, route: added ? 'not-recorded' : undefined };
 }
 
 function bedWriteCommand(w) {
@@ -123,8 +130,8 @@ function bedWriteCommand(w) {
     async precheck(core, input) { await checkBedWrite(core, w, input); },
     async run(core, input, { actor }) {
       const recs = await core.appendChecked(async (events) => {
-        const { info, bed } = await checkBedWrite(core, w, input, events);
-        return actionEvents(w.action, bed, info.parentId, actor.role, core.now(), input);
+        const { info, bed, route } = await checkBedWrite(core, w, input, events);
+        return actionEvents(w.action, bed, info.parentId, actor.role, core.now(), { ...input, route });
       });
       return { status: 'done', bedId: input.bedId, state: w.to, events: recs.map((r) => r.seq) };
     },
@@ -196,7 +203,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_beds_find_free',
-    summary: 'Find a free bed for a patient who is waiting: the beds that are available now (the ward the patient was requested for first), and who has waited longest. One call instead of reading the whole board. It lists; it does not judge whether a bed suits a patient, and it holds nothing. To hold a bed, a person runs ospeli_beds_allocate (an agent\'s allocate becomes a proposal). Read-only.',
+    summary: 'Find a free bed for a patient who is waiting: the beds that are available now and not marked as having no nurse (the ward the patient was requested for first), and who has waited longest. One call instead of reading the whole board. It lists; it does not judge whether a bed suits a patient, and it holds nothing. To hold a bed, a person runs ospeli_beds_allocate (an agent\'s allocate becomes a proposal). Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       wardId: { ...ID, description: 'Only look on this ward, for example ward-a1. Leave out to look on every ward the caller may see.' },
@@ -246,7 +253,7 @@ export const COMMANDS = [
         patients = [one]; waitingTruncated = false;
       }
       const wanted = patients[0]?.wardId ?? null;
-      const free = beds.filter((b) => openIds.has(b.parentId) && board.beds.get(b.id)?.state === 'available')
+      const free = beds.filter((b) => openIds.has(b.parentId) && canHold(board.beds.get(b.id)))
         .map((b) => ({ b, s: board.beds.get(b.id) }))
         .sort((x, y) => ((y.b.parentId === wanted) - (x.b.parentId === wanted)) || ((x.s.since || '') < (y.s.since || '') ? -1 : (x.s.since || '') > (y.s.since || '') ? 1 : 0) || (x.b.name < y.b.name ? -1 : 1));
       const cut = page(free, input.limit, 5);
@@ -268,6 +275,7 @@ export const COMMANDS = [
     example: { input: { wardId: 'ward-a1', limit: 5 } },
   },
   ...BED_WRITES.map(bedWriteCommand),
+  ...AHEAD_COMMANDS,
   {
     name: 'ospeli_kpi_list',
     summary: 'Every KPI definition: numerator, denominator, exclusions, source standard, owner and target. Use ospeli_kpi_get for a number. Read-only.',

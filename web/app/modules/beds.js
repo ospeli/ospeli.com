@@ -5,11 +5,12 @@ import { h } from './ui.js';
 import { roleById } from '../core/model.js';
 import { kpiContext, kpiTiles } from './kpi-tiles.js';
 import {
-  BED_STATES, OUT_OF_SERVICE_REASONS, ACTION_LABELS, deriveBoard, countStates, bedActions, since, encounterLabel, wardOfferNote,
+  BED_STATES, OUT_OF_SERVICE_REASONS, ACTION_LABELS, deriveBoard, countStates, bedActions, since, encounterLabel, wardOfferNote, canHold,
 } from '../core/beds.js';
 import { ACTION_COMMANDS, commandByName } from '../core/command-registry.js';
 import { proposalsCard } from './proposals.js';
-import { siteHHMM } from '../core/site-clock.js';
+import { siteHHMM, siteClock } from '../core/site-clock.js';
+import { aheadCard, leavingField, leavingTag, leavingWords, mayAdd, mayTakeOff, openAdd, openTakeOff, takenOffToday } from './beds-ahead.js';
 
 const ACTION_BY_COMMAND = Object.fromEntries(Object.entries(ACTION_COMMANDS).map(([a, c]) => [c, a]));
 
@@ -19,7 +20,7 @@ const BOARD_KPIS = ['occupancy', 'bed-turnaround', 'decision-to-bed', 'patient-h
 // Each filter says in its own words what an empty result means (issue ospeli/ospeli#252).
 const FILTERS = [
   ['all', 'All beds', () => true, 'This ward has no beds set up yet.'],
-  ['available', 'Available', (b) => b.state === 'available', 'No bed on this ward is free now.'],
+  ['available', 'Available', canHold, 'No bed on this ward is free now.'],
   ['clean', 'To clean', (b) => b.state === 'vacated' || b.state === 'cleaning', 'No bed on this ward is waiting to be cleaned.'],
   ['going', 'Going home', (b) => b.state === 'expected-discharge', 'No patient on this ward is expected to go home.'],
   ['occupied', 'Occupied', (b) => b.state === 'occupied' || b.state === 'expected-discharge', 'No bed on this ward has a patient in it.'],
@@ -55,6 +56,9 @@ export async function render(el, ctx) {
     guardUntil: 0, // taps on the grid are ignored until then, so a double tap does nothing more
   };
 
+  const offset = siteClock() ?? -new Date().getTimezoneOffset();
+  const ahead = aheadCard(ctx, { wards, beds: bedEntities, offset });
+  const freeIn = (states) => states.filter(canHold).length; // a bed with no nurse is never offered as free
   const kpiBox = h('div');
   const summary = h('div', { class: 'stats board-summary', 'data-test': 'board-summary' });
   const conflictBox = h('div');
@@ -79,6 +83,7 @@ export async function render(el, ctx) {
   async function refreshFromStore() {
     events = await core.events();
     board = deriveBoard(bedEntities, events);
+    ahead.update(events);
     draw();
   }
 
@@ -133,7 +138,7 @@ export async function render(el, ctx) {
     const ward = wardById.get(info.parentId);
     const pick = ui.picking && board.waiting.find((w) => w.encounter === ui.picking);
     if (Date.now() < ui.guardUntil) return; // the second tap of a double tap (issue #12)
-    if (pick && bed.state === 'available' && canDo(ctx.role, 'allocate')) {
+    if (pick && canHold(bed) && canDo(ctx.role, 'allocate')) {
       // Choosing a bed for a waiting patient: one tap allocates. There is no confirm step; the
       // page then says which bed is held and offers Undo.
       ui.picking = null;
@@ -147,12 +152,16 @@ export async function render(el, ctx) {
       return;
     }
     const body = [];
-    const actions = bedActions(bed).filter((a) => canDo(ctx.role, a) && (a !== 'allocate' || board.waiting.some((w) => !w.allocatedBed)));
-    let reasonSel = null; let patientSel = null;
+    const actions = bedActions(bed).filter((a) => canDo(ctx.role, a) && (a !== 'allocate' || (!bed.noNurse && board.waiting.some((w) => !w.allocatedBed))));
+    let reasonSel = null; let patientSel = null; let leaving = null;
     for (const a of actions) {
       if (a === 'out-of-service') {
         reasonSel = h('select', { id: 'oos-reason' }, OUT_OF_SERVICE_REASONS.map((r) => new Option(r, r)));
         body.push(h('div', { class: 'field' }, h('label', { for: 'oos-reason' }, 'Reason'), reasonSel));
+      }
+      if (a === 'expect-discharge' || a === 'change-leaving') {
+        leaving = leavingField(bed.timeSet ? bed.expectedAt : null, Date.now(), offset);
+        body.push(leaving.el);
       }
       if (a === 'allocate') {
         const free = board.waiting.filter((w) => !w.allocatedBed);
@@ -164,27 +173,40 @@ export async function render(el, ctx) {
       }
     }
     const buttons = actions.map((a) => h('button', {
-      class: `btn${a === 'out-of-service' || a.startsWith('cancel') ? ' btn-ghost' : ''}`, type: 'button', 'data-action': a, 'data-cmd': ACTION_COMMANDS[a],
+      class: `btn${a === 'out-of-service' || a === 'change-leaving' || a.startsWith('cancel') ? ' btn-ghost' : ''}`, type: 'button', 'data-action': a, 'data-cmd': ACTION_COMMANDS[a],
       onclick: async () => {
         const opts = {};
         if (a === 'out-of-service') opts.reason = reasonSel.value;
         if (a === 'allocate') opts.encounter = patientSel.value;
+        if (a === 'expect-discharge' || a === 'change-leaving') opts.expectedAt = leaving.value();
         dialog.close();
         await act(a, bed, opts);
       },
     }, ACTION_LABELS[a]));
+    // Nurse cover is a fact about the bed, whatever is happening in it (Beds at 2 p.m., 2 Jan 2027).
+    const maySetNurse = bed.state !== 'out-of-service' && commandByName('ospeli_beds_set_nurse')?.roles.includes(ctx.role);
+    if (maySetNurse) buttons.push(h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'set-nurse', 'data-cmd': 'ospeli_beds_set_nurse',
+      onclick: async () => {
+        dialog.close();
+        try { await ctx.run('ospeli_beds_set_nurse', { bedId: bed.id, hasNurse: bed.noNurse }); ctx.toast(`${shortWard(ward)} ${info.name}: ${bed.noNurse ? 'nurse back' : 'no nurse'}`); } catch (err) {
+          if (!err.code) console.error(err);
+          ctx.toast(err.code ? `Not saved. ${err.message}` : 'That change was not saved. Try again.');
+        }
+        grid.querySelector(`[data-bed="${bed.id}"]`)?.focus();
+      } }, bed.noNurse ? 'The nurse is back for this bed' : 'No nurse for this bed'));
     dialog.replaceChildren(
       h('h2', { id: 'bed-dlg-h' }, `${shortWard(ward)} · ${info.name}`),
       h('p', { class: 'bed-dlg-state' }, h('span', { class: `chip st-${bed.state}` }, BED_STATES[bed.state].short),
         bed.since ? h('span', { class: 'meta' }, ` for ${since(bed.since, Date.now())}, since ${fmtClock(bed.since)}`) : null),
       h('dl', {},
         bed.encounter ? h('div', { class: 'def-row' }, h('dt', {}, bed.state === 'allocated' ? 'Held for' : 'Patient'), h('dd', {}, encounterLabel(bed.encounter))) : null,
-        bed.expectedAt ? h('div', { class: 'def-row' }, h('dt', {}, 'Expected to leave'), h('dd', {}, new Date(bed.expectedAt).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }))) : null,
+        bed.state === 'expected-discharge' ? h('div', { class: 'def-row' }, h('dt', {}, 'Expected to leave'), h('dd', { 'data-test': 'leaving-says' }, bed.timeSet ? leavingWords(bed.expectedAt, Date.now(), offset) : 'No time given yet')) : null,
+        bed.noNurse ? h('div', { class: 'def-row' }, h('dt', {}, 'Nurse'), h('dd', { 'data-test': 'no-nurse-says' }, `No nurse for this bed, marked ${since(bed.noNurseSince, Date.now())} ago. It is not counted or offered as free.`)) : null,
         bed.reason ? h('div', { class: 'def-row' }, h('dt', {}, 'Reason'), h('dd', {}, bed.reason)) : null,
         // A maternity ward's bed says so here too, where a patient can be chosen for it (site faults, 28 Dec).
         h('div', { class: 'def-row' }, h('dt', {}, 'Bed'), h('dd', {}, `${info.sideRoom ? 'Single room' : 'Shared room'}${wardOfferNote(ward, null) ? `, ${wardOfferNote(ward, null).toLowerCase()}` : ''}`))),
       ...body,
-      h('p', { class: 'meta' }, actions.length
+      h('p', { class: 'meta' }, actions.length || maySetNurse
         ? `Each change is saved to the event log as ${roleById(ctx.role).name}.`
         : `${roleById(ctx.role).name} can see this bed but not change it.`),
       h('div', { class: 'actions bed-actions' }, ...buttons, h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => dialog.close() }, 'Close')),
@@ -216,7 +238,7 @@ export async function render(el, ctx) {
     const waitingFree = board.waiting.filter((w) => !w.allocatedBed).length;
     const stat = (n, label, test) => h('div', { class: 'stat', 'data-test': test }, h('b', {}, n), h('span', {}, label));
     summary.replaceChildren(
-      stat(all.available, 'Available now', 'sum-available'),
+      stat(freeIn([...board.beds.values()]), 'Available now', 'sum-available'),
       stat(all.vacated + all.cleaning, 'To clean', 'sum-clean'),
       stat(going, 'Going home', 'sum-going'),
       stat(waitingFree, 'Waiting for a bed', 'sum-waiting'),
@@ -225,8 +247,13 @@ export async function render(el, ctx) {
 
   function renderWaiting() {
     const now = Date.now();
+    const off = takenOffToday(events, now, offset, encounterLabel);
+    const after = [
+      mayAdd(ctx.role) ? h('div', { class: 'actions waiting-add' }, h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-test': 'add-patient', 'data-cmd': 'ospeli_beds_request', onclick: () => openAdd(ctx, dialog, wards, { ward: isWardNurse ? ui.ward : '' }) }, 'Add a patient who needs a bed')) : '',
+      off.length ? h('p', { class: 'meta', 'data-test': 'taken-off' }, `Taken off the list today: ${off.join(', ')}.`) : '',
+    ];
     if (!board.waiting.length) {
-      waitingBox.replaceChildren(h('p', { class: 'meta' }, 'Nobody is waiting for a bed.'));
+      waitingBox.replaceChildren(h('p', { class: 'meta' }, 'Nobody is waiting for a bed.'), ...after);
       return;
     }
     waitingBox.replaceChildren(h('ul', { class: 'waiting-list' }, board.waiting.map((w) => {
@@ -236,7 +263,9 @@ export async function render(el, ctx) {
         h('div', {},
           h('b', {}, encounterLabel(w.encounter)),
           h('span', { class: 'meta' }, ` · for ${ward ? shortWard(ward) : 'any ward'} · waiting ${since(w.decisionAt, now)}`),
-          held ? h('div', { class: 'meta' }, `Bed held: ${shortWard(wardById.get(held.parentId))} ${held.name}`) : null),
+          held ? h('div', { class: 'meta' }, `Bed held: ${shortWard(wardById.get(held.parentId))} ${held.name}${board.beds.get(held.id)?.noNurse ? ' (no nurse)' : ''}`) : null,
+          !held && mayTakeOff(ctx.role) ? h('div', {}, h('button', { type: 'button', class: 'text-btn', 'data-off': w.encounter, 'data-cmd': 'ospeli_beds_request_cancel',
+            'aria-label': `Take off the list: ${encounterLabel(w.encounter)}`, onclick: () => openTakeOff(ctx, dialog, w.encounter, encounterLabel(w.encounter)) }, 'Take off the list')) : null),
         held || !canDo(ctx.role, 'allocate') ? null : h('button', {
           class: 'btn btn-ghost btn-small', type: 'button', 'data-find': w.encounter, 'data-cmd': 'ospeli_beds_allocate',
           'aria-label': `${ui.picking === w.encounter ? 'Cancel finding a bed' : 'Find a bed'} for ${encounterLabel(w.encounter)}`,
@@ -249,7 +278,7 @@ export async function render(el, ctx) {
             showBanner();
           },
         }, ui.picking === w.encounter ? 'Cancel' : 'Find a bed'));
-    })));
+    })), ...after);
   }
 
   // Stop choosing a bed and hand focus back to the button the pick started from (issue #63).
@@ -288,7 +317,7 @@ export async function render(el, ctx) {
     }
     clearHeld();
     const hadFocus = banner.contains(document.activeElement);
-    const free = (id) => wardBeds(id).filter((b) => b.state === 'available').length;
+    const free = (id) => freeIn(wardBeds(id));
     const here = free(ui.ward);
     const others = wards.filter((w) => w.id !== ui.ward && free(w.id) > 0);
     const hereName = shortWard(wardById.get(ui.ward));
@@ -327,7 +356,7 @@ export async function render(el, ctx) {
         } },
         h('span', { class: 'ward-tab-name' }, shortWard(w)),
         h('span', { class: 'ward-tab-counts' },
-          h('span', {}, h('b', {}, c.available), ' free'),
+          h('span', {}, h('b', {}, freeIn(wardBeds(w.id))), ' free'),
           h('span', {}, h('b', {}, c.vacated + c.cleaning), ' to clean'),
           h('span', {}, h('b', {}, c['expected-discharge']), ' going')));
     }));
@@ -350,18 +379,19 @@ export async function render(el, ctx) {
     wardHead.textContent = ward.name;
     if (wardCounts) {
       const c = countStates(wardBeds(ui.ward));
-      wardCounts.textContent = `${c.available} free · ${c.vacated + c.cleaning} to clean · ${c['expected-discharge']} going home`;
+      wardCounts.textContent = `${freeIn(wardBeds(ui.ward))} free · ${c.vacated + c.cleaning} to clean · ${c['expected-discharge']} going home`;
     }
     const beds = wardBeds(ui.ward).filter(test);
     grid.replaceChildren(...(beds.length ? beds.map((b) => {
       const info = bedInfo.get(b.id);
-      const match = picking && b.state === 'available';
+      const match = picking && canHold(b);
+      const leaves = leavingTag(b, now, offset);
       const who = b.state === 'out-of-service' ? b.reason : b.encounter ? (b.state === 'allocated' ? `For ${encounterLabel(b.encounter)}` : encounterLabel(b.encounter)) : '';
       return h('button', {
         type: 'button', class: `bed st-${b.state}${match ? ' match' : ''}${picking && !match ? ' dim' : ''}`, 'data-bed': b.id, 'data-cmd': 'ospeli_beds_get',
         // The spoken name is built from the words on the tile, with who is in the bed (issue #90),
         // in the order the tile shows them, so voice control can say what is seen (issue #143).
-        'aria-label': `${info.name}${b.since ? `, ${since(b.since, now)}` : ''}, ${BED_STATES[b.state].short}${who ? `, ${who}` : ''}${info.sideRoom ? ', Single room' : ''}${match && pickNote ? `, ${pickNote}` : ''}${match ? ', available to allocate' : ''}`,
+        'aria-label': `${info.name}${b.since ? `, ${since(b.since, now)}` : ''}, ${BED_STATES[b.state].short}${who ? `, ${who}` : ''}${info.sideRoom ? ', Single room' : ''}${leaves ? `, ${leaves}` : ''}${b.noNurse ? ', No nurse' : ''}${match && pickNote ? `, ${pickNote}` : ''}${match ? ', available to allocate' : ''}`,
         onclick: () => openBed(b.id),
       },
         // A space between the parts (not drawn: the tile is a flex box) keeps the words apart when
@@ -370,6 +400,8 @@ export async function render(el, ctx) {
         h('span', { class: `chip st-${b.state}` }, BED_STATES[b.state].short),
         who ? [' ', h('span', { class: 'bed-who' }, who)] : null,
         info.sideRoom ? [' ', h('span', { class: 'bed-tag' }, 'Single room')] : null,
+        leaves ? [' ', h('span', { class: 'bed-tag', 'data-test': 'leaves' }, leaves)] : null,
+        b.noNurse ? [' ', h('span', { class: 'bed-tag bed-no-nurse', 'data-test': 'no-nurse' }, 'No nurse')] : null,
         match && pickNote ? [' ', h('span', { class: 'bed-tag', 'data-test': 'ward-note' }, pickNote)] : null);
     }) : [h('div', { class: 'empty-state', 'data-test': 'grid-empty', style: 'grid-column: 1 / -1' },
       h('p', { style: 'margin: 0 0 10px' }, ui.filter === 'all' ? none : `${none} Pick "All beds" to see every bed again.`),
@@ -398,6 +430,7 @@ export async function render(el, ctx) {
   }
 
   function draw() {
+    ahead.draw();
     renderSummary(); renderConflicts(); renderWaiting(); renderBanner(); renderWards(); renderFilters(); renderGrid(); renderRecent();
   }
 
@@ -408,7 +441,7 @@ export async function render(el, ctx) {
       h('p', {}, 'Beds as they are now. Tap a bed to move it on: discharge, clean, allocate.')));
   const waitSection = h('section', { class: 'section', 'aria-labelledby': 'wait-h' },
     h('h2', { id: 'wait-h' }, 'Waiting for a bed'),
-    h('p', { class: 'meta' }, 'Longest wait first. Waits count from the decision to admit.'),
+    h('p', { class: 'meta' }, 'Longest wait first. Waits count from the decision to admit, or from when the patient was added here.'),
     waitingBox);
   const wardSection = h('section', { class: `section${wardFirst ? ' ward-first' : ''}`, 'aria-labelledby': 'ward-h' },
     wardFirst ? null : wardTabs,
@@ -420,8 +453,8 @@ export async function render(el, ctx) {
   el.append(
     pageHead,
     ...(wardFirst
-      ? [props.el, wardSection, h('h2', { class: 'section' }, 'Whole hospital'), summary, conflictBox, waitSection] // proposals waiting for a decision stay at the top
-      : [summary, props.el, conflictBox, waitSection, wardSection]),
+      ? [props.el, wardSection, h('h2', { class: 'section' }, 'Whole hospital'), summary, ahead.el, conflictBox, waitSection] // proposals waiting for a decision stay at the top
+      : [summary, ahead.el, props.el, conflictBox, waitSection, wardSection]),
     h('section', { class: 'section', 'aria-labelledby': 'kpi-h' },
       h('h2', { id: 'kpi-h' }, 'Flow numbers'),
       // Bed occupancy is a count at one moment, not over the 7 days (site faults, 28 Dec).
@@ -432,6 +465,7 @@ export async function render(el, ctx) {
       recent),
     dialog,
   );
+  ahead.update(events);
   draw();
   await props.load();
   await renderKpis();
@@ -445,6 +479,7 @@ export async function render(el, ctx) {
     else return;
     board = deriveBoard(bedEntities, events);
     if (ui.picking && !board.waiting.some((w) => w.encounter === ui.picking && !w.allocatedBed)) ui.picking = null;
+    ahead.update(events);
     draw();
     clearTimeout(kpiTimer);
     kpiTimer = setTimeout(renderKpis, 150);

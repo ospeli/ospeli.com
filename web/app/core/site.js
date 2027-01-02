@@ -34,7 +34,10 @@ export const QUEUED = 'Waiting to send: kept on this device until the connection
 export const isQueued = (err) => err?.code === 'offline' && err.message === QUEUED;
 // Changes never kept for later (#325, lead's choice after the #86 hold): a decision on a proposal
 // is a person's answer to what the site holds now, so with no connection it is refused in place.
-const LIVE_ONLY = new Set(['ospeli_proposals_accept', 'ospeli_proposals_decline']);
+const LIVE_ONLY = new Set(['ospeli_proposals_accept', 'ospeli_proposals_decline',
+  // Beds at 2 p.m. (2 Jan 2027): a new patient needs their number on screen at once, and a late "nurse back"
+  // or "cover checked" would say something about a ward that is no longer true.
+  'ospeli_beds_request', 'ospeli_beds_request_cancel', 'ospeli_beds_set_nurse', 'ospeli_beds_nurse_cover_checked', 'ospeli_beds_ahead_record']);
 
 // The copy on this device. The core reads through it; the core cannot write the site's data
 // through it. Settings of this device alone (for example the ward it opens on) are kept here.

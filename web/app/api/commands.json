@@ -207,7 +207,12 @@
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "description": "The leaving time the ward team gave; null when nobody has given one."
+                },
+                "noNurse": {
+                  "type": "boolean",
+                  "description": "true: marked as having no nurse, so it cannot be held for a patient."
                 },
                 "reason": {
                   "type": [
@@ -406,7 +411,12 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "The leaving time the ward team gave; null when nobody has given one."
+              },
+              "noNurse": {
+                "type": "boolean",
+                "description": "true: marked as having no nurse, so it cannot be held for a patient."
               },
               "reason": {
                 "type": [
@@ -435,7 +445,7 @@
     },
     {
       "name": "ospeli_beds_find_free",
-      "summary": "Find a free bed for a patient who is waiting: the beds that are available now (the ward the patient was requested for first), and who has waited longest. One call instead of reading the whole board. It lists; it does not judge whether a bed suits a patient, and it holds nothing. To hold a bed, a person runs ospeli_beds_allocate (an agent's allocate becomes a proposal). Read-only.",
+      "summary": "Find a free bed for a patient who is waiting: the beds that are available now and not marked as having no nurse (the ward the patient was requested for first), and who has waited longest. One call instead of reading the whole board. It lists; it does not judge whether a bed suits a patient, and it holds nothing. To hold a bed, a person runs ospeli_beds_allocate (an agent's allocate becomes a proposal). Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -698,7 +708,7 @@
     },
     {
       "name": "ospeli_beds_flag_expected_discharge",
-      "summary": "Flag that the patient in this bed is expected to go home today.",
+      "summary": "Flag that the patient in this bed is expected to go home, with the leaving time the ward team agreed if there is one.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -722,10 +732,13 @@
             "description": "The bed's id, for example ward-a1-bed-01. ospeli_beds_board and ospeli_beds_find_free give the ids."
           },
           "expectedAt": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time",
             "maxLength": 40,
-            "description": "When the patient is expected to leave. Defaults to now."
+            "description": "When the patient is expected to leave, as the ward team agreed it: a time later than now. Left out or null: nobody knows the time yet."
           },
           "expectedState": {
             "type": "string",
@@ -788,12 +801,115 @@
       "example": {
         "input": {
           "bedId": "ward-a1-bed-01",
-          "expectedAt": "2026-11-08T15:00:00.000Z"
+          "expectedAt": null
         },
         "needsState": [
           "occupied"
         ],
         "needs": "A bed whose state is occupied. ward-a1-bed-01 is an example id, and a bed's state changes through the day: ospeli_beds_board lists every bed with its state."
+      }
+    },
+    {
+      "name": "ospeli_beds_set_leaving_time",
+      "summary": "Change the leaving time of a patient already expected to go home, as the ward team agreed it. People only.",
+      "kind": "write",
+      "roles": [
+        "ward-nurse",
+        "bed-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bedId",
+          "expectedAt"
+        ],
+        "properties": {
+          "bedId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The bed's id, for example ward-a1-bed-01. ospeli_beds_board and ospeli_beds_find_free give the ids."
+          },
+          "expectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "When the patient is expected to leave, as the ward team agreed it: a time later than now. Left out or null: nobody knows the time yet."
+          },
+          "expectedState": {
+            "type": "string",
+            "enum": [
+              "occupied",
+              "expected-discharge",
+              "vacated",
+              "cleaning",
+              "available",
+              "allocated",
+              "out-of-service"
+            ],
+            "description": "The state the caller last saw. If the bed has changed since, the command is refused (conflict)."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "bedId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "occupied",
+              "expected-discharge",
+              "vacated",
+              "cleaning",
+              "available",
+              "allocated",
+              "out-of-service"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "bedId": "ward-a1-bed-01",
+          "expectedAt": null
+        },
+        "needsState": [
+          "expected-discharge"
+        ],
+        "needs": "A bed whose state is expected-discharge. ward-a1-bed-01 is an example id, and a bed's state changes through the day: ospeli_beds_board lists every bed with its state."
       }
     },
     {
@@ -1663,6 +1779,790 @@
           "out-of-service"
         ],
         "needs": "A bed whose state is out-of-service. ward-a1-bed-01 is an example id, and a bed's state changes through the day: ospeli_beds_board lists every bed with its state."
+      }
+    },
+    {
+      "name": "ospeli_beds_ahead",
+      "summary": "Beds at 2 p.m.: will the wards run out of beds this afternoon? One sum from the event log, no AI: empty beds with a nurse, plus patients leaving in time, minus patients waiting, minus the usual new patients by 2 p.m. Zero or below is the warning. A count, not a proven forecast. Maternity is left out. It never says who goes home or when, and an agent must never propose a discharge or a leaving time because of it. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "finance-officer",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager",
+        "outreach-worker",
+        "immunisation-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "state",
+          "warn",
+          "count",
+          "before",
+          "words",
+          "usual",
+          "clean",
+          "wards",
+          "owner",
+          "note",
+          "empty",
+          "toClean",
+          "leaving",
+          "waiting",
+          "noNurse",
+          "dirtyLate",
+          "pastTime",
+          "noTime",
+          "leavingLate"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "day": {
+            "type": "string"
+          },
+          "targetAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "short",
+              "spare",
+              "if-staffed",
+              "not-known",
+              "past"
+            ],
+            "description": "short: zero or below. spare: above zero if everyone leaves on time. if-staffed: above zero, but nurse cover has not been checked today. not-known: too few days of records to say how many new patients are usual. past: 2 p.m. has gone by."
+          },
+          "warn": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Beds to spare (below zero: short). null while the usual new patients are not known."
+          },
+          "before": {
+            "type": "integer",
+            "description": "The same sum before the usual new patients are taken away."
+          },
+          "words": {
+            "type": "string",
+            "description": "The count in words, for example \"3 beds short\"."
+          },
+          "empty": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Empty beds with a nurse that are clean, or should be clean by 2 p.m. Counted."
+          },
+          "toClean": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of empty are still to be cleaned."
+          },
+          "leaving": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Patients whose ward team gave a leaving time early enough for the bed to be cleaned by 2 p.m. Counted."
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Patients waiting for a ward bed with no bed held for them, or held one with no nurse. Taken away."
+          },
+          "noNurse": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Beds marked as having no nurse. Not counted."
+          },
+          "dirtyLate": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Empty beds that are unlikely to be clean by 2 p.m. Not counted."
+          },
+          "pastTime": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Patients still in a bed after their planned leaving time. Not counted until the ward updates the time."
+          },
+          "noTime": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Patients expected to go home with no leaving time given. Not counted."
+          },
+          "leavingLate": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Patients leaving by 2 p.m. but too late for the bed to be cleaned by then. Not counted."
+          },
+          "anyWardWaiting": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of waiting asked for no particular ward."
+          },
+          "oldMarks": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many no-nurse marks were made before today and may be out of date."
+          },
+          "usual": {
+            "type": "object",
+            "description": "New patients usually needing a bed between now and 2 p.m.: count is the average of the same hours on earlier weekdays (or weekend days), rounded up; most is the busiest of those days; days is how many there were."
+          },
+          "clean": {
+            "type": "object",
+            "description": "Minutes a bed here usually takes to be ready after a patient leaves (median, last 14 days). known false: an example setting of 60."
+          },
+          "nurseCoverCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wardsShort": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64
+            },
+            "description": "Wards with more patients waiting than beds counted, whatever the total says."
+          },
+          "wards": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "inTotal"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64
+                },
+                "name": {
+                  "type": "string"
+                },
+                "inTotal": {
+                  "type": "boolean",
+                  "description": "false for a maternity ward: its beds are not in the total."
+                },
+                "empty": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Empty beds with a nurse that are clean, or should be clean by 2 p.m. Counted."
+                },
+                "toClean": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many of empty are still to be cleaned."
+                },
+                "leaving": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Patients whose ward team gave a leaving time early enough for the bed to be cleaned by 2 p.m. Counted."
+                },
+                "waiting": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Patients waiting for a ward bed with no bed held for them, or held one with no nurse. Taken away."
+                },
+                "noNurse": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Beds marked as having no nurse. Not counted."
+                },
+                "dirtyLate": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Empty beds that are unlikely to be clean by 2 p.m. Not counted."
+                },
+                "pastTime": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Patients still in a bed after their planned leaving time. Not counted until the ward updates the time."
+                },
+                "noTime": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Patients expected to go home with no leaving time given. Not counted."
+                },
+                "leavingLate": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Patients leaving by 2 p.m. but too late for the bed to be cleaned by then. Not counted."
+                }
+              }
+            }
+          },
+          "owner": {
+            "type": "string",
+            "description": "The one role that answers a warning."
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {}
+      }
+    },
+    {
+      "name": "ospeli_beds_ahead_log",
+      "summary": "The log of Beds at 2 p.m. for the last 14 days: the count at 10, 11, 12 and 1 p.m., when it first reached zero or below, what the patient flow coordinator ticked as done, and what 2 p.m. turned out to be. Worked out again from the event log, from what was known at each hour. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "finance-officer",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager",
+        "outreach-worker",
+        "immunisation-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 14,
+            "description": "How many days back, today included. Default 14."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "days",
+          "score",
+          "note"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "day",
+                "checks",
+                "warning",
+                "acted",
+                "outcome"
+              ],
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "description": "The site's day, for example 2026-11-09."
+                },
+                "checks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "hour": {
+                        "type": "integer"
+                      },
+                      "count": {
+                        "type": "integer"
+                      },
+                      "usualKnown": {
+                        "type": "boolean"
+                      },
+                      "warn": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "warning": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The first check that was zero or below."
+                },
+                "acted": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "maxLength": 40
+                      },
+                      "done": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "wards-checked",
+                            "nurse-asked",
+                            "cleaning-first",
+                            "beds-opened",
+                            "ed-told",
+                            "manager-told",
+                            "nothing-possible"
+                          ]
+                        }
+                      },
+                      "count": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "outcome": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "At 2 p.m.: clean empty beds with a nurse (empty), patients still waiting (waiting), and count, the first less the second. null until 2 p.m."
+                }
+              }
+            }
+          },
+          "score": {
+            "type": "object",
+            "description": "Of the finished days: how many had a warning, how many of those had no bed to spare at 2 p.m., and how many ran out with no warning (missed)."
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "days": 7
+        }
+      }
+    },
+    {
+      "name": "ospeli_beds_ahead_record",
+      "summary": "Record what was done about today's Beds at 2 p.m. warning, picked from a fixed list, with the numbers as they stood. The patient flow coordinator only. People only.",
+      "kind": "write",
+      "roles": [
+        "bed-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "wards-checked",
+                "nurse-asked",
+                "cleaning-first",
+                "beds-opened",
+                "ed-told",
+                "manager-told",
+                "nothing-possible"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "What was done: wards-checked (Checked the numbers with the wards), nurse-asked (Asked for nurse cover), cleaning-first (Asked for beds to be cleaned first), beds-opened (Opened more beds), ed-told (Told the emergency department), manager-told (Told the operations manager), nothing-possible (Nothing could be done)."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "done",
+          "count"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done"
+            ]
+          },
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "wards-checked",
+                "nurse-asked",
+                "cleaning-first",
+                "beds-opened",
+                "ed-told",
+                "manager-told",
+                "nothing-possible"
+              ]
+            }
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "done": [
+            "nurse-asked",
+            "ed-told"
+          ]
+        },
+        "needs": "A warning today: ospeli_beds_ahead answers warn true, or ospeli_beds_ahead_log shows one for today."
+      }
+    },
+    {
+      "name": "ospeli_beds_request",
+      "summary": "Add a patient who needs a ward bed to the waiting list, for one ward or any ward. Ospeli gives the next patient number; no name is asked for or kept. People only.",
+      "kind": "write",
+      "roles": [
+        "bed-manager",
+        "ae-nic",
+        "ward-nurse",
+        "unit-clerk"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "wardId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The ward asked for, for example ward-a1. Left out or null: any ward."
+          },
+          "again": {
+            "type": "boolean",
+            "description": "Send true only after the command asked whether this is really another patient, and it is."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "encounter",
+          "label"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done"
+            ]
+          },
+          "encounter": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "label": {
+            "type": "string",
+            "description": "What to write on the site's own list, for example Patient 4512."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "wardId": "ward-a1"
+        }
+      }
+    },
+    {
+      "name": "ospeli_beds_request_cancel",
+      "summary": "Take a patient off the waiting-for-a-bed list, with a reason. Refused while a bed is held for them: release the bed first. People only.",
+      "kind": "write",
+      "roles": [
+        "bed-manager",
+        "ae-nic"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "encounter",
+          "reason"
+        ],
+        "properties": {
+          "encounter": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The waiting patient's encounter id, from ospeli_beds_board waiting."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "not-needed",
+              "went-home",
+              "moved-elsewhere",
+              "mistake"
+            ],
+            "description": "Why: not-needed (No longer needs a ward bed), went-home (Went home), moved-elsewhere (Went to another hospital), mistake (Added by mistake)."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "encounter"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done"
+            ]
+          },
+          "encounter": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "encounter": "enc-000123",
+          "reason": "not-needed"
+        },
+        "needs": "A patient waiting with no bed held: enc-000123 is an example id; ospeli_beds_find_free lists who is waiting."
+      }
+    },
+    {
+      "name": "ospeli_beds_set_nurse",
+      "summary": "Mark that a bed has no nurse to look after a patient in it, or that the nurse is back. A bed with no nurse is never counted or offered as free. The mark stays until a person changes it. People only.",
+      "kind": "write",
+      "roles": [
+        "ward-nurse",
+        "bed-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bedId",
+          "hasNurse"
+        ],
+        "properties": {
+          "bedId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The bed's id, for example ward-a1-bed-01."
+          },
+          "hasNurse": {
+            "type": "boolean",
+            "description": "false: no nurse for this bed. true: the nurse is back."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "bedId",
+          "hasNurse"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done"
+            ]
+          },
+          "bedId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "hasNurse": {
+            "type": "boolean"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "bedId": "ward-a1-bed-02",
+          "hasNurse": false
+        }
+      }
+    },
+    {
+      "name": "ospeli_beds_nurse_cover_checked",
+      "summary": "Record that someone has checked today, with every ward, that each empty bed not marked \"No nurse\" has a nurse. Until then Beds at 2 p.m. says \"up to\". The patient flow coordinator only. People only.",
+      "kind": "write",
+      "roles": [
+        "bed-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "at"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          }
+        }
+      },
+      "example": {
+        "input": {}
       }
     },
     {

@@ -371,7 +371,7 @@ export function codeCommands(packs = []) {
         if (stay) {
           if (!tl.length) throw new CommandError('not-found', 'No stay with that id on the bed board.');
           const last = tl.at(-1);
-          const closed = last.what === 'patient.discharged';
+          const closed = last.what === 'patient.discharged' || last.what === 'bed.request-cancelled';
           out = { code: input.code, label: codeLabel(input.code), kind: null, kindWord: 'Stay on the bed board', service: null, serviceWord: null, placeId: null, placeName: null, source: null,
             state: closed ? 'closed' : 'open', stateName: CODE_STATES[closed ? 'closed' : 'open'].name, stage: last.what, stageWord: last.word, stageAt: last.at, openedAt: tl[0].at, closedAt: closed ? last.at : null, closeReason: null,
             waitingDays: Math.max(0, Math.floor((Date.parse(closed ? last.at : c.now) - Date.parse(tl[0].at)) / 864e5)), dueBy: null, overdue: false, appointments: 0, openAppointments: [], booked: false, lastAttendedAt: null, addedByMistake: false, linkedCodes: [], clash: false, nextStages: [] };

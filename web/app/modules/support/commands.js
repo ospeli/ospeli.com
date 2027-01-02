@@ -13,7 +13,7 @@ import {
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { deriveTasks, taskTimes, BED_CLEAN } from '../../core/tasks.js';
-import { deriveBoard } from '../../core/beds.js';
+import { deriveBoard, canHold } from '../../core/beds.js';
 import { siteShape } from '../../core/example-site.js';
 import {
   TEAMS, KINDS, TEAM_OF, TEAM_NAMES, RISK_CATEGORIES, RISK_NAME, AUDIT_ELEMENTS, ELEMENT_NAME, AUDIT_PLACE_TYPES, AUDIT_SET_NOTE, PASS_MARK,
@@ -155,7 +155,7 @@ async function overview(core, input, wards) {
   const wardName = new Map([...map.values()].filter((p) => p.type === 'ward').map((w) => [w.id, currentWords(w.name)]));
   const patientsWaiting = new Map(); const freeBeds = new Map();
   for (const w of board.waiting) if (!w.allocatedBed && w.wardId && (!wards || wards.has(w.wardId))) patientsWaiting.set(w.wardId, (patientsWaiting.get(w.wardId) || 0) + 1);
-  for (const [bedId, s] of board.beds) if (s.state === 'available') freeBeds.set(beds.get(bedId), (freeBeds.get(beds.get(bedId)) || 0) + 1);
+  for (const [bedId, s] of board.beds) if (canHold(s)) freeBeds.set(beds.get(bedId), (freeBeds.get(beds.get(bedId)) || 0) + 1);
   const bedDemand = [...wardName.keys()].filter((w) => !wards || wards.has(w)).map((w) => ({ wardId: w, patientsWaiting: patientsWaiting.get(w) || 0, freeBeds: freeBeds.get(w) || 0 }));
   const openIds = new Set(open.map((t) => t.id));
   const marks = Object.fromEntries([...queueMarks(events)].filter(([taskId]) => openIds.has(taskId)));

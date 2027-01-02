@@ -57,6 +57,7 @@ export const BED_STAGES = {
   'bed.requested': 'Bed requested',
   'patient.admitted': 'Admitted',
   'patient.expected-discharge': 'Going home planned',
+  'bed.request-cancelled': 'Taken off the waiting list',
   'patient.discharged': 'Discharged',
 };
 export const BED_STAGE_EVENT_TYPES = Object.keys(BED_STAGES);

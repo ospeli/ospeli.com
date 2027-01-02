@@ -20,7 +20,7 @@ import {
 } from '../../core/kit.js';
 import { currentWords, roleById } from '../../core/model.js';
 import { CODE_EVENT_TYPES, deriveCodes, codeLabel, nextStages, localDate } from '../../core/codes.js';
-import { deriveBoard, countStates } from '../../core/beds.js';
+import { deriveBoard, countStates, canHold } from '../../core/beds.js';
 import {
   CODE_KIND, SERVICE, GUIDE_SUBJECT, CAPACITY_EVENT, GUIDE_EVENT, WENT_HOME, OPENED_IN_ERROR, COLUMNS, STAGES, BACK_TO, UNDO_MINUTES, COUNT_KEYS, COUNTS_OLD_HOURS, GUIDE_RULES,
   guideOn, isMaternityUnit, countsAt, boardOf, assessmentWait, readyToLeft, careSpaceOccupancy, flowCounts, guideSuggestions,
@@ -83,7 +83,7 @@ const OFFLINE = 'No connection needed: this works on the phone and keeps what yo
 
 // ---- the record, read once per call ----
 const READ_TYPES = [...new Set([...CODE_EVENT_TYPES, CAPACITY_EVENT, GUIDE_EVENT, ...CLOSURE_TYPES, ...TRANSFER_TYPES])];
-const BED_TYPES = ['bed.allocated', 'bed.allocation-cancelled', 'bed.back-in-service', 'bed.clean-started', 'bed.clean-stopped', 'bed.cleaned', 'bed.out-of-service', 'bed.requested', 'bed.vacated',
+const BED_TYPES = ['bed.allocated', 'bed.allocation-cancelled', 'bed.back-in-service', 'bed.clean-started', 'bed.clean-stopped', 'bed.cleaned', 'bed.nurse-back', 'bed.nurse-none', 'bed.out-of-service', 'bed.requested', 'bed.vacated',
   'patient.admitted', 'patient.discharged', 'patient.expected-discharge', 'patient.expected-discharge-cancelled', 'ae.decision-to-admit'];
 async function state(core) {
   const [events, ents] = await Promise.all([core.events({ type: READ_TYPES }), core.listEntities()]);
@@ -239,8 +239,8 @@ async function board(core, input) {
   let bedCounts = null;
   if (beds.length) {
     const bedEvents = await core.events({ type: BED_TYPES });
-    const b = countStates([...deriveBoard(beds, bedEvents).beds.values()]);
-    bedCounts = { total: beds.length, occupied: b.occupied + b['expected-discharge'] + b.allocated, free: b.available, toClean: b.vacated + b.cleaning, outOfService: b['out-of-service'] };
+    const states = [...deriveBoard(beds, bedEvents).beds.values()]; const b = countStates(states);
+    bedCounts = { total: beds.length, occupied: b.occupied + b['expected-discharge'] + b.allocated, free: states.filter(canHold).length, toClean: b.vacated + b.cleaning, outOfService: b['out-of-service'] };
   }
   const ageHours = counts ? (Date.parse(st.now) - Date.parse(counts.at)) / HOUR : null;
   const capacity = {

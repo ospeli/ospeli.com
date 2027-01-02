@@ -606,6 +606,41 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 }
 @media (max-width: 640px) { .ward-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
+/* Beds at 2 p.m. (2 Jan 2027). Red only at zero or below; above it the card stays plain, never green:
+   the count holds only if everyone leaves on time. */
+.ahead { margin-top: 14px; border-left: 6px solid var(--line-strong); }
+.ahead[data-state="short"] { border-left-color: var(--coral); }
+.ahead h2 { margin: 0 0 4px; }
+.ahead-big { margin: 0; font-size: 1.6rem; font-weight: 800; line-height: 1.15; }
+.ahead[data-state="short"] .ahead-big, .ahead[data-state="short"] .ahead-sum tfoot .ahead-n, .ahead-bad { color: var(--danger); font-weight: 800; }
+.ahead-small { margin: 2px 0 10px; }
+.ahead-sum { max-width: 34rem; font-size: 1rem; margin: 0 0 12px; }
+.ahead-sum th { text-align: left; font-weight: 400; padding: 6px 8px 6px 0; background: none; text-transform: none; letter-spacing: 0; color: var(--ink); font-size: 1rem; }
+.ahead-sum td { padding: 6px 0; vertical-align: top; }
+.ahead-sum .ahead-sign { width: 1.4rem; font-weight: 800; }
+.ahead-sum .ahead-n { text-align: right; font-weight: 800; font-size: 1.1rem; white-space: nowrap; }
+.ahead-sum tfoot th, .ahead-sum tfoot td { border-top: 2px solid var(--line-strong); font-weight: 800; }
+.ahead-note { display: block; font-size: .9375rem; color: var(--ink-soft); font-weight: 400; }
+.ahead-sub { margin: 0; font-weight: 700; }
+.ahead-list { margin: 2px 0 10px; padding-left: 20px; }
+.ahead-cover { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; background: var(--mango-tint); border-radius: 10px; padding: 8px 12px; margin: 0 0 10px; }
+.ahead-cover p { margin: 0; flex: 1 1 16rem; }
+.ahead-form { border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 12px 12px; margin: 0 0 10px; min-width: 0; }
+.ahead-form legend { font-weight: 800; padding: 0 4px; }
+.ahead-tick { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.ahead-tick input { width: 22px; height: 22px; flex: none; accent-color: var(--sea-ink); }
+.ahead-done { margin: 0 0 8px; }
+.ahead-more > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 700; color: var(--sea-ink); }
+.ahead-more > summary::before { content: "▸"; margin-right: 8px; }
+.ahead-more[open] > summary::before { content: "▾"; }
+.ahead-table { min-width: 560px; }
+.ahead-table td, .ahead-table tbody th { vertical-align: top; }
+.ahead-say { margin: 0 0 12px; font-weight: 700; }
+.ahead-say:empty { display: none; }
+.waiting-add { margin-top: 10px; }
+.text-btn { background: none; border: 0; padding: 0; min-height: 44px; font: inherit; font-size: .9375rem; font-weight: 700; color: var(--sea-ink); text-decoration: underline; cursor: pointer; }
+.bed-no-nurse { color: var(--danger); }
+
 /* ---- Process maps (backlog PM1) ---- */
 .guide-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .guide-switch { min-height: 44px; }

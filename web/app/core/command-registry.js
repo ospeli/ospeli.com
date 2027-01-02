@@ -29,10 +29,14 @@ export { CommandError };
 
 const FLOOR = ['ward-nurse', 'bed-manager'];
 const PROPOSAL_ID = { ...ID, description: 'The proposal\'s id, for example prop-0001. ospeli_proposals_list gives the ids.' };
+const LEAVING = { ...TIME, type: ['string', 'null'], description: 'When the patient is expected to leave, as the ward team agreed it: a time later than now. Left out or null: nobody knows the time yet.' };
 export const BED_WRITES = [
   { action: 'expect-discharge', agents: false, name: 'ospeli_beds_flag_expected_discharge', to: 'expected-discharge', roles: FLOOR,
-    summary: 'Flag that the patient in this bed is expected to go home today.',
-    extra: { expectedAt: { ...TIME, description: 'When the patient is expected to leave. Defaults to now.' } } },
+    summary: 'Flag that the patient in this bed is expected to go home, with the leaving time the ward team agreed if there is one.',
+    extra: { expectedAt: LEAVING } },
+  { action: 'change-leaving', agents: false, name: 'ospeli_beds_set_leaving_time', to: 'expected-discharge', roles: FLOOR,
+    summary: 'Change the leaving time of a patient already expected to go home, as the ward team agreed it. People only.',
+    extra: { expectedAt: LEAVING }, required: ['expectedAt'] },
   { action: 'cancel-expected', agents: false, name: 'ospeli_beds_cancel_expected_discharge', to: 'occupied', roles: FLOOR,
     summary: 'Cancel an expected discharge; the patient stays.' },
   { action: 'vacate', witness: true, name: 'ospeli_beds_mark_vacated', to: 'vacated', roles: FLOOR,
@@ -541,7 +545,7 @@ function checkCommands(list, seen) {
     if (!c.example) c.example = { input: { bedId: 'ward-a1-bed-01', ...(EXAMPLE_BED[c.name] || {}) } };
   }
 }
-const EXAMPLE_BED = { 'ospeli_beds_allocate': { encounter: 'enc-000123' }, 'ospeli_beds_take_out_of_service': { reason: 'Electrical' }, 'ospeli_beds_flag_expected_discharge': { expectedAt: '2026-11-08T15:00:00.000Z' } };
+const EXAMPLE_BED = { 'ospeli_beds_set_leaving_time': { expectedAt: null }, 'ospeli_beds_allocate': { encounter: 'enc-000123' }, 'ospeli_beds_take_out_of_service': { reason: 'Electrical' }, 'ospeli_beds_flag_expected_discharge': { expectedAt: null } };
 const SEEN = new Set();
 checkCommands(COMMAND_LIST, SEEN);
 

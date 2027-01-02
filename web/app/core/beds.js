@@ -20,12 +20,16 @@ const ms = (iso) => Date.parse(iso);
 const HOLDS = new Set(['occupied', 'expected-discharge', 'allocated']);
 
 // Replay the event log. Returns { beds: Map(bedId -> state), waiting: [...], conflicts: [...] }.
-// A bed state is { id, state, since, encounter, expectedAt, reason }.
+// A bed state is { id, state, since, encounter, expectedAt, timeSet, noNurse, noNurseSince, reason }.
+// timeSet: a person gave the leaving time. Before 2 Jan 2027 the screen never asked and the moment of the
+// tap was stored in its place, so a time at or before its own event means nobody said when.
+// noNurse: a person marked that no nurse can look after someone in this bed. It stays until a person
+// says the nurse is back; no other event clears it.
 // An event that would push a patient out of a bed without a discharge (for example taking an
 // occupied bed out of service, issue #9) is not applied; it is listed in `conflicts` so an
 // auditor can see it, and the board stays in step with the occupancy KPI.
 export function deriveBoard(bedEntities, events) {
-  const beds = new Map(bedEntities.map((b) => [b.id, { id: b.id, state: 'available', since: null, encounter: null, expectedAt: null, reason: null }]));
+  const beds = new Map(bedEntities.map((b) => [b.id, { id: b.id, state: 'available', since: null, encounter: null, expectedAt: null, timeSet: false, noNurse: false, noNurseSince: null, reason: null }]));
   const encounterBed = new Map(); // encounter -> bed it is in or allocated to
   const requests = new Map(); // encounter -> { encounter, wardId, requestedAt, decisionAt }
   const decisions = new Map(); // encounter -> decision-to-admit time
@@ -50,7 +54,7 @@ export function deriveBoard(bedEntities, events) {
     switch (e.type) {
       case 'ae.decision-to-admit': decisions.set(e.subject, e.at); break;
       case 'bed.requested':
-        requests.set(e.subject, { encounter: e.subject, wardId: d.wardId ?? null, requestedAt: e.at, decisionAt: decisions.get(e.subject) ?? e.at });
+        requests.set(e.subject, { encounter: e.subject, wardId: d.wardId ?? null, requestedAt: e.at, decisionAt: decisions.get(e.subject) ?? e.at, ...(d.added === true ? { added: true } : {}) });
         break;
       case 'bed.allocated': {
         if (clash(e, e.subject, d.encounter ?? null)) break;
@@ -75,7 +79,8 @@ export function deriveBoard(bedEntities, events) {
       case 'patient.expected-discharge': {
         const b = beds.get(d.bedId);
         if (b && b.encounter === e.subject && (b.state === 'occupied' || b.state === 'expected-discharge')) {
-          set(d.bedId, 'expected-discharge', b.state === 'occupied' ? e.at : b.since, { expectedAt: d.expectedAt ?? null });
+          const timeSet = d.expectedAt != null && ms(d.expectedAt) > ms(e.at);
+          set(d.bedId, 'expected-discharge', b.state === 'occupied' ? e.at : b.since, { expectedAt: d.expectedAt ?? null, timeSet });
         }
         break;
       }
@@ -107,6 +112,10 @@ export function deriveBoard(bedEntities, events) {
       case 'bed.out-of-service':
         if (!clash(e, e.subject)) set(e.subject, 'out-of-service', e.at, { encounter: null, expectedAt: null, reason: d.reason ?? null });
         break;
+      // Taken off the waiting list. A held bed is let go first (the command refuses), so none is left behind.
+      case 'bed.request-cancelled': if (beds.get(encounterBed.get(e.subject))?.state !== 'allocated') requests.delete(e.subject); break;
+      case 'bed.nurse-none': { const b = beds.get(e.subject); if (b && !b.noNurse) Object.assign(b, { noNurse: true, noNurseSince: e.at }); break; }
+      case 'bed.nurse-back': { const b = beds.get(e.subject); if (b) Object.assign(b, { noNurse: false, noNurseSince: null }); break; }
       case 'bed.back-in-service': if (beds.get(e.subject)?.state === 'out-of-service') set(e.subject, 'available', e.at); break;
       default: break;
     }
@@ -118,6 +127,9 @@ export function deriveBoard(bedEntities, events) {
     .sort((a, b) => (a.decisionAt < b.decisionAt ? -1 : 1));
   return { beds, waiting, conflicts };
 }
+
+// A bed that can be held for a waiting patient now: free, clean, and with a nurse.
+export const canHold = (bed) => bed?.state === 'available' && !bed.noNurse;
 
 // Counts per state for a set of bed states.
 export function countStates(states) {
@@ -131,7 +143,7 @@ export function countStates(states) {
 export function bedActions(bed) {
   switch (bed.state) {
     case 'occupied': return ['expect-discharge', 'vacate'];
-    case 'expected-discharge': return ['vacate', 'cancel-expected'];
+    case 'expected-discharge': return ['vacate', 'change-leaving', 'cancel-expected'];
     case 'vacated': return ['start-clean', 'finish-clean'];
     case 'cleaning': return ['finish-clean'];
     case 'available': return ['allocate', 'out-of-service'];
@@ -142,7 +154,8 @@ export function bedActions(bed) {
 }
 
 export const ACTION_LABELS = {
-  'expect-discharge': 'Flag expected discharge today',
+  'expect-discharge': 'Expected to go home',
+  'change-leaving': 'Change the leaving time',
   vacate: 'Patient has left: bed to clean',
   'cancel-expected': 'Cancel expected discharge',
   'start-clean': 'Cleaning started',
@@ -158,10 +171,9 @@ export const ACTION_LABELS = {
 export function actionEvents(action, bed, wardId, role, at, opts = {}) {
   const ev = (type, subject, data = null) => ({ type, subject, actorRole: role, at, data });
   switch (action) {
-    case 'expect-discharge': {
-      const exp = opts.expectedAt ?? at;
-      return [ev('patient.expected-discharge', bed.encounter, { bedId: bed.id, expectedAt: exp })];
-    }
+    // No time given is stored as no time: never the moment of the tap (2 Jan 2027).
+    case 'expect-discharge':
+    case 'change-leaving': return [ev('patient.expected-discharge', bed.encounter, { bedId: bed.id, expectedAt: opts.expectedAt ?? null })];
     case 'cancel-expected': return [ev('patient.expected-discharge-cancelled', bed.encounter, { bedId: bed.id })];
     case 'vacate': return [
       ev('patient.discharged', bed.encounter, { bedId: bed.id, wardId }),
@@ -175,7 +187,7 @@ export function actionEvents(action, bed, wardId, role, at, opts = {}) {
       if (!opts.encounter) throw new Error('allocate needs an encounter');
       return [ev('bed.allocated', bed.id, { encounter: opts.encounter })];
     case 'cancel-allocation': return [ev('bed.allocation-cancelled', bed.id, { encounter: bed.encounter })];
-    case 'admit': return [ev('patient.admitted', bed.encounter, { bedId: bed.id, wardId, route: 'emergency' })];
+    case 'admit': return [ev('patient.admitted', bed.encounter, { bedId: bed.id, wardId, route: opts.route ?? 'emergency' })];
     case 'out-of-service':
       if (!opts.reason) throw new Error('a reason is required');
       return [ev('bed.out-of-service', bed.id, { reason: opts.reason })];
@@ -199,7 +211,7 @@ export const encounterLabel = (enc) => (enc ? `Patient ${String(enc).replace(/^e
 
 // A ward that is a maternity unit: the same rule as the maternity module's isMaternityUnit
 // (a ward marked unitType "maternity", or one with no unitType whose specialty is maternity).
-const isMaternityWard = (w) => w?.type === 'ward' && (w.unitType === 'maternity' || (w.unitType == null && /maternity/i.test(String(w.specialty || ''))));
+export const isMaternityWard = (w) => w?.type === 'ward' && (w.unitType === 'maternity' || (w.unitType == null && /maternity/i.test(String(w.specialty || ''))));
 
 // What "Find a bed" says about a ward it offers (site faults, 28 Dec): the board shortens
 // "Ward C1 (maternity)" to "Ward C1", so a maternity ward offered to a patient asked for another
