@@ -159,6 +159,7 @@ test('above zero it says "up to" until nurse cover is checked, and never turns i
 
 test('the warning has one owner: the coordinator ticks what was done and it is in the log; a nurse only reads it', async () => {
   const { context, page, errors } = await board('bed-manager');
+  await page.locator('[data-test="ahead-more-done"]').click();
   await page.locator('[data-test="ahead-save"]').click();
   assert.equal(await page.locator('[data-test="ahead-done"]').count(), 0, 'nothing ticked, nothing saved');
   await page.locator('.ahead-tick', { hasText: 'Asked for nurse cover' }).click();
@@ -169,7 +170,7 @@ test('the warning has one owner: the coordinator ticks what was done and it is i
   await page.locator('details:has([data-test="ahead-log"]) > summary').click();
   assert.match(await page.locator('.ahead-table tr[data-day="2026-11-09"]').textContent(), /10 a\.m\..*Not yet.*Asked for nurse cover/);
   await setRole(page, 'ward-nurse');
-  await page.waitForFunction(() => document.querySelector('[data-test="ahead-done"]') && !document.querySelector('[data-test="ahead-save"], [data-test="cover-checked"]'));
+  await page.waitForFunction(() => document.querySelector('[data-test="ahead-done"]') && !document.querySelector('[data-test="ahead-save"], [data-test="ahead-more-done"], [data-test="cover-checked"]'));
   assert.deepEqual(errors, []);
   await context.close();
 });

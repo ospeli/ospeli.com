@@ -75,6 +75,8 @@ export function aheadCard(ctx, { wards, beds: bedEntities, offset }) {
   // What the count leaves out, each in words with its number.
   function leftOut(a) {
     const out = [];
+    const mat = a.wards.filter((w) => !w.inTotal).reduce((n, w) => n + w.empty, 0);
+    if (mat) out.push(`${mat} empty ${mat === 1 ? 'bed' : 'beds'} on maternity.`);
     if (a.noNurse) out.push(`${beds(a.noNurse)} with no nurse.${a.oldMarks ? ` ${a.oldMarks === a.noNurse ? 'Marked' : `${a.oldMarks} marked`} before today: check ${a.oldMarks === 1 ? 'it is' : 'they are'} still true.` : ''}`);
     if (a.dirtyLate) out.push(`${beds(a.dirtyLate)} that may not be clean by 2 p.m.`);
     if (a.pastTime) out.push(`${patients(a.pastTime)} still here after the planned leaving time. Counted once the ward updates the time.`);
@@ -90,14 +92,14 @@ export function aheadCard(ctx, { wards, beds: bedEntities, offset }) {
     const warned = a.warn || Boolean(aheadLog(rec, Date.now(), 1)[0]?.warning);
     if (!warned && !today.length) { actBox.replaceChildren(); return; }
     const doneList = today.map((e) => h('p', { class: 'ahead-done', 'data-test': 'ahead-done' }, h('b', {}, `Done at ${siteHHMM(e.at)}: `), (e.data.done || []).map((d) => AHEAD_DONE[d]).filter(Boolean).join('. '), '.'));
-    const form = owner && warned && (adding || !today.length) ? h('fieldset', { class: 'ahead-form' }, h('legend', {}, 'What was done about it?'),
+    const form = owner && warned && adding ? h('fieldset', { class: 'ahead-form' }, h('legend', {}, 'What was done about it?'),
       Object.entries(AHEAD_DONE).map(([id, word]) => { const box = h('input', { type: 'checkbox', value: id, onchange: () => { if (box.checked) ticked.add(id); else ticked.delete(id); } }); box.checked = ticked.has(id); return h('label', { class: 'ahead-tick' }, box, h('span', {}, word)); }),
       h('button', { type: 'button', class: 'btn', 'data-test': 'ahead-save', 'data-cmd': 'ospeli_beds_ahead_record', onclick: async () => {
         if (!ticked.size) { ctx.toast('Tick at least one thing that was done.'); return; }
         if (await run('ospeli_beds_ahead_record', { done: [...ticked] }, 'Saved to the log.')) { ticked = new Set(); adding = false; document.activeElement?.blur(); await refresh(); }
       } }, 'Save to the log')) : null;
     setKids(actBox, doneList, form,
-      owner && warned && !form ? h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-test': 'ahead-more-done', onclick: () => { adding = true; drawAct(a, { now: true }); } }, 'Add something else that was done') : null,
+      owner && warned && !form ? h('button', { type: 'button', class: `btn btn-small${today.length ? ' btn-ghost' : ''}`, 'data-test': 'ahead-more-done', onclick: () => { adding = true; drawAct(a, { now: true }); } }, today.length ? 'Add something else that was done' : 'Record what was done') : null,
       owner || today.length ? null : h('p', { class: 'meta' }, 'The patient flow coordinator answers this and keeps the log.'));
   }
 
@@ -119,7 +121,7 @@ export function aheadCard(ctx, { wards, beds: bedEntities, offset }) {
     if (!days.length) { logBox.replaceChildren(h('p', { class: 'meta' }, 'No day has a count yet. The log starts at 10 a.m.')); return; }
     const words = (n) => h('span', { class: n <= 0 ? 'ahead-bad' : null }, n === 0 ? 'None to spare' : n < 0 ? `${-n} short` : `${n} to spare`);
     setKids(logBox,
-      s.days ? h('p', { 'data-test': 'ahead-score' }, `Of ${s.days} finished ${s.days === 1 ? 'day' : 'days'}, ${s.warned} had a warning. ${s.warnedRight} of those ended with no bed to spare at 2 p.m. ${s.missed} ${s.missed === 1 ? 'day' : 'days'} ran out with no warning.`) : null,
+      s.days ? h('p', { 'data-test': 'ahead-score' }, `Of ${s.days} finished ${s.days === 1 ? 'day' : 'days'}, ${s.warned} had a warning. ${s.warnedRight} of those ended with no bed to spare at 2 p.m. ${s.missed ? `${s.missed} ${s.missed === 1 ? 'day' : 'days'}` : 'No day'} ran out without a warning.`) : null,
       h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Beds at 2 p.m., day by day' }, h('table', { class: 'ahead-table' },
         h('thead', {}, h('tr', {}, ['Day', 'Count at 10 a.m.', 'First warning', 'At 2 p.m.', 'What was done'].map((x) => h('th', { scope: 'col' }, x)))),
         h('tbody', {}, days.map((d) => h('tr', { 'data-day': d.day },
@@ -148,7 +150,7 @@ export function aheadCard(ctx, { wards, beds: bedEntities, offset }) {
         line('−', 'Usual new patients before 2 p.m.', a.usual.count ?? '?', 'ahead-usual')),
       h('tfoot', {}, h('tr', {}, h('td', { class: 'ahead-sign' }, '='), h('th', { scope: 'row' }, a.count == null ? 'Before new patients' : a.state === 'if-staffed' ? 'Beds to spare, at most' : 'Beds to spare'), h('td', { class: 'ahead-n', 'data-test': 'ahead-total' }, String(a.count ?? a.before).replace('-', '−'))))),
       out.length ? h('div', { 'data-test': 'ahead-left-out' }, h('p', { class: 'ahead-sub' }, 'Not counted:'), h('ul', { class: 'ahead-list' }, out.map((x) => h('li', {}, x)))) : null,
-      a.state === 'past' ? null : h('p', { class: 'meta', 'data-test': 'ahead-fit' }, `Whole hospital, without maternity. A free bed may not suit the patient waiting.${short.length ? ` More patients waiting than beds on: ${short.join(', ')}.` : ''}`),
+      a.state === 'past' ? null : h('p', { class: 'meta', 'data-test': 'ahead-fit' }, `The whole hospital except maternity. A free bed may not suit the patient waiting.${short.length ? ` More patients waiting than beds on: ${short.join(', ')}.` : ''}`),
       a.state === 'past' ? null : a.nurseCoverCheckedAt ? h('p', { class: 'meta', 'data-test': 'ahead-cover' }, `Nurse cover checked at ${siteHHMM(a.nurseCoverCheckedAt)}.`)
         : h('div', { class: 'ahead-cover', 'data-test': 'ahead-cover' }, h('p', {}, 'Nurse cover has not been checked today. Ask each ward, and open a bed below to mark "No nurse".'),
           may(role, 'ospeli_beds_nurse_cover_checked') ? h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-test': 'cover-checked', 'data-cmd': 'ospeli_beds_nurse_cover_checked',

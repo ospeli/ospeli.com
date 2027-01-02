@@ -386,7 +386,7 @@ export async function render(el, ctx) {
     grid.replaceChildren(...(beds.length ? beds.map((b) => {
       const info = bedInfo.get(b.id);
       const match = picking && canHold(b);
-      const leaves = leavingTag(b, now, offset);
+      const leaves = picking ? '' : leavingTag(b, now, offset); // not while choosing a bed: the free ones stay in reach
       const who = b.state === 'out-of-service' ? b.reason : b.encounter ? (b.state === 'allocated' ? `For ${encounterLabel(b.encounter)}` : encounterLabel(b.encounter)) : '';
       return h('button', {
         type: 'button', class: `bed st-${b.state}${match ? ' match' : ''}${picking && !match ? ' dim' : ''}`, 'data-bed': b.id, 'data-cmd': 'ospeli_beds_get',
@@ -455,7 +455,7 @@ export async function render(el, ctx) {
     pageHead,
     ...(wardFirst
       ? [props.el, wardSection, h('h2', { class: 'section' }, 'Whole hospital'), summary, ahead.el, conflictBox, waitSection] // proposals waiting for a decision stay at the top
-      : [summary, ahead.el, props.el, conflictBox, waitSection, wardSection]),
+      : [summary, props.el, ahead.el, conflictBox, waitSection, wardSection]),
     h('section', { class: 'section', 'aria-labelledby': 'kpi-h' },
       h('h2', { id: 'kpi-h' }, 'Flow numbers'),
       // Bed occupancy is a count at one moment, not over the 7 days (site faults, 28 Dec).
